@@ -77,12 +77,6 @@ Sans images, la présence s'affiche quand même, mais sans icône.
 
 1. Dans ton application, ouvre **Rich Presence → Art Assets**.
 2. Ajoute deux images carrées, de 512 × 512 px minimum :
-
-   | Image | Nom à donner exactement |
-   |---|---|
-   | Grande image | `gta6` |
-   | Petite image | `vodka` |
-
 3. Clique sur **Save Changes**.
 
 Les noms sont en minuscules, sans espace. Ils correspondent à `large_image` et `small_image` dans `gta6_rpc.ini`. Les images peuvent mettre quelques minutes à apparaître.
