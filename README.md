@@ -7,7 +7,7 @@ Affiche sur ton profil Discord que tu joues à **Grand Theft Auto VI**, avec la 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![Arch](https://img.shields.io/badge/arch-x64-555)
 ![Launcher](https://img.shields.io/badge/lanceur-VODKA-8A2BE2)
-![Version](https://img.shields.io/badge/version-1.1.0-success)
+![Version](https://img.shields.io/badge/version-1.2.0-success)
 
 </div>
 
