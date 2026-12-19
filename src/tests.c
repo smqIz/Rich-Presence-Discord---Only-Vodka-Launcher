@@ -227,6 +227,11 @@ int main(void) {
     assert(!update_motion(&tracker, &sample, now + 16 * second));
     SetEnvironmentVariableW(L"GTA6_POSITION_FILE", NULL);
     DeleteFileW(path);
-    puts("PASS: landmarks, coordinates, game feed");
+    const StreetSegment *segment = &street_segments[0];
+    assert(street_near((segment->x1 + segment->x2) / 2.0,
+                       (segment->y1 + segment->y2) / 2.0, 15));
+    assert(!street_near(16384, 16384, 15));
+    assert(!street_near(0, 0, -1));
+    puts("PASS: landmarks, roads, coordinates, game feed");
     return 0;
 }

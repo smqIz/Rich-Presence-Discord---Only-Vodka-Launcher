@@ -5,6 +5,33 @@
 #include "community_landmarks.h"
 #include "expanded_landmarks.h"
 #include "district_boundaries.h"
+#include "street_segments.h"
+
+/* Community road geometry is approximate. Return only nearby named roads. */
+static const wchar_t *street_near(double x, double y, double radius) {
+    if (!(x >= -16384 && x <= 16384 && y >= -16384 && y <= 16384 &&
+          radius > 0 && radius <= 100)) return NULL;
+    const wchar_t *best = NULL;
+    double limit = radius * radius;
+    for (size_t i = 0; i < sizeof street_segments / sizeof street_segments[0]; ++i) {
+        const StreetSegment *s = &street_segments[i];
+        if (x < (s->x1 < s->x2 ? s->x1 : s->x2) - radius ||
+            x > (s->x1 > s->x2 ? s->x1 : s->x2) + radius ||
+            y < (s->y1 < s->y2 ? s->y1 : s->y2) - radius ||
+            y > (s->y1 > s->y2 ? s->y1 : s->y2) + radius) continue;
+        double dx = s->x2 - s->x1, dy = s->y2 - s->y1;
+        double length = dx * dx + dy * dy;
+        double t = length ? ((x - s->x1) * dx + (y - s->y1) * dy) / length : 0;
+        if (t < 0) t = 0;
+        if (t > 1) t = 1;
+        double ex = x - (s->x1 + t * dx), ey = y - (s->y1 + t * dy);
+        double distance = ex * ex + ey * ey;
+        if (distance <= limit && (!best || distance < limit)) {
+            best = s->name; limit = distance;
+        }
+    }
+    return best;
+}
 
 /* The source outlines are approximate. Test only their land polygons so an
    offshore position is never assigned to the nearest district by distance. */

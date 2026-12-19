@@ -112,7 +112,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 </div>
 <div class="example"><strong id="exampleDetails">Exploration à pied · Vice City</strong><p id="exampleState">Jason</p></div>
 </section>
-<footer>Identifiant intégré · Discord de bureau et partage d’activité requis · Projet communautaire non officiel</footer>
+<footer>Identifiant intégré · Discord de bureau et partage d’activité requis · Projet communautaire non officiel · <button id="mapCredit">© OpenGTAMap contributors</button></footer>
 </main>
 <script>
 const uiLocales=__UI_LOCALES__;
@@ -161,6 +161,7 @@ el('savePrefs').onclick=()=>{
 el('update').onclick=()=>send('update');
 el('refresh').onclick=()=>send('refresh');
 el('support').onclick=()=>send('support');
+el('mapCredit').onclick=()=>send('mapCredit');
 const examples={
 loading:['Chargement du jeu','Grand Theft Auto VI'],
 walk:['Exploration à pied · Vice City','Jason'],

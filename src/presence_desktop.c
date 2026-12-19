@@ -509,6 +509,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     details[0] = 0; state[0] = 0;
     place_out[0] = 0;
     const Landmark *landmark = feed.positioned ? nearest_landmark(feed.x, feed.y, 60) : position_landmark();
+    const wchar_t *near_street = feed.positioned ? street_near(feed.x, feed.y, 15) : NULL;
     if (interior[0] || venue[0] || street[0]) {
         append_part(details, dc, interior[0] ? interior : venue[0] ? venue : street, L" · ");
         if (venue[0] && _wcsicmp(venue, interior) && interior[0]) append_part(details, dc, venue, L" · ");
@@ -521,6 +522,13 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         wcscat_s(details, dc, landmark->name);
         const wchar_t *area = landmark->area[0] ? landmark->area :
             (feed.positioned ? district_at(feed.x, feed.y) : NULL);
+        if (area) append_part(details, dc, area, L" · ");
+    } else if (feed.positioned && !district[0] && !city[0] && !region[0] &&
+               near_street) {
+        wcscpy_s(details, dc, translate(L"Près de"));
+        wcscat_s(details, dc, L" ");
+        wcscat_s(details, dc, near_street);
+        const wchar_t *area = district_at(feed.x, feed.y);
         if (area) append_part(details, dc, area, L" · ");
     } else {
         const wchar_t *district_area = feed.positioned ? district_at(feed.x, feed.y) : NULL;

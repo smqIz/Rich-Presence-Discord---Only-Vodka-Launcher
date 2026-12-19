@@ -44,13 +44,14 @@ Le setup crée un raccourci sur le bureau vers l’application installée. L’a
 |---|---|
 | Langues | 25 langues pour l’interface et la présence |
 | Localisations | 3 059 points communautaires et 10 secteurs estimés |
+| Rues nommées | 908 éléments routiers communautaires, 2 925 segments |
 | Aperçus | 8 scénarios illustrés |
 | Personnalisation | 12 interrupteurs, jusqu’à 4 096 combinaisons théoriques |
 
 Certaines combinaisons dépendent des données du jeu. Les frontières sont approximatives et la base ne couvre pas toutes les rues et tous les intérieurs.
 
 - Détection automatique des exécutables reconnus et des titres de fenêtre, indépendamment du lanceur.
-- 2 458 points cartographiques communautaires, recherche du lieu proche et coordonnées en secours.
+- 3 059 points cartographiques communautaires, noms de rues proches estimés via OpenGTAMap et coordonnées en secours.
 - Portraits de Jason et Lucia, étoiles, activité, véhicule, mission et heure selon les données disponibles.
 - Libellés de menu, carte, chargement et pause lorsque la source indique ces états.
 - 25 choix de langue, détection du jeu avec repli Windows ou sélection au setup. La langue peut aussi être changée dans l’application et la présence se met à jour automatiquement.
@@ -60,7 +61,7 @@ Certaines combinaisons dépendent des données du jeu. Les frontières sont appr
 
 GTA VI Discord Rich Presence fonctionne indépendamment du lanceur. L’application reconnaît plusieurs noms d’exécutables et les métadonnées GTA VI. Les chargeurs ViceHook compatibles peuvent inclure LARP, Darner et VIctory. Le module fourni cible le build Xbox Series **1.0.2.1** sur PC. Les autres builds nécessitent une source compatible. Aucun fournisseur universel n’a été validé. Le module ne fournit pas tous les noms de missions, véhicules et onglets de menu. La proximité d’un point ne confirme pas une entrée dans un bâtiment.
 
-Le module concerne le mode histoire hors ligne. Fermez le jeu avant de l’installer ou de le mettre à jour. Voir les [attributions](docs/MAP-DATA.md) et les [crédits des visuels](docs/ARTWORK.md).
+Le module concerne le mode histoire hors ligne. Fermez le jeu avant de l’installer ou de le mettre à jour. Voir les [attributions](docs/MAP-DATA.md), les [données de rues sous ODbL](docs/OPENGTAMAP.md) et les [crédits des visuels](docs/ARTWORK.md).
 
 ## Mises à jour
 
