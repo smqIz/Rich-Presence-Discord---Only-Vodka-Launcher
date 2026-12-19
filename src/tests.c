@@ -1,8 +1,23 @@
 #include "presence_desktop.c"
 #include "game_language.h"
+#include "vehicle_classes.h"
 #include <assert.h>
 #include "rpc_tests.h"
 int main(void) {
+    {
+        wchar_t title[256] = L"Richardson Jewelry and Diamonds Boutique";
+        wchar_t extra[256] = L"☀ 10:56";
+        split_long_title(title, 256, extra, 256);
+        assert(!wcscmp(title, L"Richardson Jewelry and Diamonds"));
+        assert(wcsstr(extra, L"Boutique") && wcsstr(extra, L"10:56"));
+    }
+    assert(!strcmp(presence_vehicle_class_mode(0), "driving"));
+    assert(!strcmp(presence_vehicle_class_mode(8), "motorcycle"));
+    assert(!strcmp(presence_vehicle_class_mode(13), "bicycle"));
+    assert(!strcmp(presence_vehicle_class_mode(14), "boat"));
+    assert(!strcmp(presence_vehicle_class_mode(15), "helicopter"));
+    assert(!strcmp(presence_vehicle_class_mode(16), "plane"));
+    assert(!presence_vehicle_class_mode(-1) && !presence_vehicle_class_mode(99));
     assert(presence_update_due(1000, 1000, 1, 0, 1));
     assert(!presence_update_due(1000, 1000, 1, 0, 0));
     assert(generic_vehicle_name(L"Vehicle"));
@@ -140,25 +155,23 @@ int main(void) {
     assert(!wcscmp(feed.venue, L"Harbor Cafe") && !wcscmp(feed.city, L"Vice City"));
     wchar_t details[256], state[256];
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Harbor Cafe") && !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
-    assert(!wcscmp(details, L"Harbor Cafe"));
-    assert(wcsstr(state, L"Vice City") && wcsstr(presence_location, L"Harbor Cafe") &&
-           wcsstr(presence_location, L"Vice City"));
+    assert(!wcsstr(details, L"Harbor Cafe") && !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(wcsstr(presence_location, L"Vice City"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *long_place = "{\"location\":{\"venue\":\"Harbor Visitor Center East Wing\",\"city\":\"Vice City\"},"
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\"}}";
     fwrite(long_place, 1, strlen(long_place), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Harbor Visitor Center East Wing") && wcsstr(state, L"Vice City"));
-    assert(wcsstr(presence_location, L"Harbor Visitor Center East Wing"));
+    assert(!wcsstr(details, L"Harbor Visitor Center East Wing"));
+    assert(wcsstr(presence_location, L"Vice City"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *layout = "{\"location\":{\"venue\":\"Near Riverbank\",\"city\":\"Little Cuba, Vice City\"},"
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3,\"clock\":\"12:12\"}}";
     fwrite(layout, 1, strlen(layout), f); fclose(f);
     select_language(L"en");
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Riverbank"));
-    const wchar_t *area_text = wcsstr(state, L"Little Cuba, Vice City");
+    assert(!wcsstr(details, L"Riverbank") && wcsstr(presence_location, L"Vice City"));
+    const wchar_t *area_text = details;
     const wchar_t *activity_text = wcsstr(state, L"On foot");
 
     const wchar_t *stars_text = wcsstr(state, L"★★★");
@@ -166,7 +179,10 @@ int main(void) {
     assert(area_text && activity_text && stars_text && clock_text);
     assert(!wcsstr(state, L"Playing as"));
     assert(!wcsstr(state, L"Jason"));
-    assert(area_text < activity_text && activity_text < stars_text && stars_text < clock_text);
+    assert(activity_text < stars_text && stars_text < clock_text);
+    assert(interior_context(L"Store interior", L"Harbor Shop") == translate(L"En boutique"));
+    assert(!wcscmp(interior_context(L"Garage interior", L""), L"In garage"));
+    assert(!interior_context(L"", L"Harbor Shop"));
     for (int level = 0; level <= 6; ++level) {
         assert(!_wfopen_s(&f, path, L"wb") && f);
         char wanted_feed[256];
@@ -210,7 +226,8 @@ int main(void) {
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3}}";
     fwrite(resumed, 1, strlen(resumed), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Test interior") && !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(!wcsstr(state, L"Test interior") && wcsstr(details, L"Test interior") &&
+           !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *menu = "{\"activity\":\"main_menu\"}";
     fwrite(menu, 1, strlen(menu), f); fclose(f);
@@ -251,7 +268,7 @@ int main(void) {
     wchar_t coordinates[100]; display_coordinates(&feed, coordinates, 100);
     assert(wcsstr(coordinates, L"X 12000.2") && wcsstr(coordinates, L"Z 42.8"));
     compose_display(L"Leonida", details, 256, state, 256);
-    assert(wcsstr(details, L"X 12000.2") && wcsstr(details, L"Z 42.8"));
+    assert(!wcsstr(details, L"X 12000.2") && wcsstr(details, L"Leonida"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *flat = "{\"x\":2,\"y\":3,\"z\":\"invalid\"}";
     fwrite(flat, 1, strlen(flat), f); fclose(f);

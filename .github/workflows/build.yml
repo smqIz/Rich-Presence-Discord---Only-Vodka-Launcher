@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.24'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.25'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,9 +65,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.24
+          GTA VI Discord Rich Presence 2.4.25
 
-          Improves Discord update pacing and retry handling to reduce stalls. Keeps the existing layout, mission support, game clock and session timer.
+          Shorter location display uses broad areas outside and a venue name when a compatible provider explicitly reports the interior and its name. Mission titles appear without a generic prefix. Long titles can span two lines.
+
+          Vehicle classification uses the game class native when available. Specific ATV identification and automatic business names are not yet verified. The bundled module can report an interior but does not yet resolve its commercial name.
 
           Windows Installer package with automatic launcher discovery, a launcher selection screen and a button to configure another launcher. No ASI or DLL file picker is required.
 
@@ -79,7 +81,7 @@ jobs:
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.24 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.24 — Dernière mise à jour · Corrections terminées ! Désolé pour les mises à jour successives, je voulais que tout soit impeccable.' --notes "$notes"
+          gh release create v2.4.25 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.25 — Cleaner locations and mission titles' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
 
 

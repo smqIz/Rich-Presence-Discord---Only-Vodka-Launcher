@@ -6,6 +6,7 @@
 #include <cwchar>
 #include <cstdarg>
 #include "../src/game_language.h"
+#include "../src/vehicle_classes.h"
 
 static wchar_t destination[MAX_PATH];
 static const char *current_language = nullptr;
@@ -62,6 +63,15 @@ static const char *vehicle_mode(Hash model) {
         model == model_hash("banshee") || model == model_hash("comet")) return "driving";
     return "vehicle";
 }
+static const char *classify_vehicle(Vehicle vehicle, Hash model) {
+    constexpr uint64_t class_native = 0x29439776AAA00A62ull;
+    static const bool class_available = nativeExists(class_native);
+    if (class_available) {
+        const char *mode = presence_vehicle_class_mode(vh::invoke<int>(class_native, vehicle));
+        if (mode) return mode;
+    }
+    return vehicle_mode(model);
+}
 static const char *vehicle_name(Hash model) {
     struct Name { const char *model; const char *label; };
     static const Name known[] = {{"sultan", "Sultan"}, {"adder", "Adder"},
@@ -88,6 +98,14 @@ static void publish_loading() { publish_menu("loading"); }
 static int read_wanted_level(Ped player) { 
     return PLAYER::GET_PLAYER_WANTED_LEVEL(player);
 }
+static bool player_in_interior(Ped player) {
+    constexpr uint64_t from_entity = 0xA89B909E4BE89767ull;
+    constexpr uint64_t valid_interior = 0xA6086093FE83E4CEull;
+    static const bool available = nativeExists(from_entity) && nativeExists(valid_interior);
+    if (!available) return false;
+    int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
+    return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior);
+}
 static void publish() {
     constexpr uint64_t language_native = 0x397CA033246E825Aull;
     static const bool language_available = nativeExists(language_native);
@@ -112,7 +130,12 @@ static void publish() {
     if (car.valid()) {
         Hash model = ENTITY::GET_ENTITY_MODEL(car);
         vehicle = vehicle_name(model);
-        mode = vehicle_mode(model);
+        // Prefer the vehicle class, then the bike native and model fallback.
+        constexpr uint64_t bike_native = 0x94C74948338D2A83ull;
+        static const bool bike_available = nativeExists(bike_native);
+        mode = classify_vehicle(car, model);
+        if (!strcmp(mode, "vehicle") && bike_available && PED::IS_PED_ON_ANY_BIKE(player))
+            mode = "bike";
     } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
         mode = "swimming";
     } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
@@ -130,6 +153,9 @@ static void publish() {
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;
     if (!append_json(json, sizeof json, "}")) return;
+    /* The interior handle confirms entry but is not a public venue name. */
+    if (player_in_interior(player))
+        if (!append_json(json, sizeof json, ",\"location\":{\"interior\":\"interior\"}")) return;
     if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;
     if (append_json(json, sizeof json, "}")) write_status(json);
 }
