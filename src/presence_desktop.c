@@ -659,7 +659,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         wchar_t character_label[200] = L"";
         append_part(character_label, 200, translate(L"Incarne"), L" ");
         append_part(character_label, 200, ch, L" ");
-        append_part(state, sc, character_label, L" · ");
+        append_part(state, sc, character_label, location_activity && a[0] ? L" " : L" · ");
     }
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
