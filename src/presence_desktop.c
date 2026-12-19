@@ -27,6 +27,8 @@ static wchar_t last_character[100];
 static wchar_t last_menu[100];
 static unsigned long last_flags;
 static int game_found;
+static wchar_t presence_location[256];
+static wchar_t last_location[256];
 #include "map_lookup.h"
 #include "game_feed.h"
 #include "app_defaults.h"
@@ -61,7 +63,7 @@ static int launcher_process_name(const wchar_t *name) {
            contains_title(name, L"gimzzy") || contains_title(name, L"oceandrive") ||
            contains_title(name, L"vodka") || contains_title(name, L"nerr") ||
            contains_title(name, L"shadder") || contains_title(name, L"bandaid") ||
-           contains_title(name, L"minixs");
+           contains_title(name, L"minixs") || contains_title(name, L"foxhound");
 }
 typedef struct { DWORD pid; int found; } GameWindowCheck;
 /* Some launchers render the game in their own process and append performance
@@ -170,17 +172,29 @@ static void consider_installed_feed(void) {
     wcscat_s(record, MAX_PATH, L"\\DiscordPresence\\module-install.txt");
     FILE *f = NULL; char line[1024] = {};
     if (_wfopen_s(&f, record, L"rb") || !f) return;
-    if (!fgets(line, sizeof line, f)) { fclose(f); return; }
-    fclose(f);
-    line[strcspn(line, "\r\n")] = 0;
-    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, line, -1, mods, MAX_PATH)) return;
-    if (wcslen(mods) + 24 >= MAX_PATH) return;
-    wcscpy_s(candidate, MAX_PATH, mods);
-    wcscat_s(candidate, MAX_PATH, L"\\discord_presence.json");
-    if (fresh_feed(candidate)) {
-        wcscpy_s(discovered_feed_path, MAX_PATH, candidate);
-        feed_priority = 4;
+    ULONGLONG newest = 0;
+    /* Records are pairs of UTF-8 path and digest. Older installs have one pair. */
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, line, -1, mods, MAX_PATH) &&
+            wcslen(mods) + 24 < MAX_PATH) {
+            wcscpy_s(candidate, MAX_PATH, mods);
+            wcscat_s(candidate, MAX_PATH, L"\\discord_presence.json");
+            WIN32_FILE_ATTRIBUTE_DATA attributes;
+            if (fresh_feed(candidate) && GetFileAttributesExW(candidate, GetFileExInfoStandard, &attributes)) {
+                ULARGE_INTEGER stamp;
+                stamp.LowPart = attributes.ftLastWriteTime.dwLowDateTime;
+                stamp.HighPart = attributes.ftLastWriteTime.dwHighDateTime;
+                if (stamp.QuadPart > newest) {
+                    newest = stamp.QuadPart;
+                    wcscpy_s(discovered_feed_path, MAX_PATH, candidate);
+                    feed_priority = 4;
+                }
+            }
+        }
+        if (!fgets(line, sizeof line, f)) break; /* skip the digest */
     }
+    fclose(f);
 }
 static int game_executable_running(void) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -305,6 +319,7 @@ static void disconnect(void) {
     pipe = INVALID_HANDLE_VALUE; connected_id[0] = 0; sent = 0;
     last_details[0] = 0; last_state[0] = 0;
     last_menu[0] = 0;
+    last_location[0] = 0;
 }
 static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
     return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 500)));
@@ -467,6 +482,7 @@ static void limit_discord_line(wchar_t *text) {
 }
 static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc, wchar_t *place_out) {
+    presence_location[0] = 0;
     GameFeed feed;
     load_game_feed(&feed);
     if (game_found && started && feed.health != FEED_READY &&
@@ -568,22 +584,44 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     wchar_t location[256];
     wcscpy_s(location, 256, details);
     if (!(prefs.flags & PREF_LOCATION)) location[0] = 0;
+    wcscpy_s(presence_location, 256, location);
     details[0] = 0;
+    state[0] = 0;
+    int location_activity = 0;
     if (m[0]) {
         append_part(details, dc, translate(L"🎯 Mission"), L" · ");
         append_part(details, dc, m, L" · ");
-    } else if (prefs.compact) {
+    } else if (location[0]) {
+        /* Reserve the first Discord line for the place. Move the area to the
+           second line when the map provides both a landmark and an area. */
+        wchar_t *area = (location[0] == L'X' && location[1] == L' ') ? NULL : wcsstr(location, L" · ");
+        if (area) {
+            *area = 0;
+            area += 3;
+        }
+        /* Wrap long place names at a word boundary. The full value remains
+           available in the large-image tooltip. */
+        if (!(location[0] == L'X' && location[1] == L' ') && wcslen(location) > 30) {
+            size_t split = 24;
+            while (split > 14 && location[split] != L' ') --split;
+            if (location[split] == L' ') {
+                location[split] = 0;
+                append_part(state, sc, location + split + 1, L" · ");
+            }
+        }
         append_part(details, dc, location, L" · ");
-        append_part(details, dc, a, L" · ");
+        if (area) append_part(state, sc, area, L" · ");
+        if (prefs.compact) location_activity = 1;
+        else append_part(state, sc, a, L" · ");
     } else {
         append_part(details, dc, a, L" · ");
-        append_part(details, dc, location, L" · ");
     }
     if (ch[0]) {
         append_part(state, sc, translate(L"Incarne"), L" ");
         append_part(state, sc, ch, L" ");
     }
     append_part(state, sc, w, L" · ");
+    if (location_activity) append_part(state, sc, a, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
     append_part(state, sc, v, L" · ");
     wchar_t time_label[120];
@@ -723,7 +761,8 @@ static void tick(void) {
         character = configured;
     }
     int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
-                  wcscmp(character, last_character) || prefs.flags != last_flags;
+                  wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
+                  prefs.flags != last_flags;
     if (now < discord_retry_at) {
         SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
     }
@@ -732,7 +771,11 @@ static void tick(void) {
     int priority_menu = menu_changed && sent && now >= sent && now - sent >= 250;
     if (priority_menu || presence_due(now, sent, changed)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
-        char asset[1200];
+        char asset[2200], hover[600];
+        wchar_t hover_text[121];
+        clean_text(presence_location[0] ? presence_location : L"GTA VI", hover_text, 120);
+        if (!json_text(hover_text, hover, sizeof hover)) wcscpy_s(hover_text, 121, L"GTA VI");
+        if (!json_text(hover_text, hover, sizeof hover)) strcpy_s(hover, sizeof hover, "GTA VI");
         const char *portrait = "", *portrait_name = "";
         if ((prefs.flags & PREF_CHARACTER) && !_wcsicmp(character, L"Jason")) { portrait = "jason"; portrait_name = "Jason"; }
         else if ((prefs.flags & PREF_CHARACTER) && (!_wcsicmp(character, L"Lucia") || !_wcsicmp(character, L"Lucía"))) {
@@ -740,9 +783,9 @@ static void tick(void) {
         }
         const char *art_base = "https://raw.githubusercontent.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/cddc4f40471e82cb54f78aed765728730fd260d1/art/";
         if (*portrait)
-            snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"GTA VI\",\"small_image\":\"%s%s.png\",\"small_text\":\"%s\"}", art_base, art_base, portrait, portrait_name);
+            snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"%s\",\"small_image\":\"%s%s.png\",\"small_text\":\"%s\"}", art_base, hover, art_base, portrait, portrait_name);
         else
-            snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"GTA VI\"}", art_base);
+            snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"%s\"}", art_base, hover);
         if (!(prefs.flags & PREF_IMAGE)) asset[0] = 0;
         char timer[64] = "", button[256] = "";
         if (prefs.flags & PREF_TIMER) snprintf(timer, sizeof timer, ",\"timestamps\":{\"start\":%llu}", started);
@@ -771,6 +814,7 @@ static void tick(void) {
         discord_failures = 0; discord_retry_at = 0;
         sent = now;
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
+        wcscpy_s(last_location, 256, presence_location);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
         wcsncpy_s(last_menu, 100, menu_key, _TRUNCATE);
     }

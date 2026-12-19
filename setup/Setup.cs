@@ -82,9 +82,11 @@ internal static class Setup
         return name == "vodka" || name == "vodka-launcher" || name == "victory" ||
             name.StartsWith("vodka-rdna") || name.StartsWith("nerr") ||
             name.StartsWith("shadder") || name.StartsWith("bandaid") || name.StartsWith("minixs") ||
-            name.StartsWith("gimzzy") || name.StartsWith("oceandrive") ||
+            name.StartsWith("gimzzy") || name.StartsWith("oceandrive") || name.StartsWith("foxhound") ||
             name.StartsWith("larp") || name.StartsWith("darner");
     }
+    static readonly System.Collections.Generic.Dictionary<string,string> LoaderDirectories =
+        new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
     static void AddLauncherCandidate(System.Collections.Generic.HashSet<string> candidates, string executable)
     {
         try
@@ -94,7 +96,21 @@ internal static class Setup
             string name = Path.GetFileNameWithoutExtension(executable);
             string mods = ResolveLauncherMods(directory, name);
             if (KnownLauncher(name) || (Directory.Exists(mods) && File.Exists(Path.Combine(mods, "ViceHook.dll"))))
+            {
                 candidates.Add(mods);
+                // Only GIMZZY's larp build is documented to require the optional loader.
+                if (directory.IndexOf("gimzzy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.StartsWith("gimzzy", StringComparison.OrdinalIgnoreCase))
+                {
+                    string program = File.Exists(Path.Combine(directory, "larp.exe")) ? directory : Path.Combine(directory, "bin");
+                    if (File.Exists(Path.Combine(program, "larp.exe")))
+                    {
+                        mods = Path.Combine(program, "mods");
+                        candidates.Add(mods);
+                        LoaderDirectories[mods] = program;
+                    }
+                }
+            }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -145,56 +161,69 @@ internal static class Setup
         catch (Exception) { }
         finally { if (shell != null && Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell); }
     }
-    static string FindMods()
+    static System.Collections.Generic.HashSet<string> FindMods()
     {
         var candidates = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Process p in Process.GetProcesses())
         {
             using (p)
             {
-                try
-                {
-                    AddLauncherCandidate(candidates, p.MainModule.FileName);
-                }
+                try { AddLauncherCandidate(candidates, p.MainModule.FileName); }
                 catch { }
             }
         }
         FindShortcutCandidates(candidates);
-        if (candidates.Count == 0) return null;
-        if (candidates.Count > 1)
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!String.IsNullOrEmpty(local))
         {
-            using (var form = new Form())
-            using (var list = new ListBox())
-            using (var ok = new Button())
-            using (var browse = new Button())
+            foreach (string layer in new string[] { "victory", "darner", "larp", "VODKA" })
             {
-                form.Text = "Mods folder / Dossier mods";
-                form.ClientSize = new Size(620, 250);
-                form.StartPosition = FormStartPosition.CenterScreen;
-                form.FormBorderStyle = FormBorderStyle.FixedDialog;
-                form.MaximizeBox = false;
-                var label = new Label { Text = "Select your launcher / Choisissez votre lanceur" };
-                label.SetBounds(14, 12, 585, 22);
-                list.SetBounds(14, 38, 590, 150);
-                foreach (string candidate in candidates) list.Items.Add(candidate);
-                list.SelectedIndex = 0;
-                ok.Text = "OK"; ok.DialogResult = DialogResult.OK;
-                ok.SetBounds(510, 205, 94, 30);
-                browse.Text = "Other folder / Autre dossier";
-                browse.DialogResult = DialogResult.Cancel;
-                browse.SetBounds(14, 205, 190, 30);
-                form.Controls.Add(label); form.Controls.Add(list);
-                form.Controls.Add(ok); form.Controls.Add(browse);
-                form.AcceptButton = ok;
-                return form.ShowDialog() == DialogResult.OK ? list.SelectedItem as string : null;
+                string home = Path.Combine(local, layer);
+                if (Directory.Exists(home)) candidates.Add(Path.Combine(home, "mods"));
             }
         }
-        foreach (string candidate in candidates) return candidate;
-        return null;
+        foreach (string variable in new string[] { "DARNER_HOME", "LARP_MODS_DIR", "VICTORY_HOME" })
+        {
+            string value = Environment.GetEnvironmentVariable(variable);
+            if (String.IsNullOrEmpty(value) || !Path.IsPathRooted(value)) continue;
+            if (variable == "LARP_MODS_DIR") candidates.Add(Path.GetFullPath(value));
+            else if (Directory.Exists(value)) candidates.Add(Path.Combine(value, "mods"));
+        }
+        return candidates;
+    }
+    static System.Collections.Generic.Dictionary<string,string> ReadModuleRecords(string record)
+    {
+        return ParseModuleRecords(File.Exists(record) ? File.ReadAllLines(record) : new string[0]);
+    }
+    static System.Collections.Generic.Dictionary<string,string> ParseModuleRecords(string[] lines)
+    {
+        var result = new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i + 1 < lines.Length; i += 2)
+            if (!String.IsNullOrWhiteSpace(lines[i]) && !String.IsNullOrWhiteSpace(lines[i+1]))
+                result[lines[i]] = lines[i+1];
+        return result;
     }
     static string Digest(byte[] bytes)
     {
         using (var h = SHA256.Create()) return Convert.ToBase64String(h.ComputeHash(bytes));
+    }
+    static string HexDigest(byte[] bytes)
+    {
+        using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-", "");
+    }
+    static void InstallOptionalLoader(string mods)
+    {
+        string program;
+        if (!LoaderDirectories.TryGetValue(mods, out program)) return;
+        string target = Path.Combine(program, "xinput1_4.dll");
+        byte[] loader = Resource("ViceHookLoader.dll");
+        if (File.Exists(target))
+        {
+            if (!SameFile(target, loader))
+                MessageBox.Show("Chargeur existant conservé. Vérifiez la compatibilité dans " + program, "Discord Presence");
+            return;
+        }
+        using (var file = new FileStream(target, FileMode.CreateNew)) file.Write(loader, 0, loader.Length);
     }
     static void AddOptionalMods()
     {
@@ -222,6 +251,13 @@ internal static class Setup
     static string ResolveLauncherMods(string directory, string name)
     {
         string lower = (name ?? "").ToLowerInvariant();
+        string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (lower.StartsWith("victory") || lower.StartsWith("foxhound"))
+        {
+            string home = Environment.GetEnvironmentVariable("VICTORY_HOME");
+            if (String.IsNullOrEmpty(home) || !Path.IsPathRooted(home)) home = Path.Combine(localData, "victory");
+            return Path.Combine(home, "mods");
+        }
         if (lower.StartsWith("nerr") && Directory.Exists(Path.Combine(directory, "runtime")))
             return Path.Combine(directory, "runtime", "mods");
         if (lower.StartsWith("shadder") && Directory.Exists(Path.Combine(directory, "engine")))
@@ -233,6 +269,16 @@ internal static class Setup
                 return Path.Combine(home, "mods");
             string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "darner");
             if (Directory.Exists(local)) return Path.Combine(local, "mods");
+        }
+        if (lower.StartsWith("larp") || lower.StartsWith("vodka"))
+        {
+            string custom = Environment.GetEnvironmentVariable("LARP_MODS_DIR");
+            if (!String.IsNullOrEmpty(custom) && Path.IsPathRooted(custom) && String.Equals(Path.GetFileName(custom.TrimEnd('\\')), "mods", StringComparison.OrdinalIgnoreCase))
+                return Path.GetFullPath(custom);
+            string parent = Directory.GetParent(directory) == null ? directory : Directory.GetParent(directory).FullName;
+            foreach (string candidate in new string[] { Path.Combine(parent, "mods"), Path.Combine(directory, "mods"),
+                Path.Combine(localData, lower.StartsWith("vodka") ? "VODKA" : "larp", "mods") })
+                if (File.Exists(Path.Combine(candidate, "ViceHook.dll"))) return candidate;
         }
         return Path.Combine(directory, "mods");
     }
@@ -266,41 +312,71 @@ internal static class Setup
             }
         }
         string record = Path.Combine(Folder, "module-install.txt");
-        string mods = update && File.Exists(record) ? File.ReadAllLines(record)[0] : FindMods();
-        if (update && mods == null) return;
-        if (mods == null)
+        var previous = ReadModuleRecords(record);
+        if (update) FindMods(); // Refresh loader-directory discovery for registered installations.
+        var targets = update
+            ? new System.Collections.Generic.HashSet<string>(previous.Keys, StringComparer.OrdinalIgnoreCase)
+            : FindMods();
+        if (!update) foreach (string known in previous.Keys) if (Directory.Exists(known)) targets.Add(known);
+        if (targets.Count == 0 && !update)
         {
             using (var picker = new FolderBrowserDialog())
             {
                 picker.Description = "Choose the launcher folder or its mods folder / Choisissez le dossier du lanceur ou son dossier mods.";
                 if (picker.ShowDialog() != DialogResult.OK) return;
-                mods = ResolveModsSelection(picker.SelectedPath);
+                targets.Add(ResolveModsSelection(picker.SelectedPath));
             }
         }
-        if (Path.GetFileName(mods.TrimEnd(Path.DirectorySeparatorChar)).ToLowerInvariant() != "mods")
-        { MessageBox.Show("Le dossier choisi doit s’appeler mods. Le module n’a pas été installé.", "Discord Presence"); return; }
-        Directory.CreateDirectory(mods);
+        if (targets.Count == 0) return;
+        var installed = new System.Collections.Generic.Dictionary<string,string>(previous, StringComparer.OrdinalIgnoreCase);
         byte[] hook = Resource("ViceHook.dll"), module = Resource("DiscordPresenceData.asi");
-        string hookPath = Path.Combine(mods, "ViceHook.dll"), modulePath = Path.Combine(mods, "DiscordPresenceData.asi");
-        if (File.Exists(hookPath) && !SameFile(hookPath, hook))
-        { MessageBox.Show("Une autre version de ViceHook est déjà présente. Elle a été conservée. Le module n’a pas été installé.", "Discord Presence"); return; }
-        bool replace = false;
-        if (File.Exists(modulePath) && !SameFile(modulePath, module))
+        foreach (string mods in targets)
         {
-            string[] old = File.Exists(record) ? File.ReadAllLines(record) : new string[0];
-            replace = old.Length >= 2 && String.Equals(old[0], mods, StringComparison.OrdinalIgnoreCase) &&
-                      old[1] == Digest(File.ReadAllBytes(modulePath));
-            if (!replace) { MessageBox.Show("Un autre module DiscordPresenceData existe déjà. Il a été conservé.", "Discord Presence"); return; }
+            try
+            {
+                string custom = Environment.GetEnvironmentVariable("LARP_MODS_DIR");
+                bool customMods = !String.IsNullOrEmpty(custom) && Path.IsPathRooted(custom) &&
+                    String.Equals(Path.GetFullPath(custom).TrimEnd('\\'), mods.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+                if (!customMods && !String.Equals(Path.GetFileName(mods.TrimEnd(Path.DirectorySeparatorChar)), "mods", StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(mods);
+                string hookPath = Path.Combine(mods, "ViceHook.dll"), modulePath = Path.Combine(mods, "DiscordPresenceData.asi");
+                bool upgradeHook = File.Exists(hookPath) && !SameFile(hookPath, hook) &&
+                    HexDigest(File.ReadAllBytes(hookPath)) == "09A195F4CA558CF93AC284F2EFB161A5BD6958C11A4FDE89C2E689F049151541";
+                if (File.Exists(hookPath) && !SameFile(hookPath, hook) && !upgradeHook)
+                {
+                    MessageBox.Show("ViceHook incompatible conservÃ© : " + mods, "Discord Presence");
+                    continue;
+                }
+                bool replace = false;
+                if (File.Exists(modulePath) && !SameFile(modulePath, module))
+                {
+                    string digest;
+                    replace = previous.TryGetValue(mods, out digest) && digest == Digest(File.ReadAllBytes(modulePath));
+                    if (!replace) { MessageBox.Show("Module existant conservÃ© : " + mods, "Discord Presence"); continue; }
+                }
+                if (upgradeHook)
+                {
+                    string tempHook = hookPath + ".new";
+                    File.WriteAllBytes(tempHook, hook);
+                    File.Replace(tempHook, hookPath, hookPath + ".previous");
+                }
+                else if (!File.Exists(hookPath)) using (var file = new FileStream(hookPath, FileMode.CreateNew)) file.Write(hook, 0, hook.Length);
+                if (replace)
+                {
+                    string temp = modulePath + ".new";
+                    File.WriteAllBytes(temp, module);
+                    File.Replace(temp, modulePath, modulePath + ".previous");
+                }
+                else if (!File.Exists(modulePath)) using (var file = new FileStream(modulePath, FileMode.CreateNew)) file.Write(module, 0, module.Length);
+                installed[mods] = Digest(module);
+                InstallOptionalLoader(mods);
+            }
+            catch (IOException e) { MessageBox.Show(mods + "\n" + e.Message, "Discord Presence"); }
+            catch (UnauthorizedAccessException e) { MessageBox.Show(mods + "\n" + e.Message, "Discord Presence"); }
         }
-        if (!File.Exists(hookPath)) using (var file = new FileStream(hookPath, FileMode.CreateNew)) file.Write(hook, 0, hook.Length);
-        if (replace)
-        {
-            string temp = modulePath + ".new";
-            File.WriteAllBytes(temp, module);
-            File.Replace(temp, modulePath, modulePath + ".previous");
-        }
-        else if (!File.Exists(modulePath)) using (var file = new FileStream(modulePath, FileMode.CreateNew)) file.Write(module, 0, module.Length);
-        File.WriteAllLines(record, new string[] { mods, Digest(module) });
+        var lines = new System.Collections.Generic.List<string>();
+        foreach (var item in installed) { lines.Add(item.Key); lines.Add(item.Value); }
+        File.WriteAllLines(record, lines.ToArray());
         File.WriteAllBytes(Path.Combine(Folder, "ViceHook-LICENSE.txt"), Resource("ViceHook-LICENSE.txt"));
         File.WriteAllBytes(Path.Combine(Folder, "ViceHook-NOTICE.md"), Resource("ViceHook-NOTICE.md"));
     }
@@ -312,11 +388,14 @@ internal static class Setup
         {
             try
             {
-                foreach (string name in new string[] { "DiscordPresence.exe", "DiscordPresenceData.asi", "ViceHook.dll", "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md" })
+                foreach (string name in new string[] { "DiscordPresence.exe", "DiscordPresenceData.asi", "ViceHook.dll", "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md", "ViceHookLoader.dll" })
                     if (Resource(name).Length == 0) throw new InvalidDataException(name);
                 if (Languages.Codes.Length != Languages.Names.Length || Languages.Codes.Length < 20) throw new InvalidDataException("Languages");
-                foreach (string name in new string[] { "larp", "darner", "victory", "vodka-launcher", "gimzzy", "nerr", "shadder", "bandaid", "minixs" })
+                foreach (string name in new string[] { "larp", "darner", "victory", "vodka-launcher", "gimzzy", "nerr", "shadder", "bandaid", "minixs", "foxhound" })
                     if (!KnownLauncher(name)) throw new InvalidDataException("Launcher detection");
+                var records = ParseModuleRecords(new string[] { "first", "hash1", "second", "hash2", "incomplete" });
+                if (records.Count != 2 || records["FIRST"] != "hash1" || records["second"] != "hash2")
+                    throw new InvalidDataException("Multiple launcher records");
                 string launcher = Path.Combine(Path.GetTempPath(), "ExampleLauncher");
                 string expectedMods = Path.Combine(launcher, "mods");
                 if (!String.Equals(ResolveModsSelection(launcher), expectedMods, StringComparison.OrdinalIgnoreCase) ||
@@ -345,7 +424,7 @@ internal static class Setup
             bool update = Array.Exists(args, a => a == "--update");
             string language = update ? "auto" : ChooseLanguage();
             if (language == null) return;
-            if (!update && MessageBox.Show("Install Discord Presence for this Windows account and add the module to the launcher mods folder? Close the game first. No administrator rights are needed.\n\nInstaller Discord Presence pour ce compte Windows et ajouter le module au dossier mods ? Fermez le jeu avant l’installation.", "Discord Presence", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            if (!update && MessageBox.Show("Install Discord Presence for this account and add the module to all detected compatible launcher mods folders? Close the game first.\n\nInstaller Discord Presence et ajouter le module aux dossiers mods des lanceurs compatibles détectés ? Fermez le jeu avant l’installation.", "Discord Presence", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
             Directory.CreateDirectory(Folder);
             if (!update) File.WriteAllText(Path.Combine(Folder, "language.txt"), language);
             if (File.Exists(App)) File.Copy(App, App + ".previous", true);
