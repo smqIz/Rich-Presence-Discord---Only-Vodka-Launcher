@@ -9,8 +9,8 @@
 Activités, lieux, personnages et étoiles selon les données de jeu disponibles.
 
 [![Windows](https://img.shields.io/badge/Windows-x64-5367CE?style=flat-square&logo=windows&logoColor=white)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases)
-[![Languages](https://img.shields.io/badge/Langues-24-9B72CF?style=flat-square)](#fonctionnalités)
-[![Build](https://img.shields.io/github/actions/workflow/status/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/build.yml?branch=gta-vi-presence-2.3&style=flat-square&label=Build)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml?query=branch%3Agta-vi-presence-2.3)
+[![Languages](https://img.shields.io/badge/Langues-25-9B72CF?style=flat-square)](#fonctionnalités)
+[![Build](https://img.shields.io/github/actions/workflow/status/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/build.yml?branch=main&style=flat-square&label=Build)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml?query=branch%3Amain)
 
 [**Découvrir les releases**](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases) · [Aperçu](#aperçu-de-présence) · [English](README.md) · [Français](README.fr.md)
 
@@ -20,7 +20,7 @@ Activités, lieux, personnages et étoiles selon les données de jeu disponibles
 
 | Jason | Lucia |
 |:---:|:---:|
-| <img src="art/jason.png" width="72" alt="Portrait de Jason"> | <img src="art/lucia.png" width="72" alt="Portrait de Lucia"> |
+| <img src="art/jason.png" width="112" alt="Portrait de Jason"> | <img src="art/lucia.png" width="112" alt="Portrait de Lucia"> |
 | Exploration à pied · Vice City | Conduite · Vice City |
 | Incarne Jason | Incarne Lucia · ★★★ |
 
@@ -32,7 +32,7 @@ Exemples illustratifs. Les éléments réels dépendent des données du module e
 2. Fermez le jeu et lancez le setup. Choisissez la langue de présence ou laissez la détection Windows.
 3. Ouvrez Discord sur ordinateur, activez le partage d’activité et lancez le jeu avec votre lanceur habituel.
 
-Le setup installe l’application et propose d’ajouter le module de données au dossier `mods` du lanceur détecté. Si nécessaire, sélectionnez ce dossier. Vous pouvez aussi sélectionner des mods supplémentaires. Les fichiers existants sans rapport sont conservés. Aucun compte développeur Discord n’est requis.
+Le setup installe l'application et contient ViceHook ainsi que le module de données du jeu. Il recherche le dossier `mods` d'un lanceur compatible parmi les applications actives et les raccourcis Windows. Si plusieurs dossiers sont trouvés, choisissez dans la liste. Si aucun n'est trouvé, sélectionnez le dossier manuellement. Les fichiers existants sans rapport sont conservés. Vous pouvez aussi sélectionner des mods supplémentaires. Aucun compte développeur Discord n'est requis.
 
 L’application démarre en arrière-plan à l’ouverture de session Windows. Retrouvez-la dans le menu Démarrer.
 

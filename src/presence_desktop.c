@@ -21,6 +21,8 @@ static ULONGLONG started, sent;
 static ULONGLONG preview_until;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256];
+static wchar_t last_character[100];
+static unsigned long last_flags;
 static int game_found;
 #include "map_lookup.h"
 #include "game_feed.h"
@@ -625,20 +627,24 @@ static void tick(void) {
     ULONGLONG now = GetTickCount64();
     wchar_t details[256], state[256];
     compose_display(place, details, 256, state, 256);
+    GameFeed portrait_feed; load_game_feed(&portrait_feed);
+    wchar_t configured[100] = L"";
+    const wchar_t *character = active_menu_page(&portrait_feed) ? L"" : portrait_feed.character;
+    if (!character[0] && !active_menu_page(&portrait_feed)) {
+        field(L"activity", L"character", configured, 100);
+        character = configured;
+    }
     if (!sent || now - sent >= 15000 ||
-        (now - sent >= 2000 && (wcscmp(details, last_details) || wcscmp(state, last_state)))) {
+        (now - sent >= 2000 && (wcscmp(details, last_details) || wcscmp(state, last_state) ||
+                                wcscmp(character, last_character) || prefs.flags != last_flags))) {
         char location[2048], state8[2048], json[6000], reply[8192];
         char asset[1200];
-        GameFeed feed; load_game_feed(&feed);
-        const wchar_t *character = active_menu_page(&feed) ? L"" : feed.character;
-        wchar_t configured[100];
-        if (!character[0] && !active_menu_page(&feed)) { field(L"activity", L"character", configured, 100); character = configured; }
         const char *portrait = "", *portrait_name = "";
         if ((prefs.flags & PREF_CHARACTER) && !_wcsicmp(character, L"Jason")) { portrait = "jason"; portrait_name = "Jason"; }
         else if ((prefs.flags & PREF_CHARACTER) && (!_wcsicmp(character, L"Lucia") || !_wcsicmp(character, L"Lucía"))) {
             portrait = "lucia"; portrait_name = "Lucia";
         }
-        const char *art_base = "https://raw.githubusercontent.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/38a9e0f0454ee78f6c0861d98260c91b6be96bca/art/";
+        const char *art_base = "https://raw.githubusercontent.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/cddc4f40471e82cb54f78aed765728730fd260d1/art/";
         if (*portrait)
             snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"GTA VI\",\"small_image\":\"%s%s.png\",\"small_text\":\"%s\"}", art_base, art_base, portrait, portrait_name);
         else
@@ -657,6 +663,7 @@ static void tick(void) {
         }
         sent = now;
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
+        wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
     }
     SetWindowTextW(status, game_found ? L"Présence Discord active." : L"Aperçu Discord actif pendant 60 secondes.");
 }

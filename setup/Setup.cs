@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using System.Globalization;
 using System.Drawing;
+using System.Runtime.InteropServices;
 
 internal static class Setup
 {
@@ -68,6 +69,66 @@ internal static class Setup
             name.StartsWith("gimzzy") || name.StartsWith("oceandrive") ||
             name.StartsWith("larp") || name.StartsWith("darner");
     }
+    static void AddLauncherCandidate(System.Collections.Generic.HashSet<string> candidates, string executable)
+    {
+        try
+        {
+            if (String.IsNullOrEmpty(executable) || !File.Exists(executable)) return;
+            string directory = Path.GetDirectoryName(Path.GetFullPath(executable));
+            string mods = Path.Combine(directory, "mods");
+            string name = Path.GetFileNameWithoutExtension(executable);
+            if (Directory.Exists(mods) && (KnownLauncher(name) || File.Exists(Path.Combine(mods, "ViceHook.dll"))))
+                candidates.Add(mods);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (ArgumentException) { }
+    }
+    static void FindShortcutCandidates(System.Collections.Generic.HashSet<string> candidates)
+    {
+        object shell = null;
+        try
+        {
+            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) return;
+            shell = Activator.CreateInstance(shellType);
+            foreach (Environment.SpecialFolder folder in new Environment.SpecialFolder[] {
+                Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs,
+                Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.CommonPrograms })
+            {
+                string directory = Environment.GetFolderPath(folder);
+                if (String.IsNullOrEmpty(directory) || !Directory.Exists(directory)) continue;
+                var pending = new System.Collections.Generic.Queue<string>();
+                pending.Enqueue(directory);
+                int visited = 0;
+                while (pending.Count > 0 && visited++ < 250)
+                {
+                    string current = pending.Dequeue();
+                    try
+                    {
+                        foreach (string sub in Directory.GetDirectories(current))
+                            if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) == 0) pending.Enqueue(sub);
+                        foreach (string link in Directory.GetFiles(current, "*.lnk"))
+                        {
+                            object shortcut = null;
+                            try
+                            {
+                                shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { link });
+                                string target = shortcut.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, shortcut, null) as string;
+                                AddLauncherCandidate(candidates, target);
+                            }
+                            catch (Exception) { }
+                            finally { if (shortcut != null && Marshal.IsComObject(shortcut)) Marshal.ReleaseComObject(shortcut); }
+                        }
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+        }
+        catch (Exception) { }
+        finally { if (shell != null && Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell); }
+    }
     static string FindMods()
     {
         var candidates = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -77,16 +138,41 @@ internal static class Setup
             {
                 try
                 {
-                    string name = p.ProcessName.ToLowerInvariant();
-                    string candidate = Path.Combine(Path.GetDirectoryName(p.MainModule.FileName), "mods");
-                    bool known = KnownLauncher(name);
-                    if (Directory.Exists(candidate) && (known || File.Exists(Path.Combine(candidate, "ViceHook.dll"))))
-                        candidates.Add(Path.GetFullPath(candidate));
+                    AddLauncherCandidate(candidates, p.MainModule.FileName);
                 }
                 catch { }
             }
         }
-        if (candidates.Count != 1) return null;
+        FindShortcutCandidates(candidates);
+        if (candidates.Count == 0) return null;
+        if (candidates.Count > 1)
+        {
+            using (var form = new Form())
+            using (var list = new ListBox())
+            using (var ok = new Button())
+            using (var browse = new Button())
+            {
+                form.Text = "Mods folder / Dossier mods";
+                form.ClientSize = new Size(620, 250);
+                form.StartPosition = FormStartPosition.CenterScreen;
+                form.FormBorderStyle = FormBorderStyle.FixedDialog;
+                form.MaximizeBox = false;
+                var label = new Label { Text = "Select your launcher / Choisissez votre lanceur" };
+                label.SetBounds(14, 12, 585, 22);
+                list.SetBounds(14, 38, 590, 150);
+                foreach (string candidate in candidates) list.Items.Add(candidate);
+                list.SelectedIndex = 0;
+                ok.Text = "OK"; ok.DialogResult = DialogResult.OK;
+                ok.SetBounds(510, 205, 94, 30);
+                browse.Text = "Other folder / Autre dossier";
+                browse.DialogResult = DialogResult.Cancel;
+                browse.SetBounds(14, 205, 190, 30);
+                form.Controls.Add(label); form.Controls.Add(list);
+                form.Controls.Add(ok); form.Controls.Add(browse);
+                form.AcceptButton = ok;
+                return form.ShowDialog() == DialogResult.OK ? list.SelectedItem as string : null;
+            }
+        }
         foreach (string candidate in candidates) return candidate;
         return null;
     }

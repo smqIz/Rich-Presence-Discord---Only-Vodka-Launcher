@@ -14,6 +14,6 @@ foreach ($item in $items) {
         $source = [Drawing.Rectangle]::new($item.X,$item.Y,$item.Size,$item.Size)
         $target = [Drawing.Rectangle]::new(0,0,256,256)
         $graphics.DrawImage($image,$target,$source,[Drawing.GraphicsUnit]::Pixel)
-        $bitmap.Save((Join-Path $root ('art\' + $item.Name + '.png')),[Drawing.Imaging.ImageFormat]::Png)
+        $bitmap.Save((Join-Path $root ('art\' + $item.Name + '-original.png')),[Drawing.Imaging.ImageFormat]::Png)
     } finally { $graphics.Dispose(); $bitmap.Dispose(); $image.Dispose() }
 }

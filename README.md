@@ -9,8 +9,8 @@
 Activities, locations, characters and wanted stars from available game data.
 
 [![Windows](https://img.shields.io/badge/Windows-x64-5367CE?style=flat-square&logo=windows&logoColor=white)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases)
-[![Languages](https://img.shields.io/badge/Languages-24-9B72CF?style=flat-square)](#features)
-[![Build](https://img.shields.io/github/actions/workflow/status/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/build.yml?branch=gta-vi-presence-2.3&style=flat-square&label=Build)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml?query=branch%3Agta-vi-presence-2.3)
+[![Languages](https://img.shields.io/badge/Languages-25-9B72CF?style=flat-square)](#features)
+[![Build](https://img.shields.io/github/actions/workflow/status/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/build.yml?branch=main&style=flat-square&label=Build)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml?query=branch%3Amain)
 
 [**Explore releases**](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases) · [Preview](#presence-preview) · [English](README.md) · [Français](README.fr.md)
 
@@ -20,7 +20,7 @@ Activities, locations, characters and wanted stars from available game data.
 
 | Jason | Lucia |
 |:---:|:---:|
-| <img src="art/jason.png" width="72" alt="Jason portrait"> | <img src="art/lucia.png" width="72" alt="Lucia portrait"> |
+| <img src="art/jason.png" width="112" alt="Jason portrait"> | <img src="art/lucia.png" width="112" alt="Lucia portrait"> |
 | Exploring on foot · Vice City | Driving · Vice City |
 | Playing as Jason | Playing as Lucia · ★★★ |
 
@@ -32,7 +32,7 @@ Illustrative layouts. Actual fields depend on the data supplied by the game modu
 2. Close the game and run the setup. Choose your presence language or leave it on automatic.
 3. Keep Discord desktop running with activity sharing enabled. Start the game using your usual launcher.
 
-The setup installs the desktop app for your Windows account and offers to install the game-data module in the detected launcher’s `mods` folder. If the launcher is not detected, select its `mods` folder. Optional additional mods can be selected during setup. Existing unrelated files are preserved. No Discord developer account or personal application ID is required.
+The setup installs the desktop app and includes ViceHook and the game-data module. It searches running applications and Windows shortcuts for a compatible launcher's `mods` folder. If several folders are found, choose from the list. If none is found, select the folder manually. Existing unrelated files are preserved. Optional additional mods can be selected during setup. No Discord developer account or personal application ID is required.
 
 The app starts in the background at Windows sign-in. Open **Discord Presence** from the Start menu to view its status or change preferences.
 
