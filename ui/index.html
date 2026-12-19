@@ -204,7 +204,7 @@ window.chrome?.webview?.addEventListener('message',e=>{
  const languageName=languageNames.find(x=>x[0]===d.effectiveLanguage)?.[1]||d.effectiveLanguage||'';
  const sourceNames={game:tr('Jeu'),windows:'Windows',manual:tr('Choix')};
  el('languageStatus').textContent=languageName+' · '+(sourceNames[d.languageSource]||'');
- el('updateStatus').textContent=d.update?.startsWith('available:')?'⚠ '+tr('Mise à jour disponible')+' '+d.update.slice(10):d.update?.startsWith('current:')?tr('À jour'):d.update==='error'?tr('Vérification indisponible'):'';
+ el('updateStatus').textContent=d.update?.startsWith('available:')?'⚠ Faites la nouvelle mise à jour / Please update · '+d.update.slice(10):d.update?.startsWith('current:')?tr('À jour'):d.update==='error'?tr('Vérification indisponible'):'';
  const updateAvailable=Boolean(d.update?.startsWith('available:'));
  el('update').classList.toggle('primary',updateAvailable);
  el('updateAlert').hidden=!updateAvailable;
