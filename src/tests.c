@@ -198,6 +198,11 @@ int main(void) {
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Vice City") && wcsstr(details, L"Leonida"));
     assert(!wcsstr(details, L"Little Cuba"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *unnamed_mission = "{\"activity\":{\"mode\":\"mission\"}}";
+    fwrite(unnamed_mission, 1, strlen(unnamed_mission), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, translate(L"En mission")) || wcsstr(state, translate(L"En mission")));
     for (int level = 0; level <= 6; ++level) {
         assert(!_wfopen_s(&f, path, L"wb") && f);
         char wanted_feed[256];

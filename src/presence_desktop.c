@@ -717,9 +717,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
-    /* A generic mission flag cannot supply a title. Keep the location
-       visible until the provider supplies the actual mission name. */
-    if (!_wcsicmp(a, translate(L"En mission"))) a = L"";
+    /* Preserve the mission indicator when the provider cannot resolve a title. */
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
