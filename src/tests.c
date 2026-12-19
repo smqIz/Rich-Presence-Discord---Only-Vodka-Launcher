@@ -1,6 +1,40 @@
 #include "presence_desktop.c"
+#include "game_language.h"
 #include <assert.h>
 int main(void) {
+    assert(!strcmp(game_language_code(0), "en"));
+    assert(!strcmp(game_language_code(1), "fr"));
+    assert(!strcmp(game_language_code(9), "zh-TW"));
+    assert(!strcmp(game_language_code(12), "zh-CN"));
+    assert(!game_language_code(-1) && !game_language_code(99));
+    for (size_t i=0; i<sizeof language_codes / sizeof language_codes[0]; ++i) {
+        select_language(language_codes[i]);
+        assert(language_index == (int)i);
+        for (size_t j=0; j<sizeof activity_keys / sizeof activity_keys[0]; ++j) {
+            const wchar_t *value = translate(activity_keys[j]);
+            assert(value && *value && value == activity_translations[i][j]);
+        }
+        assert(activity_label(L"on_foot") == translate(L"🚶 Exploration à pied"));
+        assert(!wcscmp(menu_label(L"map"), i == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte")));
+        assert(!wcscmp(menu_label(L"world_map"), menu_label(L"map")));
+        assert(menu_label(L"settings") == translate(L"Dans les paramètres"));
+    }
+    GameFeed language_feed = {0};
+    language_feed.health = FEED_READY;
+    wcscpy_s(language_feed.language, 32, L"ja");
+    wcscpy_s(selected_language, 32, L"auto");
+    update_presence_language(&language_feed, 1);
+    assert(language_index == 9);
+    wcscpy_s(selected_language, 32, L"fr"); select_language(L"fr");
+    update_presence_language(&language_feed, 1);
+    assert(language_index == 0);
+    wcscpy_s(selected_language, 32, L"auto");
+    language_feed.health = FEED_STALE;
+    update_presence_language(&language_feed, 1);
+    wchar_t windows_language[LOCALE_NAME_MAX_LENGTH] = {};
+    LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), windows_language, LOCALE_NAME_MAX_LENGTH, 0);
+    int fallback = language_index; select_language(windows_language); assert(language_index == fallback);
+    wcscpy_s(selected_language, 32, L"fr");
     select_language(L"en"); assert(!wcscmp(translate(L"Incarne"), L"Playing as"));
     select_language(L"ja"); assert(!wcscmp(translate(L"Chargement"), L"読み込み中"));
     select_language(L"zh-TW"); assert(!wcscmp(translate(L"Chargement"), L"載入中"));
@@ -36,10 +70,31 @@ int main(void) {
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Harbor Cafe") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
-    const char *map = "{\"activity\":{\"mode\":\"pause_menu\",\"menu_page\":\"map\"}}";
+    const char *map = "{\"location\":{\"interior\":\"Test interior\"},"
+        "\"activity\":{\"mode\":\"pause_menu\",\"menu_page\":\"map\",\"character\":\"Jason\",\"wanted\":3}}";
     fwrite(map, 1, strlen(map), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Dans les menus") && !wcscmp(state, L"Navigation sur la carte"));
+    assert(!wcscmp(details, L"Menu carte") && !wcscmp(state, L"Navigue sur la carte"));
+    for (size_t i=0; i<sizeof language_codes / sizeof language_codes[0]; ++i) {
+        select_language(language_codes[i]);
+        compose_display(L"", details, 256, state, 256);
+        assert(!wcscmp(details, menu_title(1)));
+        assert(!wcscmp(state, i == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte")));
+    }
+    select_language(L"fr");
+    PresencePreferences saved_preferences = prefs;
+    set_preferences(4095, 0, L"Personal");
+    set_templates(L"{location} {character}", L"{stars}");
+    compose_display(L"", details, 256, state, 256);
+    assert(!wcscmp(details, L"Menu carte") && !wcscmp(state, L"Navigue sur la carte"));
+    prefs = saved_preferences;
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *resumed = "{\"position\":{\"x\":-1032,\"y\":1225},"
+        "\"location\":{\"interior\":\"Test interior\"},"
+        "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3}}";
+    fwrite(resumed, 1, strlen(resumed), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"Test interior") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *menu = "{\"activity\":\"main_menu\"}";
     fwrite(menu, 1, strlen(menu), f); fclose(f);

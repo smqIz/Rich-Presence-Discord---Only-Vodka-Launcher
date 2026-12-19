@@ -9,8 +9,8 @@
 Activities, locations, characters and wanted stars from available game data.
 
 [![Windows](https://img.shields.io/badge/Windows-x64-5367CE?style=flat-square&logo=windows&logoColor=white)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases)
-[![Languages](https://img.shields.io/badge/Languages-24-9B72CF?style=flat-square)](#features)
-[![Build](https://img.shields.io/github/actions/workflow/status/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/build.yml?branch=gta-vi-presence-2.2-candidate&style=flat-square&label=Build)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml?query=branch%3Agta-vi-presence-2.2-candidate)
+[![Languages](https://img.shields.io/badge/Languages-25-9B72CF?style=flat-square)](#features)
+[![Build](https://img.shields.io/github/actions/workflow/status/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/build.yml?branch=main&style=flat-square&label=Build)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml?query=branch%3Amain)
 
 [**Explore releases**](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases) · [Preview](#presence-preview) · [English](README.md) · [Français](README.fr.md)
 
@@ -20,7 +20,7 @@ Activities, locations, characters and wanted stars from available game data.
 
 | Jason | Lucia |
 |:---:|:---:|
-| <img src="art/jason.png" width="72" alt="Jason portrait"> | <img src="art/lucia.png" width="72" alt="Lucia portrait"> |
+| <img src="art/jason.png" width="112" alt="Jason portrait"> | <img src="art/lucia.png" width="112" alt="Lucia portrait"> |
 | Exploring on foot · Vice City | Driving · Vice City |
 | Playing as Jason | Playing as Lucia · ★★★ |
 
@@ -32,7 +32,7 @@ Illustrative layouts. Actual fields depend on the data supplied by the game modu
 2. Close the game and run the setup. Choose your presence language or leave it on automatic.
 3. Keep Discord desktop running with activity sharing enabled. Start the game using your usual launcher.
 
-The setup installs the desktop app for your Windows account and offers to install the game-data module in the detected launcher’s `mods` folder. If the launcher is not detected, select its `mods` folder. Optional additional mods can be selected during setup. Existing unrelated files are preserved. No Discord developer account or personal application ID is required.
+The setup installs the desktop app and includes ViceHook and the game-data module. It searches running applications and Windows shortcuts for a compatible launcher's `mods` folder. If several folders are found, choose from the list. If none is found, select the folder manually. Existing unrelated files are preserved. Optional additional mods can be selected during setup. No Discord developer account or personal application ID is required.
 
 The app starts in the background at Windows sign-in. Open **Discord Presence** from the Start menu to view its status or change preferences.
 
@@ -42,12 +42,12 @@ The app starts in the background at Windows sign-in. Open **Discord Presence** f
 - Nearby places and sectors from 2,458 community map points. Coordinates appear when no nearby place is known.
 - Character portraits for Jason and Lucia, wanted stars, activity, vehicle, mission and clock when supplied by a compatible game-data source.
 - Menu, map, loading and pause labels when the source reports those states.
-- 24 presence languages, with Windows language detection by default and a selection in setup or the desktop app. Changes are applied automatically to the next presence update.
+- 25 language options, with automatic game-language detection with Windows fallback and a selection in setup or the desktop app. Changes are applied automatically to the next presence update.
 - Optional card settings and custom text templates, plus an automatic GitHub release check and an update button.
 
 ## Compatibility
 
-The desktop app recognizes multiple executable names and GTA VI product metadata. Recognition alone cannot supply game state. The included game-data module uses ViceHook 0.9 and is validated for Xbox Series build **1.0.2.1** running on PC. Other builds need a compatible data provider. There is currently no verified universal provider for every build. Map-tab detection, mission names, vehicle names and other details depend on the provider; the included module does not supply all of them.
+GTA VI Discord Rich Presence is launcher-independent. The desktop app recognizes multiple executable names and GTA VI product metadata. Compatible ViceHook loaders can include LARP, Darner and VIctory. The included game-data module targets Xbox Series build **1.0.2.1** running on PC. Other builds need a compatible data provider, and universal support has not been verified. Map-tab detection, mission names, vehicle names and other details depend on the provider; the included module does not supply all of them.
 
 The map uses proximity estimates, not building boundaries. A point nearby does not prove the player entered a building. The included hook is for offline story mode. Close the game before installing or updating its module. Compatibility and live behaviour can vary with the game and launcher.
 
@@ -77,3 +77,7 @@ See [data and attribution](docs/MAP-DATA.md), [artwork](docs/ARTWORK.md) and [th
 Map data comes from [GTA VI Landmarks Data](https://map.gtadb.org), [GTA6Help](https://gta6help.com/map/data/) and [GTAVIMap](https://jeanropke.github.io/GTAVIMap/). [ViceHook](https://github.com/0x000NULL/vicehook) provides the game scripting SDK. [VI-Presence](https://github.com/IkBrian/VI-Presence) and [Leonida Presence](https://github.com/erdemcisse/leonida-presence) informed the feature review. See notices for attribution and rights.
 
 Community project, independent of Rockstar Games and Discord. GTA and associated artwork belong to their respective owners. Original project code is provided under the [MIT license](LICENSE-desktop.txt).
+
+## Language and launcher compatibility
+
+Auto uses the language reported by a fresh compatible game module, then Windows if unavailable. A manual selection overrides both. The game language ID mapping is based on the documented GTA language order and needs live validation for each language. The included module targets Xbox Series build 1.0.2.1 under compatible ViceHook loaders, including LARP. Other game builds require a compatible provider. Launcher settings only affect presence if the game actually reports that language.

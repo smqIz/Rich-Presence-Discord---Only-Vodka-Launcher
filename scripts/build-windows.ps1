@@ -25,8 +25,11 @@ $batch = Join-Path $build 'compile.cmd'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $version = (Get-Content -Raw (Join-Path $root 'VERSION')).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION.' }
+$channel = (Get-Content -Raw (Join-Path $root 'CHANNEL')).Trim()
+if ($channel -notmatch '^(stable|rc\.\d+)$') { throw 'Invalid CHANNEL.' }
 $versionSource = Join-Path $build 'BuildVersion.cs'
-[IO.File]::WriteAllText($versionSource, "internal static class BuildVersion { internal const string Value = `"$version`"; }", [Text.Encoding]::ASCII)
+$display = if ($channel -eq 'stable') { $version } else { "$version-$channel" }
+[IO.File]::WriteAllText($versionSource, "internal static class BuildVersion { internal const string Value = `"$version`", Display = `"$display`"; }", [Text.Encoding]::ASCII)
 & $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/out:$build\PresenceUpdater.exe" (Join-Path $root 'setup\PresenceUpdater.cs') $versionSource
 if ($LASTEXITCODE -ne 0) { throw 'Updater compilation failed.' }
 $updaterTest = Start-Process -FilePath (Join-Path $build 'PresenceUpdater.exe') -ArgumentList '--self-test' -Wait -PassThru

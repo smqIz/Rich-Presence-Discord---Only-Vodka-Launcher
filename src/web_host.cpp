@@ -19,6 +19,8 @@ void bridge_preview(void);
 int bridge_save(const wchar_t *);
 int bridge_check_discord(void);
 const wchar_t *bridge_language(void);
+const wchar_t *bridge_effective_language(void);
+const wchar_t *bridge_language_source(void);
 int bridge_set_language(const wchar_t *);
 void bridge_snapshot(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_visuals(wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *);
@@ -102,7 +104,9 @@ static void publish(const wchar_t *feedback = L"") {
         L",\"coordinates\":" + quote(coordinates) + L",\"flags\":" + std::to_wstring(flags) +
         L",\"compact\":" + std::to_wstring(compact) + L",\"prefix\":" + quote(prefix) +
         L",\"line2\":" + quote(line2) + L",\"line3\":" + quote(line3) +
-        L",\"update\":" + quote(update_status().c_str()) + L",\"language\":" + quote(bridge_language()) + L"}";
+        L",\"update\":" + quote(update_status().c_str()) + L",\"language\":" + quote(bridge_language()) +
+        L",\"effectiveLanguage\":" + quote(bridge_effective_language()) +
+        L",\"languageSource\":" + quote(bridge_language_source()) + L"}";
     web->PostWebMessageAsJson(json.c_str());
 }
 static void resize_web() {

@@ -31,6 +31,8 @@ int bridge_update_preferences(unsigned flags, int compact, const wchar_t *prefix
 }
 void bridge_tick(void) { if (engine) tick(); }
 const wchar_t *bridge_language(void) { return selected_language; }
+const wchar_t *bridge_effective_language(void) { return language_codes[language_index]; }
+const wchar_t *bridge_language_source(void) { return language_source; }
 int bridge_set_language(const wchar_t *code) {
     int valid = !_wcsicmp(code, L"auto");
     for (size_t i=0; i<sizeof language_codes / sizeof language_codes[0]; ++i)
@@ -92,6 +94,7 @@ const wchar_t *bridge_feed_status(void) {
 }
 void bridge_extras(wchar_t *clock, wchar_t *weather, wchar_t *session, wchar_t *menu) {
     GameFeed feed; load_game_feed(&feed);
+    if (active_menu_page(&feed)) { clock[0] = weather[0] = session[0] = menu[0] = 0; return; }
     wcsncpy_s(clock, 100, feed.clock, _TRUNCATE);
     wcsncpy_s(weather, 100, feed.weather, _TRUNCATE);
     wcsncpy_s(session, 100, feed.session, _TRUNCATE);
@@ -99,11 +102,16 @@ void bridge_extras(wchar_t *clock, wchar_t *weather, wchar_t *session, wchar_t *
 }
 void bridge_coordinates(wchar_t *coordinates) {
     GameFeed feed; load_game_feed(&feed);
+    if (active_menu_page(&feed)) { coordinates[0] = 0; return; }
     display_coordinates(&feed, coordinates, 100);
 }
 void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
                     wchar_t *mission, wchar_t *activity, wchar_t *location) {
     GameFeed feed; load_game_feed(&feed);
+    if (active_menu_page(&feed)) {
+        character[0] = vehicle[0] = wanted[0] = mission[0] = activity[0] = location[0] = 0;
+        return;
+    }
     const wchar_t *keys[] = {L"character", L"vehicle", L"wanted", L"mission", L"mode"};
     const wchar_t *values[] = {feed.character, feed.vehicle, feed.wanted, feed.mission, feed.activity};
     wchar_t *outputs[] = {character, vehicle, wanted, mission, activity};

@@ -7,11 +7,12 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 internal static class PresenceUpdater
 {
-    const string Current = BuildVersion.Value;
-    const string Repo = "https://api.github.com/repos/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest";
+    const string Current = BuildVersion.Display;
+    const string Repo = "https://api.github.com/repos/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases?per_page=30";
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscordPresence");
     static readonly string Status = Path.Combine(Folder, "update-status.txt");
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
@@ -23,11 +24,26 @@ internal static class PresenceUpdater
         c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
         return c;
     }
-    static Version VersionOf(string tag)
+    static int CompareTags(string left, string right)
     {
-        Version version;
-        if (!Version.TryParse(tag.TrimStart('v','V'), out version)) throw new InvalidDataException("Invalid release version.");
-        return version;
+        const string pattern = @"^[vV]?(\d+\.\d+\.\d+)(?:-([0-9A-Za-z.-]+))?$";
+        Match a = Regex.Match(left, pattern), b = Regex.Match(right, pattern);
+        if (!a.Success || !b.Success) throw new InvalidDataException("Invalid release version.");
+        int core = Version.Parse(a.Groups[1].Value).CompareTo(Version.Parse(b.Groups[1].Value));
+        if (core != 0) return core;
+        string x = a.Groups[2].Value, y = b.Groups[2].Value;
+        if (x == y) return 0;
+        if (x.Length == 0) return 1;
+        if (y.Length == 0) return -1;
+        string[] xs = x.Split('.'), ys = y.Split('.');
+        for (int i=0; i<Math.Min(xs.Length, ys.Length); ++i)
+        {
+            ulong xn, yn;
+            bool nx = UInt64.TryParse(xs[i], out xn), ny = UInt64.TryParse(ys[i], out yn);
+            int c = nx && ny ? xn.CompareTo(yn) : nx ? -1 : ny ? 1 : String.CompareOrdinal(xs[i], ys[i]);
+            if (c != 0) return c;
+        }
+        return xs.Length.CompareTo(ys.Length);
     }
     static string Hash(byte[] bytes)
     {
@@ -42,7 +58,7 @@ internal static class PresenceUpdater
     {
         var json = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(body);
         var release = new Release { Tag = (string)json["tag_name"] };
-        release.Newer = VersionOf(release.Tag) > VersionOf(Current);
+        release.Newer = CompareTags(release.Tag, Current) > 0;
         foreach (object item in (System.Collections.IEnumerable)json["assets"])
         {
             var asset = (Dictionary<string, object>)item;
@@ -51,6 +67,27 @@ internal static class PresenceUpdater
             object d; if (asset.TryGetValue("digest", out d)) release.Digest = d as string;
         }
         return release;
+    }
+    static Release LatestRelease(string body)
+    {
+        var items = (System.Collections.IEnumerable)new JavaScriptSerializer().DeserializeObject(body);
+        Release best = null;
+        bool includeCandidates = Current.Contains("-");
+        foreach (object item in items)
+        {
+            var data = item as Dictionary<string, object>;
+            if (data == null || (data.ContainsKey("draft") && (bool)data["draft"])) continue;
+            string tag = data["tag_name"] as string;
+            if (String.IsNullOrEmpty(tag) || (!includeCandidates && tag.Contains("-"))) continue;
+            try
+            {
+                if (CompareTags(tag, Current) <= 0 || (best != null && CompareTags(tag, best.Tag) <= 0)) continue;
+                best = ParseRelease(new JavaScriptSerializer().Serialize(data));
+            }
+            catch (InvalidDataException) { }
+            catch (FormatException) { }
+        }
+        return best ?? new Release { Tag = Current, Newer = false };
     }
     static void ValidateAsset(Release release)
     {
@@ -70,6 +107,9 @@ internal static class PresenceUpdater
         if (!release.Newer || release.Digest.Substring(7) != Hash(bytes) ||
             release.Digest.Substring(7) == Hash(new byte[] { 3, 2, 1 }) ||
             ParseRelease(body.Replace("v999.0.0", "v" + Current)).Newer) throw new Exception("Update test failed.");
+        if (CompareTags("v2.3.0", "v2.3.0-rc.2") <= 0 ||
+            CompareTags("v2.3.0-rc.10", "v2.3.0-rc.2") <= 0 ||
+            !LatestRelease("[" + body + "]").Newer) throw new Exception("Release channel test failed.");
         bool rejected = false;
         try { release.Url = "https://example.com/setup.exe"; ValidateAsset(release); }
         catch (InvalidDataException) { rejected = true; }
@@ -90,7 +130,7 @@ internal static class PresenceUpdater
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             using (var c = Client())
             {
-                Release release = ParseRelease(c.DownloadString(Repo));
+                Release release = LatestRelease(c.DownloadString(Repo));
                 string tag = release.Tag;
                 bool newer = release.Newer;
                 File.WriteAllText(Status, newer ? "available:" + tag : "current:" + tag);

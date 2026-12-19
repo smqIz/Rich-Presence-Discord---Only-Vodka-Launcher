@@ -7,7 +7,7 @@ typedef struct {
     double x, y, z;
     ULONGLONG updated;
     wchar_t source[MAX_PATH];
-    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100];
+    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100], language[32];
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
@@ -191,6 +191,7 @@ static void load_game_feed(GameFeed *feed) {
     feed->positioned = parse_coordinate(xs, &feed->x) && parse_coordinate(ys, &feed->y);
     json_scalar(position, L"z", zs, 64);
     feed->has_z = feed->positioned && parse_coordinate(zs, &feed->z);
+    json_scalar(wide, L"language", feed->language, 32);
     json_named(wide, L"activity", feed->activity, 100);
     const wchar_t *activity = json_member(wide, L"activity");
     if (activity && *activity == L'{') {

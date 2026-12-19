@@ -33,6 +33,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 .update-button.primary{background:linear-gradient(110deg,var(--violet),#d09af4);border-color:transparent;color:#18142a}
 #updateStatus:empty{display:none}#updateStatus{margin:-15px 0 12px}
 .language-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}.language-row select{background:#24263a;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font:inherit}
+.avatar:has(img){background:transparent;border-color:transparent}.avatar img{object-fit:contain}
 </style>
 </head>
 <body>
@@ -72,7 +73,8 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <p class="feedback" id="feedback" role="status"></p>
 <section class="panel preferences">
 <div class="eyebrow">Facultatif</div><h2>Personnaliser la carte Discord</h2>
-<div class="language-row"><label for="language">Langue de présence / Presence language</label><select id="language"><option value="auto">Auto — Windows</option></select></div>
+<div class="language-row"><label for="language">Langue de présence / Presence language</label><select id="language"><option value="auto">Auto — Game / Windows</option></select></div>
+<p class="muted" id="languageStatus" role="status"></p>
 <p class="muted">Le suivi reste automatique. Choisissez les éléments visibles sur votre profil.</p>
 <div class="pref-actions"><button class="scene" id="full">Automatique complet</button><button class="scene" id="essential">Essentiel</button></div>
 <div class="options" id="options">
@@ -152,6 +154,9 @@ el('scenes').onclick=e=>{
 window.chrome?.webview?.addEventListener('message',e=>{
  const d=e.data;if(!d||typeof d!=='object')return;
  if(!languageLoaded&&d.language){el('language').value=d.language;languageLoaded=true;}
+ const languageName=languageNames.find(x=>x[0]===d.effectiveLanguage)?.[1]||d.effectiveLanguage||'';
+ const sourceNames={game:'Jeu / Game',windows:'Windows',manual:'Choix / Manual'};
+ el('languageStatus').textContent=languageName+' · '+(sourceNames[d.languageSource]||'');
  el('updateStatus').textContent=d.update?.startsWith('available:')?'Mise à jour disponible / Update available '+d.update.slice(10):d.update?.startsWith('current:')?'À jour / Up to date':d.update==='error'?'Vérification indisponible / Check unavailable':'';
  el('update').classList.toggle('primary',Boolean(d.update?.startsWith('available:')));
  if(!prefsLoaded&&Number.isInteger(d.flags)){showPrefs(d.flags,d.compact,d.prefix,d.line2,d.line3);prefsLoaded=true;}
