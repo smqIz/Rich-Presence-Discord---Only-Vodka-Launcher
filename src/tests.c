@@ -1,0 +1,28 @@
+#include "presence_desktop.c"
+#include <assert.h>
+int main(void) {
+    double v;
+    assert(parse_coordinate(L"-1032", &v) && v == -1032);
+    assert(!parse_coordinate(L"nan", &v) && !parse_coordinate(L"12bad", &v));
+    for (size_t i = 0; i < sizeof landmarks / sizeof landmarks[0]; ++i) {
+        const Landmark *p = nearest_landmark(landmarks[i].x, landmarks[i].y, 1);
+        assert(p && p->x == landmarks[i].x && p->y == landmarks[i].y);
+    }
+    assert(!nearest_landmark(50000, 50000, 60));
+    wchar_t path[MAX_PATH];
+    assert(GetFullPathNameW(L"presence-test-feed.json", MAX_PATH, path, NULL));
+    FILE *f = NULL;
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *json = "{\"position\":{\"x\":-1032,\"y\":1225},"
+        "\"activity\":\"Driving\",\"character\":\"Jason\",\"vehicle\":\"Car\",\"wanted\":3}";
+    fwrite(json, 1, strlen(json), f); fclose(f);
+    SetEnvironmentVariableW(L"GTA6_POSITION_FILE", path);
+    GameFeed feed; load_game_feed(&feed);
+    assert(feed.positioned && feed.x == -1032 && feed.y == 1225);
+    assert(!wcscmp(feed.activity, L"Driving") && !wcscmp(feed.character, L"Jason"));
+    assert(!wcscmp(feed.vehicle, L"Car") && !wcscmp(feed.wanted, L"3"));
+    SetEnvironmentVariableW(L"GTA6_POSITION_FILE", NULL);
+    DeleteFileW(path);
+    puts("PASS: landmarks, coordinates, game feed");
+    return 0;
+}
