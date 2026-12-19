@@ -1,6 +1,7 @@
 param([string]$SdkPackage = "", [string]$BuildDirectory = "")
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+& (Join-Path $PSScriptRoot 'test-locales.ps1')
 $build = if ($BuildDirectory) { [IO.Path]::GetFullPath($BuildDirectory) } else { Join-Path $root '.build' }
 New-Item -ItemType Directory -Force $build | Out-Null
 $package = Join-Path $build 'webview2.nupkg'

@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "landmarks.h"
 #include "extra_landmarks.h"
+#include "community_landmarks.h"
 
 static wchar_t position_file[MAX_PATH];
 static int parse_coordinate(const wchar_t *text, double *value) {
@@ -38,10 +39,19 @@ static const Landmark *nearest_landmark(double x, double y, double radius) {
     const Landmark *a = nearest_area_landmark(x, y, radius);
     const Landmark *b = nearest_in_landmarks(extra_landmarks,
         sizeof extra_landmarks / sizeof extra_landmarks[0], x, y, radius);
-    if (!a) return b;
-    if (!b) return a;
-    double ax = a->x - x, ay = a->y - y, bx = b->x - x, by = b->y - y;
-    return bx * bx + by * by < ax * ax + ay * ay ? b : a;
+    const Landmark *c = nearest_in_landmarks(community_landmarks,
+        sizeof community_landmarks / sizeof community_landmarks[0], x, y, radius);
+    const Landmark *best = a;
+    const Landmark *others[] = {b, c};
+    for (size_t i = 0; i < 2; ++i) {
+        const Landmark *p = others[i];
+        if (!p) continue;
+        if (!best) { best = p; continue; }
+        double dx = p->x - x, dy = p->y - y;
+        double bx = best->x - x, by = best->y - y;
+        if (dx * dx + dy * dy < bx * bx + by * by) best = p;
+    }
+    return best;
 }
 static const Landmark *position_landmark(void) {
     wchar_t xs[64], ys[64];

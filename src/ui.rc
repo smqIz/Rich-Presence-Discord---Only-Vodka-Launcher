@@ -3,3 +3,4 @@
 102 RCDATA "art/gta-vi.png"
 103 RCDATA "art/jason.png"
 104 RCDATA "art/lucia.png"
+106 RCDATA "locales/interface.json"

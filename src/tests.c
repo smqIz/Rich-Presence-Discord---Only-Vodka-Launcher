@@ -1,7 +1,9 @@
 #include "presence_desktop.c"
 #include "game_language.h"
 #include <assert.h>
+#include "rpc_tests.h"
 int main(void) {
+    test_rpc_frames();
     assert(game_process_name(L"game_scarlett_master.exe"));
     assert(game_process_name(L"GTA6.EXE"));
     assert(!game_process_name(L"larp.exe"));
@@ -9,6 +11,13 @@ int main(void) {
     assert(launcher_process_name(L"darner.exe"));
     assert(launcher_process_name(L"gimzzy.exe"));
     assert(!launcher_process_name(L"game_scarlett_master.exe"));
+    assert(performance_game_title(L"Americas | VODKA 120 fps 8.3 ms/frame 2 draws/frame"));
+    assert(!performance_game_title(L"VODKA"));
+    assert(!performance_game_title(L"Launcher settings"));
+    char nonce[64];
+    assert(rpc_string_field("{ \"nonce\" : \"42\" }", "nonce", nonce, sizeof nonce));
+    assert(!strcmp(nonce, "42"));
+    assert(!rpc_string_field("{\"nonce\":null}", "nonce", nonce, sizeof nonce));
     assert(game_exit_detected(1, 0));
     assert(!game_exit_detected(1, 1));
     assert(!game_exit_detected(0, 0));
@@ -61,6 +70,11 @@ int main(void) {
         if (i) assert(extra_landmarks[i - 1].x <= extra_landmarks[i].x);
         const Landmark *p = nearest_landmark(extra_landmarks[i].x, extra_landmarks[i].y, 1);
         assert(p && p->x == extra_landmarks[i].x && p->y == extra_landmarks[i].y);
+    }
+    for (size_t i = 0; i < sizeof community_landmarks / sizeof community_landmarks[0]; ++i) {
+        if (i) assert(community_landmarks[i-1].x <= community_landmarks[i].x);
+        const Landmark *p = nearest_landmark(community_landmarks[i].x, community_landmarks[i].y, 1);
+        assert(p && p->x == community_landmarks[i].x && p->y == community_landmarks[i].y);
     }
     assert(!nearest_landmark(50000, 50000, 60));
     wchar_t path[MAX_PATH];
