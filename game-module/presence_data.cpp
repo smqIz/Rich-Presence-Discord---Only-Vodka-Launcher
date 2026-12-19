@@ -29,7 +29,9 @@ static void write_status(const char *json) {
         /* Keep the feed fresh within its five-second expiry. */
         if (!strcmp(previous, json) && elapsed < 3000) return;
         /* Coalesce movement samples, while menu transitions remain immediate. */
-        if (strstr(previous, "\"position\"") && strstr(json, "\"position\"") && elapsed < 500) return;
+        const char *old_activity = strstr(previous, "\"activity\"");
+        const char *new_activity = strstr(json, "\"activity\"");
+        if (old_activity && new_activity && !strcmp(old_activity, new_activity) && elapsed < 500) return;
     }
     wchar_t tmp[MAX_PATH + 8];
     if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;

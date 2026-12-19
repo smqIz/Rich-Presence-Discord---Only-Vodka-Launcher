@@ -59,7 +59,7 @@ static const char *current(bool &active) {
     static const char *title = nullptr;
     static bool was_active = false;
     ULONGLONG now = GetTickCount64();
-    if (last_sample && now - last_sample < 1000) { active = was_active; return title; }
+    if (last_sample && now - last_sample < 500) { active = was_active; return title; }
     last_sample = now; title = nullptr; was_active = false; active = false;
     if (base && !matches_image(base)) { base = 0; flag = 0; }
     if (!base && now >= next_search) {

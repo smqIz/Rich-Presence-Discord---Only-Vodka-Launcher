@@ -34,6 +34,15 @@ int main(void) {
     assert(presence_due(2000, 1000, 1));
     assert(!presence_due(1500, 1000, 0));
     assert(presence_due(61000, 1000, 0));
+    ActivityBudget budget = {0};
+    assert(activity_budget_due(&budget, 1000, 0, 1));
+    for (unsigned i = 0; i < 5; ++i) activity_budget_record(&budget, 1000 + i * 1000);
+    assert(!activity_budget_due(&budget, 5999, 5000, 1));
+    assert(activity_budget_due(&budget, 21000, 5000, 1));
+    ActivityBudget clock_budget = {0};
+    assert(!activity_budget_due(&clock_budget, 2000, 1000, 0));
+    assert(activity_budget_due(&clock_budget, 1250, 1000, 1));
+    assert(activity_budget_due(&clock_budget, 8000, 1000, 0));
     assert(!presence_priority_due(1149, 1000, 1));
     assert(presence_priority_due(1150, 1000, 1));
     assert(!presence_priority_due(1250, 1000, 0));

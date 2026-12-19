@@ -603,6 +603,32 @@ static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
         swprintf_s(out, cap, L"%ls %ls", icon, clock);
     } else wcsncpy_s(out, cap, clock, _TRUNCATE);
 }
+/* Discord limits public presence changes. Reserve most slots for activity
+   transitions and coalesce clock-only updates. */
+typedef struct { ULONGLONG times[5]; unsigned count, next; } ActivityBudget;
+static ActivityBudget activity_budget;
+static int activity_budget_due(const ActivityBudget *budget, ULONGLONG now,
+                               ULONGLONG last, int event_changed) {
+    if (budget->count == 5 && now >= budget->times[budget->next] &&
+        now - budget->times[budget->next] < 20000) return 0;
+    if (!last) return 1;
+    if (now < last) return 0;
+    return event_changed ? now - last >= 250 : now - last >= 7000;
+}
+static void activity_budget_record(ActivityBudget *budget, ULONGLONG now) {
+    budget->times[budget->next] = now;
+    budget->next = (budget->next + 1) % 5;
+    if (budget->count < 5) ++budget->count;
+}
+static void state_without_clock(const wchar_t *state, const wchar_t *clock,
+                                wchar_t *out, size_t cap) {
+    wcsncpy_s(out, cap, state, _TRUNCATE);
+    if (!clock || !clock[0]) return;
+    wchar_t label[120]; display_clock(clock, label, 120);
+    wchar_t *found = wcsstr(out, label);
+    if (found) memmove(found, found + wcslen(label),
+                       (wcslen(found + wcslen(label)) + 1) * sizeof(wchar_t));
+}
 static void display_coordinates(const GameFeed *feed, wchar_t *out, size_t cap) {
     out[0] = 0;
     if (!feed->positioned) return;
@@ -935,9 +961,12 @@ static void tick(void) {
         field(L"activity", L"character", configured, 100);
         character = configured;
     }
-    int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
-                  wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
-                  prefs.flags != last_flags || language_dirty;
+    wchar_t current_event[256], previous_event[256];
+    state_without_clock(state, portrait_feed.clock, current_event, 256);
+    state_without_clock(last_state, last_clock, previous_event, 256);
+    int event_changed = wcscmp(details, last_details) || wcscmp(current_event, previous_event) ||
+        wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
+        prefs.flags != last_flags || language_dirty;
     if (now < discord_retry_at) {
         SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
     }
@@ -945,7 +974,9 @@ static void tick(void) {
     int menu_changed = wcscmp(menu_key, last_menu) != 0;
     int clock_changed = !menu_page && (prefs.flags & PREF_TIME) && portrait_feed.clock[0] &&
                         wcscmp(portrait_feed.clock, last_clock) != 0;
-    if (presence_update_due(now, sent, changed || clock_changed, menu_changed, language_dirty)) {
+    int event_priority = event_changed || menu_changed || language_dirty;
+    int refresh_due = !sent || event_priority || clock_changed || presence_due(now, sent, 0);
+    if (refresh_due && activity_budget_due(&activity_budget, now, sent, event_priority)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -996,7 +1027,7 @@ static void tick(void) {
         }
         discord_failures = 0; discord_rate_failures = 0; discord_retry_at = 0;
         /* Measure the interval from the acknowledgement, even if IPC was slow. */
-        sent = GetTickCount64(); language_dirty = 0;
+        sent = GetTickCount64(); activity_budget_record(&activity_budget, sent); language_dirty = 0;
         wcsncpy_s(last_clock, 100, portrait_feed.clock, _TRUNCATE);
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcscpy_s(last_location, 256, presence_location);
