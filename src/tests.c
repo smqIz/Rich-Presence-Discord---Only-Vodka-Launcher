@@ -154,14 +154,31 @@ int main(void) {
     compose_display(L"", details, 256, state, 256);
     assert(!wcscmp(details, L"Near Riverbank"));
     const wchar_t *area_text = wcsstr(state, L"Little Cuba, Vice City");
-    const wchar_t *activity_text = wcsstr(state, L"Exploring on foot");
-    const wchar_t *character_text = wcsstr(state, L"👤 Jason");
+    const wchar_t *activity_text = wcsstr(state, L"On foot");
+    const wchar_t *character_text = wcsstr(state, L"Jason");
     const wchar_t *stars_text = wcsstr(state, L"★★★");
     const wchar_t *clock_text = wcsstr(state, L"12:12");
     assert(area_text && activity_text && character_text && stars_text && clock_text);
     assert(!wcsstr(state, L"Playing as"));
     assert(area_text < activity_text && activity_text < character_text &&
            character_text < stars_text && stars_text < clock_text);
+    for (int level = 0; level <= 6; ++level) {
+        assert(!_wfopen_s(&f, path, L"wb") && f);
+        char wanted_feed[256];
+        int size = snprintf(wanted_feed, sizeof wanted_feed,
+            "{\"location\":{\"venue\":\"Near Riverbank\"},"
+            "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":%d}}%*s",
+            level, level, "");
+        assert(size > 0 && size < sizeof wanted_feed);
+        fwrite(wanted_feed, 1, (size_t)size, f); fclose(f);
+        for (size_t lang = 0; lang < sizeof language_codes / sizeof language_codes[0]; ++lang) {
+            select_language(language_codes[lang]);
+            compose_display(L"", details, 256, state, 256);
+            int count = 0;
+            for (const wchar_t *p = state; *p; ++p) if (*p == L'★') ++count;
+            assert(count == level);
+        }
+    }
     select_language(L"fr");
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *map = "{\"location\":{\"interior\":\"Test interior\"},"

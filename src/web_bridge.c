@@ -65,6 +65,7 @@ int bridge_set_language(const wchar_t *code) {
     for (size_t i=0; i<sizeof language_codes / sizeof language_codes[0]; ++i)
         if (!_wcsicmp(code, language_codes[i])) valid = 1;
     if (!valid || wcslen(code) >= 32) return 0;
+    if (!_wcsicmp(code, selected_language)) return 1;
     wchar_t path[MAX_PATH];
     wcscpy_s(path, MAX_PATH, config);
     wchar_t *slash = wcsrchr(path, 92);
@@ -77,8 +78,14 @@ int bridge_set_language(const wchar_t *code) {
     if (fclose(f)) ok = 0;
     if (!ok) return 0;
     wcscpy_s(selected_language, 32, code);
-    select_language(code); language_dirty = 1;
-    if (engine) tick();
+    select_language(code);
+    if (!_wcsicmp(code, L"auto")) {
+        GameFeed feed; load_game_feed(&feed);
+        update_presence_language(&feed, game_found);
+    }
+    language_dirty = 1;
+    /* The host timer sends the latest selection. Do not block the UI
+       message handler on the Discord pipe while the user is switching. */
     return 1;
 }
 int bridge_save(const wchar_t *id) {
@@ -97,7 +104,7 @@ void bridge_snapshot(wchar_t *id, wchar_t *message, wchar_t *details, wchar_t *s
     if (!engine) { id[0] = message[0] = details[0] = state[0] = 0; return; }
     GetWindowTextW(id_box, id, 64);
     GetWindowTextW(status, message, 256);
-    if (last_details[0]) {
+    if (last_details[0] && !language_dirty) {
         wcscpy_s(details, 256, last_details); wcscpy_s(state, 256, last_state);
     } else {
         wchar_t place[128]; GetWindowTextW(location_box, place, 128);

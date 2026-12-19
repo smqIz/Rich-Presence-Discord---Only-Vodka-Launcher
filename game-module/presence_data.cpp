@@ -84,6 +84,9 @@ static void publish_menu(const char *mode) {
 }
 static void publish_pause() { publish_menu("pause_menu"); }
 static void publish_loading() { publish_menu("loading"); }
+static int read_wanted_level(Ped player) { 
+    return PLAYER::GET_PLAYER_WANTED_LEVEL(player);
+}
 static void publish() {
     constexpr uint64_t language_native = 0x397CA033246E825Aull;
     static const bool language_available = nativeExists(language_native);
@@ -111,14 +114,14 @@ static void publish() {
         mode = "swimming";
     } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
-    int wanted = PLAYER::GET_PLAYER_WANTED_LEVEL(player);
+    int wanted = read_wanted_level(player);
     char json[1024] = {};
     if (!append_json(json, sizeof json, "{\"position\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f},\"activity\":{", pos.x, pos.y, pos.z)) return;
     bool comma = false;
     if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
     if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }
     if (vehicle) { if (!append_json(json, sizeof json, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle)) return; comma = true; }
-    if (wanted >= 0 && wanted <= 5) { if (!append_json(json, sizeof json, "%s\"wanted\":%d", comma ? "," : "", wanted)) return; comma = true; }
+    if (wanted >= 0 && wanted <= 6) { if (!append_json(json, sizeof json, "%s\"wanted\":%d", comma ? "," : "", wanted)) return; comma = true; }
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;
     if (!append_json(json, sizeof json, "}")) return;
