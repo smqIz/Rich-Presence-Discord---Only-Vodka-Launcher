@@ -8,7 +8,7 @@ typedef struct {
     ULONGLONG updated;
     wchar_t source[MAX_PATH];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100], language[32];
-    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
+    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100], state[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
 
@@ -230,6 +230,7 @@ static void load_game_feed(GameFeed *feed) {
     const wchar_t *location = json_member(wide, L"location");
     if (!location || *location != L'{') location = wide;
     json_scalar(location, L"region", feed->region, 100);
+    json_scalar(location, L"state", feed->state, 100);
     json_scalar(location, L"city", feed->city, 100);
     json_scalar(location, L"district", feed->district, 100);
     json_scalar(location, L"street", feed->street, 100);

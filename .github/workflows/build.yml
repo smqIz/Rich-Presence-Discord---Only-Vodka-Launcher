@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.25'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.26'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,9 +65,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.25
+          GTA VI Discord Rich Presence 2.4.26
 
-          Shorter location display uses broad areas outside and a venue name when a compatible provider explicitly reports the interior and its name. Mission titles appear without a generic prefix. Long titles can span two lines.
+          Outside, the card groups city, region and state when available. Districts, streets and coordinates are omitted. Interior names require a compatible provider. Mission titles and other activity details remain available.
 
           Vehicle classification uses the game class native when available. Specific ATV identification and automatic business names are not yet verified. The bundled module can report an interior but does not yet resolve its commercial name.
 
@@ -81,7 +81,7 @@ jobs:
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.25 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.25 — Cleaner locations and mission titles' --notes "$notes"
+          gh release create v2.4.26 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.26 — City, region and state' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
 
 

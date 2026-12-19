@@ -680,13 +680,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         if (last) {
             ++last; while (*last == L' ') ++last;
             wcsncpy_s(city, 100, last, _TRUNCATE);
-        } else if (!region[0]) {
-            wcsncpy_s(region, 100, landmark->area, _TRUNCATE);
         }
-    }
-    if (!region[0] && feed.positioned) {
-        const wchar_t *area = district_at(feed.x, feed.y);
-        if (area) wcsncpy_s(region, 100, area, _TRUNCATE);
     }
     /* Providers sometimes send "district, city" as a city name. */
     wchar_t *city_tail = wcsrchr(city, L',');
@@ -694,9 +688,12 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         ++city_tail; while (*city_tail == L' ') ++city_tail;
         memmove(city, city_tail, (wcslen(city_tail) + 1) * sizeof(wchar_t));
     }
-    if (region[0]) append_part(details, dc, region, L" · ");
-    if (city[0] && _wcsicmp(city, region)) append_part(details, dc, city, L" · ");
-    if (!details[0] && district[0]) append_part(details, dc, district, L" · ");
+    const wchar_t *state_name = feed.state[0] ? feed.state :
+        (feed.positioned || city[0] || region[0] ? L"Leonida" : L"");
+    if (city[0]) append_part(details, dc, city, L" · ");
+    if (region[0] && _wcsicmp(region, city)) append_part(details, dc, region, L" · ");
+    if (state_name[0] && _wcsicmp(state_name, city) && _wcsicmp(state_name, region))
+        append_part(details, dc, state_name, L" · ");
     if (!details[0]) append_part(details, dc, manual[0] ? manual : L"Leonida", L" · ");
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
@@ -743,15 +740,8 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     if (m[0]) {
         append_part(details, dc, m, L" · ");
     } else if (location[0]) {
-        /* Reserve the first Discord line for the place. Move the area to the
-           second line when the map provides both a landmark and an area. */
-        wchar_t *area = (location[0] == L'X' && location[1] == L' ') ? NULL : wcsstr(location, L" · ");
-        if (area) {
-            *area = 0;
-            area += 3;
-        }
+        /* Keep the city and state together on the first line. */
         append_part(details, dc, location, L" · ");
-        if (area) append_part(state, sc, area, L" · ");
         location_activity = 1;
     } else {
         append_part(details, dc, a, L" · ");

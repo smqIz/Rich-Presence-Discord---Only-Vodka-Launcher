@@ -183,6 +183,15 @@ int main(void) {
     assert(interior_context(L"Store interior", L"Harbor Shop") == translate(L"En boutique"));
     assert(!wcscmp(interior_context(L"Garage interior", L""), L"In garage"));
     assert(!interior_context(L"", L"Harbor Shop"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *broad_location = "{\"location\":{\"city\":\"Vice City\",\"region\":\"Coastal Region\","
+        "\"state\":\"Leonida\",\"district\":\"Little Cuba\",\"street\":\"Example Street\"},"
+        "\"activity\":{\"mode\":\"on_foot\"}}";
+    fwrite(broad_location, 1, strlen(broad_location), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"Vice City") && wcsstr(details, L"Coastal Region") &&
+           wcsstr(details, L"Leonida") && !wcsstr(details, L"Little Cuba") &&
+           !wcsstr(details, L"Example Street"));
     for (int level = 0; level <= 6; ++level) {
         assert(!_wfopen_s(&f, path, L"wb") && f);
         char wanted_feed[256];
