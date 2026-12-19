@@ -14,6 +14,8 @@ Activités, lieux, personnages et étoiles selon les données de jeu disponibles
 
 [**Découvrir les releases**](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases) · [Aperçu](#aperçu-de-présence) · [English](README.md) · [Français](README.fr.md)
 
+[☕ Soutenir le projet sur Ko-fi](https://ko-fi.com/smqked_) · Les dons sont facultatifs.
+
 </div>
 
 ## Aperçu de présence

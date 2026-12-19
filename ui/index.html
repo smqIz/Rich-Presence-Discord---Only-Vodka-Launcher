@@ -26,6 +26,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 .cover>img{object-fit:contain;object-position:center}
 .preferences{margin-top:17px}.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}.options label,.option{display:flex;align-items:center;gap:8px;color:var(--text);font-size:14px}.options label{background:#24263a;border:1px solid var(--line);border-radius:10px;padding:8px 10px}input[type=checkbox]{accent-color:var(--violet);width:16px;height:16px}.prefix-input{display:block;width:100%;margin-top:6px;padding:9px 11px;background:#222436;color:var(--text);border:1px solid var(--line);border-radius:9px;font:inherit}.pref-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .header-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.update-button{border:1px solid var(--line);border-radius:24px;padding:8px 13px;background:#26283a;color:var(--text);font:600 12px "Segoe UI",sans-serif;cursor:pointer}
+.support-button{background:#ffdfd8;border-color:#ffb5a7;color:#632d24}.support-button:hover{background:#ffc9bc}
 .cover{height:104px;background:radial-gradient(ellipse at 18% 120%,#987bba66,transparent 55%),linear-gradient(110deg,#3b3269,#435d8b 54%,#9c536e)}
 .cover:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,transparent 65%,#ffffff0d 65%,transparent 66%)}
 .card-body{padding-bottom:18px}.live-details{line-height:1.35}.live-state{margin-top:3px}.chips{margin-top:10px}.caption{margin-top:12px}
@@ -44,7 +45,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <main>
 <header>
 <div class="brand"><div class="mark"><svg><use href="#pin"/></svg></div><div><div class="eyebrow">GTA VI · Leonida</div><h1>Discord Presence</h1></div></div>
-<div class="header-tools"><div class="status" id="badge"><span class="dot"></span><span id="badgeText">En attente</span></div><button class="update-button" id="update">Mise à jour / Update</button></div>
+<div class="header-tools"><div class="status" id="badge"><span class="dot"></span><span id="badgeText">En attente</span></div><button class="update-button" id="update">Mise à jour / Update</button><button class="update-button support-button" id="support">☕ Soutenir / Support</button></div>
 </header>
 <p class="muted" id="updateStatus" role="status"></p>
 <section class="hero" aria-label="Aperçu de la présence">
@@ -136,6 +137,7 @@ el('savePrefs').onclick=()=>{
 };
 el('preview').onclick=()=>send('preview');el('check').onclick=()=>send('check');el('refresh').onclick=()=>send('refresh');
 el('update').onclick=()=>send('update');
+el('support').onclick=()=>send('support');
 const examples={
 loading:['Chargement du jeu','Grand Theft Auto VI'],
 walk:['Exploration à pied · Vice City','Jason'],
