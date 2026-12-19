@@ -2,50 +2,52 @@
 
 # Discord Presence pour GTA VI
 
-**Présence Discord autonome pour Windows**
+**Présence Windows autonome avec suivi automatique et carte intégrée**
 
 ![Aperçu illustré](docs/presence-preview.svg)
 
-[Présentation](docs/PRESENTATION.md) · [Guide des profils VODKA](LIRE-MOI.md) · [Licence de l’application](LICENSE-desktop.txt)
+[Présentation](docs/PRESENTATION.md) · [Données cartographiques](docs/MAP-DATA.md) · [Licence](LICENSE-desktop.txt)
 
 </div>
 
-## Démarrage rapide
+## Utilisation
 
-1. Télécharge et extrais l’archive Windows produite par GitHub Actions.
-2. Ouvre Discord de bureau, puis `DiscordPresence.exe`.
-3. Saisis ton Application ID Discord et le titre de la fenêtre du jeu. Crée une application sur [Discord Developer Portal](https://discord.com/developers/applications).
-4. Clique sur **Enregistrer**. **Tester Discord** affiche un aperçu de 60 secondes.
-5. **Modifier les détails** ouvre l’éditeur des lieux et activités.
+1. Télécharge l’archive Windows depuis les artefacts GitHub Actions et extrais-la.
+2. Ouvre Discord de bureau et lance **DiscordPresence.exe**.
+3. Lance le jeu. L’application reconnaît les exécutables compatibles et met à jour la présence.
 
-Active le partage de l’activité dans les paramètres Discord. Les fichiers de configuration sont créés à côté de l’exécutable. Choisis un dossier où tu peux écrire.
+L’identifiant public Discord du projet est intégré. Les utilisateurs n’ont pas à créer d’application Discord. Active le partage de l’activité dans les paramètres Discord.
 
 ## Fonctionnalités
 
-- Présence active lorsque la fenêtre configurée est visible et effacée à la fermeture.
-- Éditeur de région, ville, quartier, rue, établissement et intérieur.
-- Champs d’activité, personnage, véhicule, mission, heure et niveau de recherche.
-- Mise à jour des données sans redémarrage, avec limitation de fréquence des envois.
-- Interface Windows autonome et sources compilables.
+- Interface Windows avec présentation HTML et CSS intégrée.
+- Détection des exécutables GTA VI et de plusieurs lanceurs compatibles.
+- Base intégrée de 1 623 lieux communautaires, avec coordonnées de jeu.
+- Affichage du lieu proche lorsque des coordonnées récentes sont disponibles.
+- Présentation des activités, personnages, véhicules, missions, heure et niveau de recherche transmis par une source compatible.
+- Affichage des étoiles et sélection des images de personnage lorsque les données et les ressources Discord correspondantes existent.
+- Effacement de la présence à la fermeture du jeu ou de l’application.
 
-## Données disponibles
+## Données automatiques
 
-Les détails viennent de l’éditeur ou d’une source externe compatible avec `presence-data.ini`. L’application ne récupère pas les états internes du jeu. Elle ne contient pas de carte exhaustive. Le titre de fenêtre indique seulement que le jeu est ouvert. Aucun `gta6_zones.txt` n’est nécessaire pour l’application autonome.
+Le programme recherche un fichier de position récent auprès des installations compatibles, notamment dans le dossier `mods` de VODKA. Aucun fichier `gta6_zones.txt` n’est nécessaire à l’application autonome.
+
+La détection de l’exécutable indique que le jeu est ouvert. Les lieux précis et les interactions nécessitent une source qui transmet ces informations. L’application ne déduit pas la position du seul nom de l’exécutable et ne couvre pas tous les bâtiments ou intérieurs.
 
 ## Compiler
 
-Depuis une invite développeur Visual Studio x64
+Sur Windows, installe les outils Visual Studio C++ x64 et lance
 
-    cl /MT /O2 /utf-8 src\presence_desktop.c /link user32.lib gdi32.lib shell32.lib /SUBSYSTEM:WINDOWS /OUT:DiscordPresence.exe
+    .\scripts\build-windows.ps1
 
-L’autotest local se lance avec `DiscordPresence.exe --self-test`. Le workflow GitHub Actions compile et teste l’application, puis produit une archive Windows.
+La compilation télécharge le SDK officiel WebView2, vérifie son empreinte et exécute les tests. Le résultat se trouve dans `.build\DiscordPresence.exe`. Le runtime Microsoft Edge WebView2 est nécessaire pour l’interface.
 
-## Mod VODKA historique
+Le workflow GitHub Actions produit une archive Windows. Les images facultatives des personnages peuvent être générées avec `scripts/make-assets.ps1`. Le propriétaire de l’application Discord peut les enregistrer dans Art Assets sous les clés `jason` et `lucia`.
 
-La DLL est compilable depuis `src/gta6_rpc.c`. Consulte [LIRE-MOI.md](LIRE-MOI.md) pour sa configuration. Utilise une seule solution de présence à la fois.
-
-## Crédits et licence
+## Crédits
 
 Les idées de présentation ont été étudiées à partir de [VI-Presence](https://github.com/IkBrian/VI-Presence) et [Leonida Presence](https://github.com/erdemcisse/leonida-presence). Aucun code de ces projets n’a été repris.
 
-Le code de l’application autonome, y compris src/details_editor.h, est sous licence MIT. Les fichiers historiques conservent leurs conditions propres. Projet non officiel, sans affiliation avec Rockstar Games, Take-Two, Discord ou VODKA.
+Les données de lieux proviennent de [GTA VI Landmarks Data](https://map.gtadb.org) et [GTA6Help](https://gta6help.com/map/data/), sous CC BY 4.0. Voir [les attributions et limites](docs/MAP-DATA.md).
+
+Le code de l’application autonome est sous licence MIT. Projet non officiel, sans affiliation avec Rockstar Games, Take-Two, Discord ou VODKA.
