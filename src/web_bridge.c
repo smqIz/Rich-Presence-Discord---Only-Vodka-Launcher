@@ -13,9 +13,29 @@ int bridge_initialize(void) {
     engine = CreateWindowW(cls.lpszClassName, L"Discord Presence Engine", WS_POPUP,
                            0, 0, 0, 0, NULL, NULL, instance, NULL);
     if (!engine) return 0;
+    /* The native engine still reads its settings from Win32 controls.
+       The web interface has no visible controls, so create hidden ones. */
+    id_box = CreateWindowW(L"EDIT", PRESENCE_DEFAULT_ID, WS_CHILD | ES_AUTOHSCROLL,
+                           0, 0, 0, 0, engine, NULL, instance, NULL);
+    title_box = CreateWindowW(L"EDIT", L"Grand Theft Auto VI", WS_CHILD | ES_AUTOHSCROLL,
+                              0, 0, 0, 0, engine, NULL, instance, NULL);
+    location_box = CreateWindowW(L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
+                                 0, 0, 0, 0, engine, NULL, instance, NULL);
+    status = CreateWindowW(L"STATIC", L"Initialisation", WS_CHILD,
+                           0, 0, 0, 0, engine, NULL, instance, NULL);
+    if (!id_box || !title_box || !location_box || !status) {
+        DestroyWindow(engine); engine = NULL; return 0;
+    }
     KillTimer(engine, 1);
-    tick();
     return 1;
+}
+int bridge_self_test(void) {
+    wchar_t id[64] = L"";
+    if (!bridge_initialize()) return 0;
+    GetWindowTextW(id_box, id, 64);
+    int ok = valid_id(id) && !wcscmp(id, PRESENCE_DEFAULT_ID) && status != NULL;
+    DestroyWindow(engine); engine = NULL;
+    return ok;
 }
 void bridge_preferences(unsigned *flags, int *compact, wchar_t *prefix, wchar_t *line2, wchar_t *line3) {
     *flags = prefs.flags; *compact = prefs.compact; wcscpy_s(prefix, 49, prefs.prefix);

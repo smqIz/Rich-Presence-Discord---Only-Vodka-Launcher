@@ -14,6 +14,7 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 extern "C" {
 int bridge_initialize(void);
+int bridge_self_test(void);
 void bridge_tick(void);
 void bridge_preview(void);
 int bridge_save(const wchar_t *);
@@ -41,7 +42,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.4.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.5.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -150,7 +151,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.3.4", parent) < 0) return false;
+        swprintf_s(directory, capacity, L"%s\\ui-2.3.5", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -271,7 +272,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(w, msg, wp, lp);
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
-    if (wcsstr(args, L"--self-test")) return resource_html().empty() || !FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA) ? 1 : 0;
+    if (wcsstr(args, L"--self-test")) return resource_html().empty() || !FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA) || !bridge_self_test() ? 1 : 0;
     if (wcsstr(args, L"--check-discord")) return bridge_check_discord();
 
     HANDLE instance_lock = CreateMutexW(NULL, FALSE, L"Local\\DiscordPresenceDesktopInstance");

@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> ⚠ Faites la nouvelle mise à jour / Please update to [2.3.5](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest) — correction de la présence Discord / Discord presence fix.
+
 <div align="center">
 
 <img src="art/gta-vi.png" width="116" alt="GTA VI emblem">
