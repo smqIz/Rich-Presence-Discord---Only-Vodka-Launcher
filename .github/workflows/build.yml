@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.9'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.10'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,9 +65,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.9
+          GTA VI Discord Rich Presence 2.4.10
 
-          Restores the update notification badge in the application and checks periodically. Keeps the Discord layout and desktop shortcut fix.
+          Aligns Discord details with the reference layout. Keeps update alerts and desktop shortcuts.
 
           Windows Installer package with automatic launcher discovery, a launcher selection screen and a button to configure another launcher. No ASI or DLL file picker is required.
 
@@ -79,7 +79,7 @@ jobs:
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.9 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.9' --notes "$notes"
+          gh release create v2.4.10 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.10' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
 
 
