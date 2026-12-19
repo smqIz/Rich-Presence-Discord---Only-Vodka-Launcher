@@ -660,7 +660,9 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     }
     if (location_activity) append_part(state, sc, a, L" · ");
     if (ch[0]) {
-        append_part(state, sc, ch, L" · ");
+        wchar_t character_label[200] = L"👤";
+        append_part(character_label, 200, ch, L" ");
+        append_part(state, sc, character_label, L" · ");
     }
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
