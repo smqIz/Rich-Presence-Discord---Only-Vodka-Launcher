@@ -41,7 +41,7 @@ jobs:
             .build/DiscordPresence-Setup.exe
             .build/DiscordPresence-Setup.exe.sha256
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && (github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.3.8' || github.event.head_commit.message == 'Update GTA VI Discord Rich Presence 2.3.8 presentation'))
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && (github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.3.9' || github.event.head_commit.message == 'Update GTA VI Discord Rich Presence 2.3.9 presentation'))
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -61,13 +61,15 @@ jobs:
             gh release create "$env:GITHUB_REF_NAME" package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --verify-tag --title "GTA VI Discord Presence $env:GITHUB_REF_NAME" --generate-notes
           } else {
             $notes = @'
-          GTA VI Discord Rich Presence 2.3.8
+          GTA VI Discord Rich Presence 2.3.9
 
           Adds a dark startup screen and retries WebView initialization. Closing the window keeps presence running in the Windows notification area. Use the tray menu to open or quit. Refresh now forces a Discord presence update.
 
           Expands the community location index to 3,059 points and adds 10 estimated district outlines for positions between landmarks. These data do not cover every interior or street. Game data requires a compatible build and source.
 
           The installer detects recognized launchers and creates mods automatically. If detection fails, select the launcher folder or its mods folder. The installer creates mods when needed.
+
+          Menu transitions are sampled every 250 ms and prioritized for Discord updates. Process detection remains cached for efficiency. Discord may still delay remote profile display.
 
           Feature overview / Fonctionnalités
           - 25 interface and presence languages
@@ -81,11 +83,11 @@ jobs:
 
           Verify the setup with the attached SHA-256 file.
           '@
-            gh release view 'v2.3.8' *> $null
+            gh release view 'v2.3.9' *> $null
             if ($LASTEXITCODE -eq 0) {
-              gh release edit 'v2.3.8' --title "GTA VI Discord Rich Presence 2.3.8" --notes "$notes"
+              gh release edit 'v2.3.9' --title "GTA VI Discord Rich Presence 2.3.9" --notes "$notes"
             } else {
-              gh release create 'v2.3.8' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "GTA VI Discord Rich Presence 2.3.8" --notes "$notes"
+              gh release create 'v2.3.9' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "GTA VI Discord Rich Presence 2.3.9" --notes "$notes"
             }
           }
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }

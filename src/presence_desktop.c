@@ -19,9 +19,12 @@ static HANDLE pipe = INVALID_HANDLE_VALUE;
 static int discord_error;
 static int optional_assets_rejected;
 static ULONGLONG started, sent;
+static ULONGLONG discord_retry_at;
+static unsigned discord_failures;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256];
 static wchar_t last_character[100];
+static wchar_t last_menu[100];
 static unsigned long last_flags;
 static int game_found;
 #include "map_lookup.h"
@@ -211,6 +214,18 @@ static int game_executable_running(void) {
     CloseHandle(snapshot);
     return found;
 }
+/* Process enumeration is expensive. Refresh it once per second while allowing
+   the game feed and Discord state to be processed more frequently. */
+static int game_running_cached(void) {
+    static ULONGLONG checked;
+    static int found;
+    ULONGLONG now = GetTickCount64();
+    if (!checked || now - checked >= 1000) {
+        found = game_executable_running();
+        checked = now ? now : 1;
+    }
+    return found;
+}
 
 static int pipe_io(void *buffer, DWORD size, DWORD *done, int writing) {
     OVERLAPPED operation = {0};
@@ -289,6 +304,10 @@ static void disconnect(void) {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
     pipe = INVALID_HANDLE_VALUE; connected_id[0] = 0; sent = 0;
     last_details[0] = 0; last_state[0] = 0;
+    last_menu[0] = 0;
+}
+static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
+    return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 500)));
 }
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
@@ -660,7 +679,7 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
 }
 static void tick(void) {
     wchar_t id[64], place[128];
-    int executable_found = game_executable_running();
+    int executable_found = game_running_cached();
     GetWindowTextW(id_box, id, 64);
     GetWindowTextW(location_box, place, 128);
     if (!valid_id(id)) { clear_presence(); SetWindowTextW(status, L"Renseigne un Application ID Discord valide."); return; }
@@ -688,14 +707,22 @@ static void tick(void) {
     compose_display(place, details, 256, state, 256);
     GameFeed portrait_feed; load_game_feed(&portrait_feed);
     wchar_t configured[100] = L"";
-    const wchar_t *character = active_menu_page(&portrait_feed) ? L"" : portrait_feed.character;
-    if (!character[0] && !active_menu_page(&portrait_feed)) {
+    const wchar_t *menu_page = active_menu_page(&portrait_feed);
+    const wchar_t *menu_key = menu_page ? menu_page : L"";
+    const wchar_t *character = menu_page ? L"" : portrait_feed.character;
+    if (!character[0] && !menu_page) {
         field(L"activity", L"character", configured, 100);
         character = configured;
     }
-    if (!sent || now - sent >= 15000 ||
-        (now - sent >= 2000 && (wcscmp(details, last_details) || wcscmp(state, last_state) ||
-                                wcscmp(character, last_character) || prefs.flags != last_flags))) {
+    int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
+                  wcscmp(character, last_character) || prefs.flags != last_flags;
+    if (now < discord_retry_at) {
+        SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
+    }
+    /* Prioritize menu entry and exit, while coalescing rapid toggles. */
+    int menu_changed = wcscmp(menu_key, last_menu) != 0;
+    int priority_menu = menu_changed && sent && now >= sent && now - sent >= 250;
+    if (priority_menu || presence_due(now, sent, changed)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[1200];
         const char *portrait = "", *portrait_name = "";
@@ -719,7 +746,8 @@ static void tick(void) {
             "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s%s%s}},\"nonce\":\"%llu\"}",
             GetCurrentProcessId(), location, state8, timer, asset, button, now);
         int accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
-        if (!accepted && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected) {
+        int limited = strstr(reply, "rate limit") || strstr(reply, "Rate limit") || strstr(reply, "\"code\":429");
+        if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected) {
             /* Keep the activity usable if Discord rejects optional assets or buttons. */
             optional_assets_rejected = 1;
             snprintf(json, sizeof json,
@@ -728,11 +756,15 @@ static void tick(void) {
             accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
         }
         if (!accepted) {
+            if (discord_failures < 4) ++discord_failures;
+            discord_retry_at = now + (1000ULL << (discord_failures - 1));
             disconnect(); SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
         }
+        discord_failures = 0; discord_retry_at = 0;
         sent = now;
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
+        wcsncpy_s(last_menu, 100, menu_key, _TRUNCATE);
     }
     SetWindowTextW(status, L"Présence Discord active.");
 }
