@@ -14,6 +14,7 @@ int main(void) {
     FILE *f = NULL;
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *json = "{\"position\":{\"x\":-1032,\"y\":1225},"
+        "\"location\":{\"venue\":\"Harbor Cafe\",\"city\":\"Vice City\"},"
         "\"activity\":\"Driving\",\"character\":\"Jason\",\"vehicle\":\"Car\",\"wanted\":3}";
     fwrite(json, 1, strlen(json), f); fclose(f);
     SetEnvironmentVariableW(L"GTA6_POSITION_FILE", path);
@@ -21,6 +22,10 @@ int main(void) {
     assert(feed.positioned && feed.x == -1032 && feed.y == 1225);
     assert(!wcscmp(feed.activity, L"Driving") && !wcscmp(feed.character, L"Jason"));
     assert(!wcscmp(feed.vehicle, L"Car") && !wcscmp(feed.wanted, L"3"));
+    assert(!wcscmp(feed.venue, L"Harbor Cafe") && !wcscmp(feed.city, L"Vice City"));
+    wchar_t details[256], state[256];
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"Harbor Cafe") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     SetEnvironmentVariableW(L"GTA6_POSITION_FILE", NULL);
     DeleteFileW(path);
     puts("PASS: landmarks, coordinates, game feed");

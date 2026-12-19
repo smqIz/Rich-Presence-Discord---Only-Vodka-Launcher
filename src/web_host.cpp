@@ -16,6 +16,7 @@ void bridge_preview(void);
 int bridge_save(const wchar_t *);
 int bridge_check_discord(void);
 void bridge_snapshot(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
+void bridge_visuals(wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 const wchar_t *bridge_feed_status(void);
 void bridge_shutdown(void);
 }
@@ -35,15 +36,39 @@ static std::wstring quote(const wchar_t *s) {
 static void publish(const wchar_t *feedback = L"") {
     if (!web) return;
     wchar_t id[64] = {}, status[256] = {}, details[256] = {}, state[256] = {};
+    wchar_t character[100] = {}, vehicle[100] = {}, wanted[100] = {}, mission[100] = {}, activity[100] = {}, location[256] = {};
     bridge_snapshot(id, status, details, state);
+    bridge_visuals(character, vehicle, wanted, mission, activity, location);
     std::wstring json = L"{\"id\":" + quote(id) + L",\"status\":" + quote(status) +
         L",\"details\":" + quote(details) + L",\"state\":" + quote(state) +
-        L",\"feedback\":" + quote(feedback) + L",\"feed\":" + quote(bridge_feed_status()) + L"}";
+        L",\"feedback\":" + quote(feedback) + L",\"feed\":" + quote(bridge_feed_status()) +
+        L",\"character\":" + quote(character) + L",\"vehicle\":" + quote(vehicle) +
+        L",\"wanted\":" + quote(wanted) + L",\"mission\":" + quote(mission) +
+        L",\"activity\":" + quote(activity) + L",\"location\":" + quote(location) + L"}";
     web->PostWebMessageAsJson(json.c_str());
 }
 static void resize_web() {
     if (!controller) return;
     RECT r; GetClientRect(host, &r); controller->put_Bounds(r);
+}
+static std::wstring image_data(int id) {
+    HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(id), RT_RCDATA);
+    if (!res) return {};
+    HGLOBAL data = LoadResource(NULL, res);
+    const unsigned char *p = (const unsigned char *)LockResource(data);
+    DWORD size = SizeofResource(NULL, res);
+    if (!p || !size) return {};
+    const wchar_t alphabet[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::wstring out = L"data:image/png;base64,";
+    for (DWORD i = 0; i < size; i += 3) {
+        unsigned value = (unsigned)p[i] << 16;
+        if (i + 1 < size) value |= (unsigned)p[i + 1] << 8;
+        if (i + 2 < size) value |= p[i + 2];
+        out += alphabet[(value >> 18) & 63]; out += alphabet[(value >> 12) & 63];
+        out += i + 1 < size ? alphabet[(value >> 6) & 63] : L'=';
+        out += i + 2 < size ? alphabet[value & 63] : L'=';
+    }
+    return out;
 }
 static std::wstring resource_html() {
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(101), RT_RCDATA);
@@ -56,6 +81,11 @@ static std::wstring resource_html() {
     if (!length) return {};
     std::wstring out(length, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, bytes, size, &out[0], length);
+    const wchar_t *tokens[] = {L"__GTA_VI_ART__", L"__JASON_ART__", L"__LUCIA_ART__"};
+    for (int i = 0; i < 3; ++i) {
+        size_t pos = out.find(tokens[i]);
+        if (pos != std::wstring::npos) out.replace(pos, wcslen(tokens[i]), image_data(102 + i));
+    }
     return out;
 }
 static void start_web() {

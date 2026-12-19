@@ -3,7 +3,8 @@
 typedef struct {
     int positioned;
     double x, y;
-    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100];
+    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100];
+    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
 
@@ -96,6 +97,13 @@ static void json_scalar(const wchar_t *root, const wchar_t *key, wchar_t *out, s
         out[n++] = *p++;
     out[n] = 0;
 }
+static void json_named(const wchar_t *root, const wchar_t *key, wchar_t *out, size_t cap) {
+    const wchar_t *value = json_member(root, key);
+    if (value && *value == L'{') {
+        json_scalar(value, L"name", out, cap);
+        if (!out[0]) json_scalar(value, L"label", out, cap);
+    } else json_scalar(root, key, out, cap);
+}
 static int fresh_feed(const wchar_t *path) {
     WIN32_FILE_ATTRIBUTE_DATA a; FILETIME t; ULARGE_INTEGER now, modified;
     if (!GetFileAttributesExW(path, GetFileExInfoStandard, &a) || a.nFileSizeHigh || a.nFileSizeLow > 65536) return 0;
@@ -140,13 +148,34 @@ static void load_game_feed(GameFeed *feed) {
     if (!position || *position != L'{') position = wide;
     json_scalar(position, L"x", xs, 64); json_scalar(position, L"y", ys, 64);
     feed->positioned = parse_coordinate(xs, &feed->x) && parse_coordinate(ys, &feed->y);
-    json_scalar(wide, L"activity", feed->activity, 100);
+    json_named(wide, L"activity", feed->activity, 100);
+    const wchar_t *activity = json_member(wide, L"activity");
+    if (activity && *activity == L'{') {
+        if (!feed->activity[0]) json_named(activity, L"mode", feed->activity, 100);
+        json_named(activity, L"character", feed->character, 100);
+        json_named(activity, L"vehicle", feed->vehicle, 100);
+        json_named(activity, L"mission", feed->mission, 100);
+        json_named(activity, L"clock", feed->clock, 100);
+        json_named(activity, L"wanted", feed->wanted, 100);
+        json_named(activity, L"weather", feed->weather, 100);
+        json_named(activity, L"session", feed->session, 100);
+    }
     if (!feed->activity[0]) json_scalar(wide, L"mode", feed->activity, 100);
-    json_scalar(wide, L"character", feed->character, 100);
-    json_scalar(wide, L"vehicle", feed->vehicle, 100);
-    json_scalar(wide, L"mission", feed->mission, 100);
-    json_scalar(wide, L"clock", feed->clock, 100);
+    if (!feed->character[0]) json_named(wide, L"character", feed->character, 100);
+    if (!feed->vehicle[0]) json_named(wide, L"vehicle", feed->vehicle, 100);
+    if (!feed->mission[0]) json_named(wide, L"mission", feed->mission, 100);
+    if (!feed->clock[0]) json_named(wide, L"clock", feed->clock, 100);
     if (!feed->clock[0]) json_scalar(wide, L"time", feed->clock, 100);
-    json_scalar(wide, L"wanted", feed->wanted, 100);
+    if (!feed->wanted[0]) json_named(wide, L"wanted", feed->wanted, 100);
+    if (!feed->weather[0]) json_named(wide, L"weather", feed->weather, 100);
+    if (!feed->session[0]) json_named(wide, L"session", feed->session, 100);
+    const wchar_t *location = json_member(wide, L"location");
+    if (!location || *location != L'{') location = wide;
+    json_scalar(location, L"region", feed->region, 100);
+    json_scalar(location, L"city", feed->city, 100);
+    json_scalar(location, L"district", feed->district, 100);
+    json_scalar(location, L"street", feed->street, 100);
+    json_scalar(location, L"venue", feed->venue, 100);
+    json_scalar(location, L"interior", feed->interior, 100);
     free(wide);
 }

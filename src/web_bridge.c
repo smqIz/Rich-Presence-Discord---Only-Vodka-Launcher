@@ -52,6 +52,38 @@ const wchar_t *bridge_feed_status(void) {
     if (!nearest_landmark(feed.x, feed.y, 60)) return L"Position reçue · aucun lieu proche répertorié.";
     return L"Position reçue · lieu proche identifié.";
 }
+void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
+                    wchar_t *mission, wchar_t *activity, wchar_t *location) {
+    GameFeed feed; load_game_feed(&feed);
+    const wchar_t *keys[] = {L"character", L"vehicle", L"wanted", L"mission", L"mode"};
+    const wchar_t *values[] = {feed.character, feed.vehicle, feed.wanted, feed.mission, feed.activity};
+    wchar_t *outputs[] = {character, vehicle, wanted, mission, activity};
+    for (int i = 0; i < 5; ++i) {
+        if (values[i][0]) wcsncpy_s(outputs[i], 100, values[i], _TRUNCATE);
+        else field(L"activity", keys[i], outputs[i], 100);
+    }
+    location[0] = 0;
+    const wchar_t *places[] = {feed.interior, feed.venue, feed.street, feed.district, feed.city, feed.region};
+    for (int i = 0; i < 6; ++i) {
+        int duplicate = 0;
+        for (int j = 0; j < i; ++j) if (!_wcsicmp(places[i], places[j])) duplicate = 1;
+        if (!duplicate) append_part(location, 256, places[i], L" · ");
+    }
+    if (!location[0] && feed.positioned) {
+        const Landmark *nearby = nearest_landmark(feed.x, feed.y, 60);
+        if (nearby) {
+            append_part(location, 256, L"Près de", L" ");
+            append_part(location, 256, nearby->name, L" ");
+            append_part(location, 256, nearby->area, L" · ");
+        } else {
+            nearby = nearest_landmark(feed.x, feed.y, 500);
+            if (nearby) {
+                append_part(location, 256, L"Secteur de", L" ");
+                append_part(location, 256, nearby->area, L" ");
+            }
+        }
+    }
+}
 void bridge_shutdown(void) {
     if (engine) { DestroyWindow(engine); engine = NULL; }
 }

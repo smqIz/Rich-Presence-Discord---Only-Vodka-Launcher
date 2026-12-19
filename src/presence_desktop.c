@@ -42,7 +42,12 @@ static int contains_title(const wchar_t *s, const wchar_t *part) {
 static BOOL CALLBACK find_window(HWND w, LPARAM arg) {
     wchar_t title[512];
     if (w == app || !IsWindowVisible(w) || !GetWindowTextW(w, title, 512)) return TRUE;
-    if (contains_title(title, (const wchar_t *)arg)) { game_found = 1; return FALSE; }
+    const wchar_t *requested = (const wchar_t *)arg;
+    if (!_wcsicmp(title, L"Grand Theft Auto VI") || !_wcsicmp(title, L"Grand Theft Auto 6") ||
+        !_wcsicmp(title, L"GTA VI") || !_wcsicmp(title, L"GTA 6") ||
+        (_wcsicmp(requested, L"Grand Theft Auto VI") && contains_title(title, requested))) {
+        game_found = 1; return FALSE;
+    }
     return TRUE;
 }
 static int named_runner(const wchar_t *name, const wchar_t *prefix) {
@@ -59,7 +64,10 @@ static int game_executable_running(void) {
     discovered_feed_path[0] = 0;
     if (Process32FirstW(snapshot, &entry)) do {
         const wchar_t *name = entry.szExeFile;
-        if (!_wcsicmp(name, L"vodka-launcher.exe")) {
+        if (!_wcsicmp(name, L"vodka-launcher.exe") || !_wcsicmp(name, L"vodka.exe") ||
+            !_wcsicmp(name, L"gta6.exe") || !_wcsicmp(name, L"gtavi.exe") ||
+            !_wcsicmp(name, L"game_scarlett_master.exe") ||
+            named_runner(name, L"gimzzy") || named_runner(name, L"oceandrive")) {
             HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
             if (process) {
                 wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
@@ -67,7 +75,8 @@ static int game_executable_running(void) {
                     wchar_t *slash = wcsrchr(path, L'\\');
                     if (slash && (size_t)(slash - path) + 22 < MAX_PATH) {
                         wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"mods\\position.json");
-                        wcscpy_s(discovered_feed_path, MAX_PATH, path);
+                        if (!discovered_feed_path[0] || fresh_feed(path))
+                            wcscpy_s(discovered_feed_path, MAX_PATH, path);
                     }
                 }
                 CloseHandle(process);
@@ -75,7 +84,8 @@ static int game_executable_running(void) {
         }
         if (!_wcsicmp(name, L"gta6.exe") || !_wcsicmp(name, L"gtavi.exe") ||
             !_wcsicmp(name, L"gta vi.exe") || !_wcsicmp(name, L"larp.exe") ||
-            !_wcsicmp(name, L"victory.exe") || !_wcsicmp(name, L"vodka.exe") || named_runner(name, L"gimzzy") ||
+            !_wcsicmp(name, L"victory.exe") || !_wcsicmp(name, L"vodka.exe") ||
+            !_wcsicmp(name, L"game_scarlett_master.exe") || named_runner(name, L"gimzzy") ||
             named_runner(name, L"oceandrive")) found = 1;
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
@@ -185,14 +195,37 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return L"Dans le menu principal";
     if (!_wcsicmp(value, L"loading")) return L"Chargement";
     if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
-        !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam")) return L"Exploration à pied";
-    if (!_wcsicmp(value, L"driving") || !_wcsicmp(value, L"car") ||
-        !_wcsicmp(value, L"bike") || !_wcsicmp(value, L"quad")) return L"Conduite";
-    if (!_wcsicmp(value, L"flying") || !_wcsicmp(value, L"plane") ||
-        !_wcsicmp(value, L"helicopter") || !_wcsicmp(value, L"blimp")) return L"Vol";
-    if (!_wcsicmp(value, L"sailing") || !_wcsicmp(value, L"boat") ||
-        !_wcsicmp(value, L"canoe")) return L"Navigation";
+        !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam")) return L"🚶 Exploration à pied";
+    if (!_wcsicmp(value, L"driving") || !_wcsicmp(value, L"car")) return L"🚗 Conduite";
+    if (!_wcsicmp(value, L"bike") || !_wcsicmp(value, L"motorcycle")) return L"🏍️ Moto";
+    if (!_wcsicmp(value, L"quad")) return L"🚗 Quad";
+    if (!_wcsicmp(value, L"flying") || !_wcsicmp(value, L"plane")) return L"✈️ Vol";
+    if (!_wcsicmp(value, L"helicopter")) return L"🚁 Vol en hélicoptère";
+    if (!_wcsicmp(value, L"blimp")) return L"🎈 Vol en dirigeable";
+    if (!_wcsicmp(value, L"sailing") || !_wcsicmp(value, L"boat")) return L"🚤 Navigation";
+    if (!_wcsicmp(value, L"canoe")) return L"🛶 Canoë";
+    if (!_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater")) return L"Natation";
+    if (!_wcsicmp(value, L"motorcycle") || !_wcsicmp(value, L"bicycle") ||
+        !_wcsicmp(value, L"cycling")) return L"Balade à deux roues";
+    if (!_wcsicmp(value, L"parachuting")) return L"Parachutisme";
+    if (!_wcsicmp(value, L"passenger")) return L"Passager";
+    if (!_wcsicmp(value, L"cutscene")) return L"Cinématique";
+    if (!_wcsicmp(value, L"paused") || !_wcsicmp(value, L"pause")) return L"En pause";
+    if (!_wcsicmp(value, L"shopping")) return L"En boutique";
     return value;
+}
+static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
+    int hour = -1, minute = -1;
+    out[0] = 0;
+    if (!clock[0]) return;
+    if (swscanf_s(clock, L"%d:%d", &hour, &minute) == 2 &&
+        hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 &&
+        !wcsstr(clock, L"AM") && !wcsstr(clock, L"PM") &&
+        !wcsstr(clock, L"am") && !wcsstr(clock, L"pm")) {
+        const wchar_t *icon = hour >= 6 && hour < 8 ? L"🌅" :
+            hour >= 8 && hour < 18 ? L"☀️" : hour >= 18 && hour < 21 ? L"🌇" : L"🌙";
+        swprintf_s(out, cap, L"%ls %ls", icon, clock);
+    } else wcsncpy_s(out, cap, clock, _TRUNCATE);
 }
 static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc) {
@@ -206,18 +239,34 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
     field(L"activity", L"mode", activity, 100); field(L"activity", L"character", character, 100);
     field(L"activity", L"vehicle", vehicle, 100); field(L"activity", L"mission", mission, 100);
     field(L"activity", L"clock", clock, 100); field(L"activity", L"wanted", wanted, 100);
+    wchar_t *places[] = {region, city, district, street, venue, interior};
+    const wchar_t *received[] = {feed.region, feed.city, feed.district, feed.street, feed.venue, feed.interior};
+    for (int i = 0; i < 6; ++i)
+        if (received[i][0]) wcsncpy_s(places[i], 100, received[i], _TRUNCATE);
     const wchar_t *place = interior[0] ? interior : venue[0] ? venue : street[0] ? street :
         district[0] ? district : city[0] ? city : region[0] ? region : manual;
     details[0] = 0; state[0] = 0;
     const Landmark *landmark = feed.positioned ? nearest_landmark(feed.x, feed.y, 60) : position_landmark();
-    if (landmark) {
+    if (interior[0] || venue[0] || street[0]) {
+        append_part(details, dc, interior[0] ? interior : venue[0] ? venue : street, L" · ");
+        if (venue[0] && _wcsicmp(venue, interior) && interior[0]) append_part(details, dc, venue, L" · ");
+        if (street[0] && (interior[0] || venue[0])) append_part(details, dc, street, L" · ");
+        if (district[0] && _wcsicmp(district, place)) append_part(details, dc, district, L" · ");
+        else if (city[0]) append_part(details, dc, city, L" · ");
+    } else if (landmark) {
         wcscpy_s(details, dc, L"Près de ");
         wcscat_s(details, dc, landmark->name);
         append_part(details, dc, landmark->area, L" · ");
     } else {
+        const Landmark *sector = feed.positioned ? nearest_landmark(feed.x, feed.y, 500) : NULL;
+        if (!street[0] && !district[0] && !city[0] && !region[0] && sector) {
+            append_part(details, dc, L"Secteur de", L" · ");
+            append_part(details, dc, sector->area, L" ");
+        } else {
         append_part(details, dc, place[0] ? place : L"Leonida", L" · ");
         if (city[0] && wcscmp(place, city)) append_part(details, dc, city, L" · ");
         else if (district[0] && wcscmp(place, district)) append_part(details, dc, district, L" · ");
+        }
     }
     const wchar_t *m = feed.mission[0] ? feed.mission : mission;
     const wchar_t *a = activity_label(feed.activity[0] ? feed.activity : activity);
@@ -234,18 +283,28 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
     if (!_wcsicmp(a, L"Dans le menu principal") || !_wcsicmp(a, L"Chargement")) {
         wcscpy_s(details, dc, a); wcscpy_s(state, sc, L"En jeu"); return;
     }
+    wchar_t location[256];
+    wcscpy_s(location, 256, details);
+    details[0] = 0;
     if (m[0]) {
-        wchar_t location[256];
-        wcscpy_s(location, 256, details);
-        details[0] = 0;
-        append_part(details, dc, L"Mission", L" · ");
+        append_part(details, dc, L"🎯 Mission", L" · ");
         append_part(details, dc, m, L" · ");
-        append_part(state, sc, location, L" · ");
-    } else append_part(state, sc, a, L" · ");
-    append_part(state, sc, ch, L" · ");
-    append_part(state, sc, v, L" · ");
-    append_part(state, sc, cl, L" · ");
+    } else {
+        append_part(details, dc, a, L" · ");
+        append_part(details, dc, location, L" · ");
+    }
+    if (ch[0]) {
+        append_part(state, sc, L"Avec", L" ");
+        append_part(state, sc, ch, L" · ");
+    }
     append_part(state, sc, w, L" · ");
+    if (m[0]) append_part(state, sc, location, L" · ");
+    append_part(state, sc, v, L" · ");
+    wchar_t time_label[120];
+    display_clock(cl, time_label, 120);
+    append_part(state, sc, time_label, L" · ");
+    append_part(state, sc, feed.weather, L" · ");
+    append_part(state, sc, feed.session, L" · ");
     if (!state[0]) wcscpy_s(state, sc, L"En jeu");
     /* Discord limits each text field to 128 characters. */
     if (wcslen(details) > 120) details[120] = 0;
@@ -276,7 +335,7 @@ static void tick(void) {
     }
     if (!valid_id(id)) { clear_presence(); SetWindowTextW(status, L"Renseigne un Application ID Discord valide."); return; }
     game_found = executable_found;
-    if (!game_found && wcscmp(title, L"Grand Theft Auto VI"))
+    if (!game_found)
         EnumWindows(find_window, (LPARAM)title);
     if (!game_found && GetTickCount64() >= preview_until) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
@@ -291,19 +350,25 @@ static void tick(void) {
     compose_display(place, details, 256, state, 256);
     if (!sent || now - sent >= 15000 ||
         (now - sent >= 5000 && (wcscmp(details, last_details) || wcscmp(state, last_state)))) {
-        char location[2048], state8[2048], json[5000], reply[8192];
-        char asset[160] = "";
+        char location[2048], state8[2048], json[6000], reply[8192];
+        char asset[1200];
         GameFeed feed; load_game_feed(&feed);
         const wchar_t *character = feed.character;
         wchar_t configured[100];
         if (!character[0]) { field(L"activity", L"character", configured, 100); character = configured; }
-        if (!_wcsicmp(character, L"Jason"))
-            strcpy_s(asset, sizeof asset, ",\"assets\":{\"small_image\":\"jason\",\"small_text\":\"Jason\"}");
-        else if (!_wcsicmp(character, L"Lucia") || !_wcsicmp(character, L"Lucía"))
-            strcpy_s(asset, sizeof asset, ",\"assets\":{\"small_image\":\"lucia\",\"small_text\":\"Lucia\"}");
+        const char *portrait = "", *portrait_name = "";
+        if (!_wcsicmp(character, L"Jason")) { portrait = "jason"; portrait_name = "Jason"; }
+        else if (!_wcsicmp(character, L"Lucia") || !_wcsicmp(character, L"Lucía")) {
+            portrait = "lucia"; portrait_name = "Lucia";
+        }
+        const char *art_base = "https://raw.githubusercontent.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/a3271c7aee233afec68f4849c37ae8a75971b143/art/";
+        if (*portrait)
+            snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"GTA VI\",\"small_image\":\"%s%s.png\",\"small_text\":\"%s\"}", art_base, art_base, portrait, portrait_name);
+        else
+            snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"GTA VI\"}", art_base);
         if (!json_text(details, location, sizeof location) || !json_text(state, state8, sizeof state8)) return;
         snprintf(json, sizeof json,
-            "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\",\"timestamps\":{\"start\":%llu}%s}},\"nonce\":\"%llu\"}",
+            "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\",\"timestamps\":{\"start\":%llu}%s,\"buttons\":[{\"label\":\"Télécharger le mod\",\"url\":\"https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest\"}]}},\"nonce\":\"%llu\"}",
             GetCurrentProcessId(), location, state8, started, asset, now);
         if (!frame(1, json, reply, sizeof reply) || strstr(reply, "\"ERROR\"")) {
             disconnect(); SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
@@ -345,8 +410,7 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CREATE: {
         app = w;
         wchar_t id[64], title[256], place[128];
-        GetPrivateProfileStringW(L"app", L"client_id", PRESENCE_DEFAULT_ID, id, 64, config);
-        if (!valid_id(id) && valid_id(PRESENCE_DEFAULT_ID)) wcscpy_s(id, 64, PRESENCE_DEFAULT_ID);
+        wcscpy_s(id, 64, PRESENCE_DEFAULT_ID);
         GetPrivateProfileStringW(L"app", L"window_title", L"Grand Theft Auto VI", title, 256, config);
         GetPrivateProfileStringW(L"app", L"location", L"", place, 128, config);
         control(L"STATIC", L"Application ID Discord", 0, 20, 20, 370, 20, 0);
