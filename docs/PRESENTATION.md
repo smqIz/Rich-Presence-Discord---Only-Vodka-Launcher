@@ -1,33 +1,30 @@
-# Discord Presence pour GTA VI
+# Présentation
 
-![Aperçu illustré de deux présences](presence-preview.svg)
+![Exemples illustrés de présence](presence-preview.svg)
 
-Une application Windows autonome pour présenter ton activité GTA VI sur Discord. Elle propose un éditeur de lieux et d’activités, un aperçu et un suivi de la fenêtre du jeu.
+Discord Presence est une application Windows autonome. Elle reconnaît les exécutables compatibles, communique avec Discord de bureau et affiche les informations disponibles sur l’activité.
 
-## Ce que tu peux afficher
+## Présentation des activités
 
-| Lieu | Activité |
+| État transmis | Affichage privilégié |
 | --- | --- |
-| Région, ville, quartier | Mode et personnage |
-| Rue, établissement, intérieur | Véhicule et mission |
-| Le nom le plus précis renseigné est privilégié | Heure et niveau de recherche |
+| Menu ou chargement | Menu principal ou chargement |
+| Exploration à pied | Lieu proche et exploration à pied |
+| Conduite, vol ou navigation | Lieu proche et activité |
+| Mission | Nom de mission et lieu disponible |
+| Recherche | Étoiles lorsque le niveau est transmis |
+| Personnage | Nom et image Discord si la ressource existe |
 
-Ces informations sont fournies par l’éditeur ou par une source compatible qui écrit le fichier de données. Le programme ne les extrait pas du jeu. Les illustrations présentent des exemples de texte.
+Les exemples illustrent le rendu prévu. Les données réellement affichées dépendent de la source disponible. Les images de personnage doivent être enregistrées dans les ressources de l’application Discord.
 
 ## Démarrage
 
-1. Extrais l’archive Windows et ouvre Discord de bureau.
-2. Lance DiscordPresence.exe et renseigne l’Application ID de ton application Discord.
-3. Vérifie le titre de la fenêtre du jeu, puis enregistre.
-4. Utilise Tester Discord pour vérifier la présence pendant 60 secondes.
-5. Ouvre Modifier les détails pour renseigner les lieux et activités.
+Extrais l’archive, ouvre Discord de bureau, puis lance DiscordPresence.exe. La présence démarre lorsqu’un exécutable compatible est détecté. Le bouton Vérifier Discord teste la connexion locale sans publier d’activité.
 
-Le partage de l’activité doit être activé dans Discord. L’application efface la présence quand la fenêtre du jeu disparaît ou à sa fermeture.
+## Confidentialité
 
-## Données et confidentialité
+L’application consulte les noms des processus pour reconnaître le jeu. Elle lit les fichiers de données de présence disponibles et communique avec Discord de bureau. Elle ne lit pas la mémoire du jeu. Elle efface la présence à sa fermeture.
 
-L’application consulte les titres des fenêtres visibles et communique avec Discord sur le PC. Les réglages sont enregistrés à côté de l’exécutable. Le fichier presence-data.ini est facultatif et peut être alimenté par un outil compatible. Aucune carte exhaustive n’est incluse.
+## Limites
 
-## Projet
-
-Le code de l’application autonome, y compris src/details_editor.h, est sous licence MIT. La DLL historique VODKA reste disponible dans les sources. Les idées de présentation ont été étudiées à partir de VI-Presence et Leonida Presence.
+Le nom du processus indique que le jeu est ouvert. Les lieux précis, activités et personnages nécessitent un flux compatible. La base cartographique contient des points communautaires et ne garantit pas la couverture de chaque rue ou intérieur.
