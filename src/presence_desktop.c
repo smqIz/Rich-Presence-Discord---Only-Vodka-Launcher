@@ -2,6 +2,7 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <tlhelp32.h>
 
 #include <stdio.h>
 #include <wchar.h>
@@ -13,11 +14,15 @@ static HWND app, id_box, title_box, location_box, status;
 static wchar_t config[MAX_PATH];
 static wchar_t data_file[MAX_PATH];
 static HANDLE pipe = INVALID_HANDLE_VALUE;
+static int discord_error;
 static ULONGLONG started, sent;
 static ULONGLONG preview_until;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256];
 static int game_found;
+#include "map_lookup.h"
+#include "game_feed.h"
+#include "app_defaults.h"
 
 static int valid_id(const wchar_t *s) {
     size_t n = wcslen(s);
@@ -39,6 +44,42 @@ static BOOL CALLBACK find_window(HWND w, LPARAM arg) {
     if (w == app || !IsWindowVisible(w) || !GetWindowTextW(w, title, 512)) return TRUE;
     if (contains_title(title, (const wchar_t *)arg)) { game_found = 1; return FALSE; }
     return TRUE;
+}
+static int named_runner(const wchar_t *name, const wchar_t *prefix) {
+    size_t n = wcslen(name), p = wcslen(prefix);
+    return n >= p + 4 && !_wcsnicmp(name, prefix, p) &&
+           !_wcsicmp(name + n - 4, L".exe") && !contains_title(name, L"launcher");
+}
+static int game_executable_running(void) {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W entry = {0};
+    entry.dwSize = sizeof entry;
+    int found = 0;
+    discovered_feed_path[0] = 0;
+    if (Process32FirstW(snapshot, &entry)) do {
+        const wchar_t *name = entry.szExeFile;
+        if (!_wcsicmp(name, L"vodka-launcher.exe")) {
+            HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+            if (process) {
+                wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
+                if (QueryFullProcessImageNameW(process, 0, path, &size)) {
+                    wchar_t *slash = wcsrchr(path, L'\\');
+                    if (slash && (size_t)(slash - path) + 22 < MAX_PATH) {
+                        wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"mods\\position.json");
+                        wcscpy_s(discovered_feed_path, MAX_PATH, path);
+                    }
+                }
+                CloseHandle(process);
+            }
+        }
+        if (!_wcsicmp(name, L"gta6.exe") || !_wcsicmp(name, L"gtavi.exe") ||
+            !_wcsicmp(name, L"gta vi.exe") || !_wcsicmp(name, L"larp.exe") ||
+            !_wcsicmp(name, L"victory.exe") || !_wcsicmp(name, L"vodka.exe") || named_runner(name, L"gimzzy") ||
+            named_runner(name, L"oceandrive")) found = 1;
+    } while (Process32NextW(snapshot, &entry));
+    CloseHandle(snapshot);
+    return found;
 }
 
 static int pipe_io(void *buffer, DWORD size, DWORD *done, int writing) {
@@ -98,13 +139,18 @@ static int connect_discord(const wchar_t *id) {
         pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
         if (pipe != INVALID_HANDLE_VALUE) break;
     }
-    if (pipe == INVALID_HANDLE_VALUE) return 0;
+    if (pipe == INVALID_HANDLE_VALUE) { discord_error = 1; return 0; }
     char id8[64];
     WideCharToMultiByte(CP_UTF8, 0, id, -1, id8, sizeof id8, NULL, NULL);
     snprintf(json, sizeof json, "{\"v\":1,\"client_id\":\"%s\"}", id8);
-    if (!frame(0, json, reply, sizeof reply) || !strstr(reply, "\"READY\"")) {
+    if (!frame(0, json, reply, sizeof reply)) {
+        discord_error = 2; disconnect(); return 0;
+    }
+    if (!strstr(reply, "\"READY\"")) {
+        discord_error = 3;
         disconnect(); return 0;
     }
+    discord_error = 0;
     wcscpy_s(connected_id, 64, id);
     return 1;
 }
@@ -135,8 +181,23 @@ static void append_part(wchar_t *out, size_t cap, const wchar_t *part, const wch
     wcscat_s(out, cap, separator);
     wcscat_s(out, cap, part);
 }
+static const wchar_t *activity_label(const wchar_t *value) {
+    if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return L"Dans le menu principal";
+    if (!_wcsicmp(value, L"loading")) return L"Chargement";
+    if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
+        !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam")) return L"Exploration à pied";
+    if (!_wcsicmp(value, L"driving") || !_wcsicmp(value, L"car") ||
+        !_wcsicmp(value, L"bike") || !_wcsicmp(value, L"quad")) return L"Conduite";
+    if (!_wcsicmp(value, L"flying") || !_wcsicmp(value, L"plane") ||
+        !_wcsicmp(value, L"helicopter") || !_wcsicmp(value, L"blimp")) return L"Vol";
+    if (!_wcsicmp(value, L"sailing") || !_wcsicmp(value, L"boat") ||
+        !_wcsicmp(value, L"canoe")) return L"Navigation";
+    return value;
+}
 static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc) {
+    GameFeed feed;
+    load_game_feed(&feed);
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100];
     field(L"location", L"region", region, 100); field(L"location", L"city", city, 100);
@@ -148,14 +209,43 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
     const wchar_t *place = interior[0] ? interior : venue[0] ? venue : street[0] ? street :
         district[0] ? district : city[0] ? city : region[0] ? region : manual;
     details[0] = 0; state[0] = 0;
-    append_part(details, dc, place[0] ? place : L"Exploration de Leonida", L" · ");
-    if (city[0] && wcscmp(place, city)) append_part(details, dc, city, L" · ");
-    else if (district[0] && wcscmp(place, district)) append_part(details, dc, district, L" · ");
-    append_part(state, sc, mission[0] ? mission : activity, L" · ");
-    append_part(state, sc, character, L" · ");
-    append_part(state, sc, vehicle, L" · ");
-    append_part(state, sc, clock, L" · ");
-    append_part(state, sc, wanted, L" · ");
+    const Landmark *landmark = feed.positioned ? nearest_landmark(feed.x, feed.y, 60) : position_landmark();
+    if (landmark) {
+        wcscpy_s(details, dc, L"Près de ");
+        wcscat_s(details, dc, landmark->name);
+        append_part(details, dc, landmark->area, L" · ");
+    } else {
+        append_part(details, dc, place[0] ? place : L"Leonida", L" · ");
+        if (city[0] && wcscmp(place, city)) append_part(details, dc, city, L" · ");
+        else if (district[0] && wcscmp(place, district)) append_part(details, dc, district, L" · ");
+    }
+    const wchar_t *m = feed.mission[0] ? feed.mission : mission;
+    const wchar_t *a = activity_label(feed.activity[0] ? feed.activity : activity);
+    const wchar_t *ch = feed.character[0] ? feed.character : character;
+    const wchar_t *v = feed.vehicle[0] ? feed.vehicle : vehicle;
+    const wchar_t *cl = feed.clock[0] ? feed.clock : clock;
+    const wchar_t *w = feed.wanted[0] ? feed.wanted : wanted;
+    wchar_t stars[7] = L"";
+    if (w[0] >= L'1' && w[0] <= L'6' && !w[1]) {
+        int count = w[0] - L'0';
+        for (int i = 0; i < count; ++i) stars[i] = L'★';
+        w = stars;
+    } else if (!wcscmp(w, L"0")) w = L"";
+    if (!_wcsicmp(a, L"Dans le menu principal") || !_wcsicmp(a, L"Chargement")) {
+        wcscpy_s(details, dc, a); wcscpy_s(state, sc, L"En jeu"); return;
+    }
+    if (m[0]) {
+        wchar_t location[256];
+        wcscpy_s(location, 256, details);
+        details[0] = 0;
+        append_part(details, dc, L"Mission", L" · ");
+        append_part(details, dc, m, L" · ");
+        append_part(state, sc, location, L" · ");
+    } else append_part(state, sc, a, L" · ");
+    append_part(state, sc, ch, L" · ");
+    append_part(state, sc, v, L" · ");
+    append_part(state, sc, cl, L" · ");
+    append_part(state, sc, w, L" · ");
     if (!state[0]) wcscpy_s(state, sc, L"En jeu");
     /* Discord limits each text field to 128 characters. */
     if (wcslen(details) > 120) details[120] = 0;
@@ -171,10 +261,23 @@ static void clear_presence(void) {
 }
 static void tick(void) {
     wchar_t id[64], title[256], place[128];
+    int executable_found = game_executable_running();
     GetWindowTextW(id_box, id, 64); GetWindowTextW(title_box, title, 256);
     GetWindowTextW(location_box, place, 128);
+    if (!valid_id(id) && discovered_feed_path[0]) {
+        wchar_t legacy[MAX_PATH];
+        wcscpy_s(legacy, MAX_PATH, discovered_feed_path);
+        wchar_t *slash = wcsrchr(legacy, L'\\');
+        if (slash) {
+            wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - legacy), L"gta6_rpc.ini");
+            GetPrivateProfileStringW(L"discord", L"client_id", L"", id, 64, legacy);
+            if (valid_id(id)) SetWindowTextW(id_box, id);
+        }
+    }
     if (!valid_id(id)) { clear_presence(); SetWindowTextW(status, L"Renseigne un Application ID Discord valide."); return; }
-    game_found = 0; EnumWindows(find_window, (LPARAM)title);
+    game_found = executable_found;
+    if (!game_found && wcscmp(title, L"Grand Theft Auto VI"))
+        EnumWindows(find_window, (LPARAM)title);
     if (!game_found && GetTickCount64() >= preview_until) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
@@ -189,10 +292,19 @@ static void tick(void) {
     if (!sent || now - sent >= 15000 ||
         (now - sent >= 5000 && (wcscmp(details, last_details) || wcscmp(state, last_state)))) {
         char location[2048], state8[2048], json[5000], reply[8192];
+        char asset[160] = "";
+        GameFeed feed; load_game_feed(&feed);
+        const wchar_t *character = feed.character;
+        wchar_t configured[100];
+        if (!character[0]) { field(L"activity", L"character", configured, 100); character = configured; }
+        if (!_wcsicmp(character, L"Jason"))
+            strcpy_s(asset, sizeof asset, ",\"assets\":{\"small_image\":\"jason\",\"small_text\":\"Jason\"}");
+        else if (!_wcsicmp(character, L"Lucia") || !_wcsicmp(character, L"Lucía"))
+            strcpy_s(asset, sizeof asset, ",\"assets\":{\"small_image\":\"lucia\",\"small_text\":\"Lucia\"}");
         if (!json_text(details, location, sizeof location) || !json_text(state, state8, sizeof state8)) return;
         snprintf(json, sizeof json,
-            "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\",\"timestamps\":{\"start\":%llu}}},\"nonce\":\"%llu\"}",
-            GetCurrentProcessId(), location, state8, started, now);
+            "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\",\"timestamps\":{\"start\":%llu}%s}},\"nonce\":\"%llu\"}",
+            GetCurrentProcessId(), location, state8, started, asset, now);
         if (!frame(1, json, reply, sizeof reply) || strstr(reply, "\"ERROR\"")) {
             disconnect(); SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
         }
@@ -233,7 +345,8 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CREATE: {
         app = w;
         wchar_t id[64], title[256], place[128];
-        GetPrivateProfileStringW(L"app", L"client_id", L"", id, 64, config);
+        GetPrivateProfileStringW(L"app", L"client_id", PRESENCE_DEFAULT_ID, id, 64, config);
+        if (!valid_id(id) && valid_id(PRESENCE_DEFAULT_ID)) wcscpy_s(id, 64, PRESENCE_DEFAULT_ID);
         GetPrivateProfileStringW(L"app", L"window_title", L"Grand Theft Auto VI", title, 256, config);
         GetPrivateProfileStringW(L"app", L"location", L"", place, 128, config);
         control(L"STATIC", L"Application ID Discord", 0, 20, 20, 370, 20, 0);
@@ -260,6 +373,20 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     }
     return DefWindowProcW(w, msg, wp, lp);
 }
+static int initialize_paths(void) {
+    DWORD n = GetModuleFileNameW(NULL, config, MAX_PATH);
+    if (!n || n >= MAX_PATH) return 0;
+    wchar_t *slash = wcsrchr(config, L'\\');
+    if (!slash || (size_t)(slash - config) + 22 >= MAX_PATH) return 0;
+    wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - config), L"presence-desktop.ini");
+    wcscpy_s(data_file, MAX_PATH, config);
+    wchar_t *data_slash = wcsrchr(data_file, L'\\');
+    wcscpy_s(data_slash + 1, MAX_PATH - (data_slash + 1 - data_file), L"presence-data.ini");
+    wcscpy_s(position_file, MAX_PATH, config);
+    wchar_t *position_slash = wcsrchr(position_file, L'\\');
+    wcscpy_s(position_slash + 1, MAX_PATH - (position_slash + 1 - position_file), L"presence-position.ini");
+    return 1;
+}
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show) {
     (void)previous;
     if (wcsstr(args, L"--self-test")) {
@@ -274,14 +401,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
                  strcmp(escaped, "a\\\"b") == 0 &&
                  wcscmp(joined, L"Driving · Jason") == 0);
     }
-    DWORD n = GetModuleFileNameW(NULL, config, MAX_PATH);
-    if (!n || n >= MAX_PATH) return 1;
-    wchar_t *slash = wcsrchr(config, L'\\');
-    if (!slash || (size_t)(slash - config) + 22 >= MAX_PATH) return 1;
-    wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - config), L"presence-desktop.ini");
-    wcscpy_s(data_file, MAX_PATH, config);
-    wchar_t *data_slash = wcsrchr(data_file, L'\\');
-    wcscpy_s(data_slash + 1, MAX_PATH - (data_slash + 1 - data_file), L"presence-data.ini");
+    if (!initialize_paths()) return 1;
     WNDCLASSW cls = {0};
     cls.lpfnWndProc = window_proc; cls.hInstance = instance;
     cls.lpszClassName = L"DiscordPresenceDesktop"; cls.hCursor = LoadCursorW(NULL, IDC_ARROW);
