@@ -189,14 +189,13 @@ int main(void) {
         "\"activity\":{\"mode\":\"on_foot\"}}";
     fwrite(broad_location, 1, strlen(broad_location), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Vice City") && wcsstr(details, L"Coastal Region") &&
-           wcsstr(details, L"Leonida") && !wcsstr(details, L"Little Cuba") &&
+    assert(wcsstr(details, L"Little Cuba, Vice City") && !wcsstr(details, L"Leonida") &&
            !wcsstr(details, L"Example Street"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *position_only = "{\"position\":{\"x\":-4497,\"y\":-417},\"activity\":{\"mode\":\"on_foot\"}}";
     fwrite(position_only, 1, strlen(position_only), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Vice City") && wcsstr(details, L"Leonida"));
+    assert(wcsstr(details, L"Vice City") && !wcsstr(details, L"Leonida"));
     assert(!wcsstr(details, L"Little Cuba"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *unnamed_mission = "{\"activity\":{\"mode\":\"mission\"}}";
@@ -295,7 +294,7 @@ int main(void) {
     wchar_t coordinates[100]; display_coordinates(&feed, coordinates, 100);
     assert(wcsstr(coordinates, L"X 12000.2") && wcsstr(coordinates, L"Z 42.8"));
     compose_display(L"Leonida", details, 256, state, 256);
-    assert(!wcsstr(details, L"X 12000.2") && wcsstr(details, L"Leonida"));
+    assert(!wcsstr(details, L"X 12000.2") && !wcsstr(details, L"Leonida"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *flat = "{\"x\":2,\"y\":3,\"z\":\"invalid\"}";
     fwrite(flat, 1, strlen(flat), f); fclose(f);

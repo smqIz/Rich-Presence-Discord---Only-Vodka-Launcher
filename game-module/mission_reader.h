@@ -2,6 +2,7 @@
 // Read-only mission metadata for the documented 1.0.2.1 image.
 // Research and title table: VISE (MIT), via VI-Presence. See docs/VISE-LICENSE.txt.
 #include "mission_titles.h"
+#include "mission_story_ids.h"
 #include <cstdint>
 
 namespace mission_reader {
@@ -82,20 +83,34 @@ static const char *current(bool &active) {
         initialized = true;
     }
     DWORD candidate = 0;
-    const char *candidate_title = nullptr;
+    const char *candidate_title = nullptr, *script_title = nullptr, *story_title = nullptr;
+    int story_priority = -1;
     for (unsigned short i = 0; i < count; ++i) {
         uintptr_t thread = 0; DWORD hash = 0, id = 0; unsigned char state = 0;
         if (!read(threads + sizeof(uintptr_t) * i, thread) || !thread ||
             !read(thread + 0x2B8, hash) || !read(thread + 0x344, state) ||
             !read(thread + 0x348, id) || !id || state >= 4) continue;
+        // The third program GUID word carries the story identifier. The
+        // script hash itself may belong to a shared story runner.
+        if (flag_active && state == 2) {
+            DWORD story_id = 0;
+            if (read(thread + 0x420, story_id) && story_id) {
+                for (const auto &entry : StoryMissionIds) {
+                    if (entry.hash == story_id && entry.priority > story_priority) {
+                        story_title = entry.title; story_priority = entry.priority;
+                    }
+                }
+            }
+        }
         for (size_t j = 0; j < sizeof(hashes)/sizeof(hashes[0]); ++j)
             if (hash == hashes[j]) {
-                if (flag_active) { pending_hash = 0; title = MissionTitles[j][1]; return title; }
-                // VISE observed state 2 on live threads. Require two samples.
+                if (flag_active) { if (!script_title) script_title = MissionTitles[j][1]; break; }
+                // Require two consecutive samples of an actively running script.
                 if (state == 2 && !candidate) { candidate = hash; candidate_title = MissionTitles[j][1]; }
                 break;
             }
     }
+    if (flag_active) { pending_hash = 0; title = story_title ? story_title : script_title; return title; }
     if (!flag_active && candidate && candidate == pending_hash) {
         active = was_active = true; title = candidate_title;
     }

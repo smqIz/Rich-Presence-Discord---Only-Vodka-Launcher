@@ -704,6 +704,10 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     /* Providers sometimes send "district, city" as a city name. */
     wchar_t *city_tail = wcsrchr(city, L',');
     if (city_tail) {
+        if (!district[0]) {
+            size_t prefix = (size_t)(city_tail - city);
+            if (prefix && prefix < 100) { wcsncpy_s(district, 100, city, prefix); }
+        }
         ++city_tail; while (*city_tail == L' ') ++city_tail;
         memmove(city, city_tail, (wcslen(city_tail) + 1) * sizeof(wchar_t));
     }
@@ -712,14 +716,12 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
     int in_mission = feed.mission[0] || mission[0] ||
         !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
-    if (city[0] && (!in_mission || _wcsicmp(city, state_name)))
-        append_part(details, dc, city, L" · ");
-    if (region[0] && _wcsicmp(region, city) &&
-        (!in_mission || _wcsicmp(region, state_name)))
-        append_part(details, dc, region, L" · ");
-    if (!in_mission && state_name[0] && _wcsicmp(state_name, city) && _wcsicmp(state_name, region))
-        append_part(details, dc, state_name, L" · ");
-    if (!details[0] && !in_mission) append_part(details, dc, manual[0] ? manual : L"Leonida", L" · ");
+    const wchar_t *local_area = district[0] ? district : region;
+    if (local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
+        _wcsicmp(local_area, L"Leonida")) append_part(details, dc, local_area, L", ");
+    if (city[0] && _wcsicmp(city, L"Leonida")) append_part(details, dc, city, L", ");
+    if (!details[0] && !in_mission && manual[0] && _wcsicmp(manual, L"Leonida"))
+        append_part(details, dc, manual, L", ");
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
