@@ -1,6 +1,6 @@
 # Données cartographiques
 
-La base intégrée contient 2 458 points nommés. Elle comprend des lieux et des établissements sélectionnés dans les données communautaires. Les coordonnées sont exprimées en mètres dans le monde du jeu, avec X vers l’est et Y vers le nord. Les coordonnées réelles latitude/longitude ne sont pas utilisées.
+La base intégrée contient 3 059 points communautaires. Elle comprend des lieux et des établissements sélectionnés dans les données communautaires. Les coordonnées sont exprimées en mètres dans le monde du jeu, avec X vers l’est et Y vers le nord. Les coordonnées réelles latitude/longitude ne sont pas utilisées.
 
 ## Attribution
 
@@ -35,3 +35,9 @@ Le module fourni produit ce flux pour le build pris en charge par ViceHook. La d
 ## Additional community places
 
 Nine additional named places are adapted from [Open GTA 6 Map](https://github.com/fbritoferreira/gta6) by fbritoferreira, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map units are converted to game coordinates and rounded. These community points are approximate and do not establish interior boundaries.
+
+592 points supplémentaires proviennent des données de lieux [Open GTA 6 Map](https://github.com/fbritoferreira/gta6), sous CC BY 4.0. Les catégories commerces, transports, bâtiments, services et loisirs ont été sélectionnées. Les points trop proches de doublons et les catégories sans lieu exploitable ont été écartés. Les coordonnées sont converties et arrondies. La couverture reste communautaire et ne comprend pas tous les intérieurs.
+
+## Secteurs estimés
+
+Les contours de 10 secteurs proviennent de [Open GTA 6 Map](https://github.com/fbritoferreira/gta6), sous CC BY 4.0. Ils sont estimés par ce projet à partir des points communautaires et découpés selon les terres. Le programme utilise un test géométrique pour afficher le secteur entre les lieux nommés. Les frontières restent approximatives et ne représentent pas les rues ou les intérieurs.

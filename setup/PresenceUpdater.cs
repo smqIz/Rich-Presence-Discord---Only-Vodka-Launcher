@@ -147,7 +147,7 @@ internal static class PresenceUpdater
                 IntPtr window = FindWindow("DiscordPresenceWebHost", null);
                 if (window != IntPtr.Zero)
                 {
-                    PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    PostMessage(window, 0x8002, IntPtr.Zero, IntPtr.Zero);
                     for (int i=0; i<100 && FindWindow("DiscordPresenceWebHost", null) != IntPtr.Zero; i++) System.Threading.Thread.Sleep(100);
                     if (FindWindow("DiscordPresenceWebHost", null) != IntPtr.Zero) throw new IOException("Please close Discord Presence and retry.");
                 }

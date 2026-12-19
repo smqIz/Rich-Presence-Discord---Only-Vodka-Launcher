@@ -37,6 +37,7 @@ int bridge_self_test(void) {
     DestroyWindow(engine); engine = NULL;
     return ok;
 }
+const wchar_t *bridge_startup_text(void) { return translate(L"Chargement"); }
 void bridge_preferences(unsigned *flags, int *compact, wchar_t *prefix, wchar_t *line2, wchar_t *line3) {
     *flags = prefs.flags; *compact = prefs.compact; wcscpy_s(prefix, 49, prefs.prefix);
     wcscpy_s(line2, 121, prefs.line2); wcscpy_s(line3, 121, prefs.line3);
@@ -50,6 +51,11 @@ int bridge_update_preferences(unsigned flags, int compact, const wchar_t *prefix
     return 1;
 }
 void bridge_tick(void) { if (engine) tick(); }
+void bridge_refresh(void) {
+    if (_wcsicmp(selected_language, L"auto")) select_language(selected_language);
+    sent = 0;
+    if (engine) tick();
+}
 const wchar_t *bridge_language(void) { return selected_language; }
 const wchar_t *bridge_effective_language(void) { return language_codes[language_index]; }
 const wchar_t *bridge_language_source(void) { return language_source; }
@@ -147,10 +153,15 @@ void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
         if (nearby) {
             append_part(location, 256, translate(L"Près de"), L" ");
             append_part(location, 256, nearby->name, L" ");
-            append_part(location, 256, nearby->area, L" · ");
+            const wchar_t *area = nearby->area[0] ? nearby->area : district_at(feed.x, feed.y);
+            if (area) append_part(location, 256, area, L" · ");
         } else {
+            const wchar_t *district = district_at(feed.x, feed.y);
             nearby = nearest_area_landmark(feed.x, feed.y, 500);
-            if (nearby) {
+            if (district) {
+                append_part(location, 256, translate(L"Secteur de"), L" ");
+                append_part(location, 256, district, L" ");
+            } else if (nearby && nearby->area[0]) {
                 append_part(location, 256, translate(L"Secteur de"), L" ");
                 append_part(location, 256, nearby->area, L" ");
             }
