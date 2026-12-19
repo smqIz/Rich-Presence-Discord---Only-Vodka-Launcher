@@ -359,6 +359,12 @@ static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
 static int presence_priority_due(ULONGLONG now, ULONGLONG last, int urgent) {
     return urgent && last && now >= last && now - last >= 150;
 }
+static int presence_update_due(ULONGLONG now, ULONGLONG last, int changed,
+                               int menu_changed, int language_changed) {
+    /* A deliberate language selection should be sent immediately. */
+    return language_changed || presence_priority_due(now, last, menu_changed) ||
+           presence_due(now, last, changed);
+}
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
     char json[128], reply[8192];
@@ -834,8 +840,7 @@ static void tick(void) {
     }
     /* Prioritize menu entry and exit, while coalescing rapid toggles. */
     int menu_changed = wcscmp(menu_key, last_menu) != 0;
-    int priority_update = presence_priority_due(now, sent, menu_changed || language_dirty);
-    if (priority_update || presence_due(now, sent, changed)) {
+    if (presence_update_due(now, sent, changed, menu_changed, language_dirty)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];

@@ -145,11 +145,22 @@ const portraitArt={jason:'__JASON_ART__',lucia:'__LUCIA_ART__'};
 const send=m=>window.chrome?.webview?.postMessage(m);
 const languageNames=[["fr","Français"],["en","English"],["de","Deutsch"],["es","Español"],["it","Italiano"],["pt","Português"],["pl","Polski"],["ru","Русский"],["uk","Українська"],["ja","日本語"],["ko","한국어"],["zh-CN","简体中文"],["zh-TW","繁體中文"],["tr","Türkçe"],["nl","Nederlands"],["sv","Svenska"],["da","Dansk"],["fi","Suomi"],["cs","Čeština"],["hu","Magyar"],["ro","Română"],["vi","Tiếng Việt"],["ar","العربية"],["hi","हिन्दी"],["es-MX","Español (México)"]];
 for(const [code,name] of languageNames){const option=document.createElement('option');option.value=code;option.textContent=name;el('language').append(option);}
-let languageLoaded=false;
+let languageLoaded=false, pendingLanguage=null, languageRequest=0, languageSendTimer=null, lastLanguageSend=-Infinity;
 el('language').onchange=()=>{
  const code=el('language').value;
+ const request=++languageRequest;
+ pendingLanguage=code;
  if(code!=='auto')localize(code);
- send('language:'+code);
+ clearTimeout(languageSendTimer);
+ const sendSelection=()=>{
+  lastLanguageSend=performance.now();
+  send('language:'+code);
+  setTimeout(()=>{if(request===languageRequest)pendingLanguage=null;},3000);
+ };
+ // Send the first choice immediately and coalesce rapid subsequent changes.
+ const delay=Math.max(0,500-(performance.now()-lastLanguageSend));
+ if(delay===0)sendSelection();
+ else languageSendTimer=setTimeout(sendSelection,delay);
 };
 let prefsLoaded=false;
 const options=[...document.querySelectorAll('[data-flag]')];
@@ -186,7 +197,9 @@ el('scenes').onclick=e=>{
 };
 window.chrome?.webview?.addEventListener('message',e=>{
  const d=e.data;if(!d||typeof d!=='object')return;
- localize(d.effectiveLanguage||((d.language&&d.language!=='auto')?d.language:null));
+ if(pendingLanguage!==null && d.language===pendingLanguage)pendingLanguage=null;
+ if(pendingLanguage===null)
+  localize(d.effectiveLanguage||((d.language&&d.language!=='auto')?d.language:null));
  if(!languageLoaded&&d.language){el('language').value=d.language;languageLoaded=true;}
  const languageName=languageNames.find(x=>x[0]===d.effectiveLanguage)?.[1]||d.effectiveLanguage||'';
  const sourceNames={game:tr('Jeu'),windows:'Windows',manual:tr('Choix')};
