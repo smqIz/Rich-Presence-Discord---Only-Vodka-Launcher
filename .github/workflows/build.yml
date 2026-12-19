@@ -30,7 +30,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory package | Out-Null
-          Copy-Item DiscordPresence.exe,README.md,presence-data.example.ini,LICENSE-desktop.txt package
+          Copy-Item DiscordPresence.exe,README.md,LIRE-MOI.md,presence-data.example.ini,LICENSE-desktop.txt package
+          Copy-Item docs package -Recurse
           Compress-Archive -Path package\* -DestinationPath DiscordPresence-win64.zip
       - uses: actions/upload-artifact@v4
         with:
