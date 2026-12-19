@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.35'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.36'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,15 +65,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.35
+          GTA VI Discord Rich Presence 2.4.36
 
-          Resolves recognized mission titles from story identifiers as well as script names. Displays a target icon with the title. Live coverage depends on the supported build and the identifiers provided by the game.
+          Prevents mission titles from appearing merely near a mission marker. Titles require the game's active mission flag. Mission locations show the city only; free roam can show the district and city when available.
 
           Windows Installer package. Close the game before installing.
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.35 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.35 — Mission detection' --notes "$notes"
+          gh release create v2.4.36 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.36 — Mission detection' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
 
 

@@ -58,7 +58,6 @@ static const char *current(bool &active) {
     static ULONGLONG next_search = 0, last_sample = 0;
     static const char *title = nullptr;
     static bool was_active = false;
-    static DWORD pending_hash = 0;
     ULONGLONG now = GetTickCount64();
     if (last_sample && now - last_sample < 1000) { active = was_active; return title; }
     last_sample = now; title = nullptr; was_active = false; active = false;
@@ -70,10 +69,11 @@ static const char *current(bool &active) {
     unsigned char running = 0;
     const bool flag_active = flag && read(flag, running) && running == 1;
     active = was_active = flag_active;
+    if (!flag_active) return nullptr;
     uintptr_t threads = 0; unsigned short count = 0;
     if (!read(base + 0x09DF7858, threads) || !threads ||
         !read(base + 0x09DF7860, count) || count > 2048) {
-        pending_hash = 0; return nullptr;
+        return nullptr;
     }
     static DWORD hashes[sizeof(MissionTitles) / sizeof(MissionTitles[0])] = {};
     static bool initialized = false;
@@ -82,8 +82,7 @@ static const char *current(bool &active) {
             hashes[j] = model_hash(MissionTitles[j][0]);
         initialized = true;
     }
-    DWORD candidate = 0;
-    const char *candidate_title = nullptr, *script_title = nullptr, *story_title = nullptr;
+    const char *script_title = nullptr, *story_title = nullptr;
     int story_priority = -1;
     for (unsigned short i = 0; i < count; ++i) {
         uintptr_t thread = 0; DWORD hash = 0, id = 0; unsigned char state = 0;
@@ -105,17 +104,11 @@ static const char *current(bool &active) {
         for (size_t j = 0; j < sizeof(hashes)/sizeof(hashes[0]); ++j)
             if (hash == hashes[j]) {
                 if (flag_active) { if (!script_title) script_title = MissionTitles[j][1]; break; }
-                // Require two consecutive samples of an actively running script.
-                if (state == 2 && !candidate) { candidate = hash; candidate_title = MissionTitles[j][1]; }
                 break;
             }
     }
-    if (flag_active) { pending_hash = 0; title = story_title ? story_title : script_title; return title; }
-    if (!flag_active && candidate && candidate == pending_hash) {
-        active = was_active = true; title = candidate_title;
-    }
-    pending_hash = flag_active ? 0 : candidate;
-    return title;
+    if (flag_active) { title = story_title ? story_title : script_title; return title; }
+    return nullptr;
 }
 }
 
