@@ -41,7 +41,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.2.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.4.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -150,7 +150,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.3.2", parent) < 0) return false;
+        swprintf_s(directory, capacity, L"%s\\ui-2.3.4", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -198,6 +198,11 @@ static void start_web() {
                     std::wstring msg(raw); CoTaskMemFree(raw);
                     if (msg == L"preview") { bridge_preview(); publish(); }
                     else if (msg == L"update") { run_updater(true); }
+                    else if (msg == L"support") {
+                        HINSTANCE result = ShellExecuteW(host, L"open", L"https://ko-fi.com/smqked_", NULL, NULL, SW_SHOWNORMAL);
+                        if ((INT_PTR)result <= 32)
+                            MessageBoxW(host, L"Impossible d’ouvrir Ko-fi dans le navigateur.", L"Discord Presence", MB_OK | MB_ICONWARNING);
+                    }
                     else if (msg.rfind(L"language:", 0) == 0) {
                         int ok = bridge_set_language(msg.c_str()+9);
                         publish(ok ? L"Langue enregistrée / Language saved." : L"Échec / Could not save language.");
