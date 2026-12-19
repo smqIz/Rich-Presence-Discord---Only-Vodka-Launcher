@@ -88,12 +88,52 @@ static const char *vehicle_name(Hash model) {
     for (const Name &n : known) if (model == model_hash(n.model)) return n.label;
     return nullptr;
 }
-// The standard pause native is optional. Only call it when the running build
-// exposes the handler; an absent handler leaves the activity unknown.
-static bool pause_open() {
+// Some builds do not expose the GTA V pause native. In that case track
+// the game's pause key and controller Start through ViceHook's input API.
+using PauseKeyHandler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL);
+using RegisterPauseKey = void (*)(PauseKeyHandler);
+struct PausePadState { WORD buttons; BYTE leftTrigger, rightTrigger; SHORT lx, ly, rx, ry; };
+using ReadPausePad = BOOL (*)(PausePadState *);
+static RegisterPauseKey unregister_pause_key = nullptr;
+static ReadPausePad read_pause_pad = nullptr;
+static volatile LONG pause_presses = 0;
+static bool inferred_pause = false;
+static bool native_pause_available = false;
+static bool pause_input_registered = false;
+static bool start_was_down = false;
+static void pause_key_event(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL was_down, BOOL is_up) {
+    if (key == VK_ESCAPE && !was_down && !is_up) InterlockedIncrement(&pause_presses);
+}
+static void setup_pause_tracking() {
     constexpr uint64_t id = 0xB0034A223497FFCBull;
-    static const bool available = nativeExists(id);
-    return available && vh::invoke<BOOL>(id);
+    native_pause_available = nativeExists(id) != FALSE;
+    if (native_pause_available) return;
+    HMODULE hook = GetModuleHandleW(L"ViceHook.dll");
+    if (!hook) return;
+    auto reg = (RegisterPauseKey)GetProcAddress(hook, "keyboardHandlerRegister");
+    unregister_pause_key = (RegisterPauseKey)GetProcAddress(hook, "keyboardHandlerUnregister");
+    read_pause_pad = (ReadPausePad)GetProcAddress(hook, "getPadState");
+    if (reg && unregister_pause_key) {
+        reg(pause_key_event);
+        pause_input_registered = true;
+    }
+    logLine("DiscordPresenceData: pause native unavailable; using pause input tracking when supported");
+}
+static void update_pause_tracking() {
+    if (native_pause_available) return;
+    LONG presses = InterlockedExchange(&pause_presses, 0);
+    PausePadState pad = {};
+    bool start_down = read_pause_pad && read_pause_pad(&pad) && (pad.buttons & 0x0010);
+    if (start_down && !start_was_down) ++presses;
+    start_was_down = start_down;
+    if (presses & 1) inferred_pause = !inferred_pause;
+}
+static bool pause_open() {
+    return native_pause_available ? vh::invoke<BOOL>(0xB0034A223497FFCBull) != FALSE : inferred_pause;
+}
+static void stop_pause_tracking() {
+    if (pause_input_registered && unregister_pause_key) unregister_pause_key(pause_key_event);
+    pause_input_registered = false;
 }
 static void publish_menu(const char *mode) {
     char json[256] = {};
@@ -119,6 +159,7 @@ static void publish() {
     static const bool language_available = nativeExists(language_native);
     current_language = language_available ?
         game_language_code(LOCALIZATION::GET_CURRENT_LANGUAGE()) : nullptr;
+    if (CAM::IS_SCREEN_FADED_OUT()) { publish_loading(); return; }
     if (pause_open()) { publish_pause(); return; }
     Ped player = PLAYER::PLAYER_PED_ID();
     if (!player.valid()) {
@@ -170,12 +211,22 @@ static void publish() {
 static void script_main() {
     bool warned = false;
     const bool supported = getGameVersion() == 1794606036u;
+    if (supported) setup_pause_tracking();
+    ULONGLONG last_sample = 0;
+    bool last_paused = false;
     for (;;) {
         // The native module is validated for this build only. Other builds
         // continue to use the desktop application's general presence.
         if (supported) {
-            if (pause_open()) { publish_pause(); WAIT(100); }
-            else { publish(); WAIT(250); }
+            update_pause_tracking();
+            bool paused = pause_open();
+            ULONGLONG now = GetTickCount64();
+            if (paused != last_paused || now - last_sample >= 250) {
+                publish();
+                last_sample = now;
+                last_paused = paused;
+            }
+            WAIT(100);
         }
         else {
             if (!warned) { logLine("DiscordPresenceData: unsupported game build"); warned = true; }
@@ -191,6 +242,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         if (!slash || (size_t)(slash + 1 - destination) + 22 >= MAX_PATH) return FALSE;
         wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - destination), L"discord_presence.json");
         scriptRegister(module, script_main);
-    } else if (reason == DLL_PROCESS_DETACH) scriptUnregister(module);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        stop_pause_tracking();
+        scriptUnregister(module);
+    }
     return TRUE;
 }
