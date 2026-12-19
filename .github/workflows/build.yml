@@ -41,7 +41,7 @@ jobs:
             .build/DiscordPresence-Setup.exe
             .build/DiscordPresence-Setup.exe.sha256
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.3.3')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.3.4')
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -61,14 +61,14 @@ jobs:
             gh release create "$env:GITHUB_REF_NAME" package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --verify-tag --title "GTA VI Discord Presence $env:GITHUB_REF_NAME" --generate-notes
           } else {
             $notes = @'
-          GTA VI Discord Rich Presence 2.3.3
+          GTA VI Discord Rich Presence 2.3.4
 
-          Adds an optional Ko-fi support button in the desktop app and on the GitHub repository. Game-exit activity clearing remains enabled.
+          Adds a clearly labeled Ko-fi support button with a cup icon in the desktop app and links Ko-fi through GitHub Sponsors funding. Donations are optional. Game-exit activity clearing remains enabled.
 
           This release targets game-data build 1.0.2.1 through compatible ViceHook loaders, including LARP, Darner and VIctory. The game language ID mapping still needs live verification across languages. Universal build support, mission names and map-tab detection remain unverified. Close the game before installing the module. Discord desktop and activity sharing are required.
 
           Verify the setup with the attached SHA-256 file.
           '@
-            gh release create 'v2.3.3' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "GTA VI Discord Rich Presence 2.3.3 — Leonida on Discord" --notes "$notes"
+            gh release create 'v2.3.4' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "GTA VI Discord Rich Presence 2.3.4 — Leonida on Discord" --notes "$notes"
           }
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
