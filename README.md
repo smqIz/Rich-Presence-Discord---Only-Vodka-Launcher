@@ -1,34 +1,40 @@
-# Discord Rich Presence pour VODKA
+# Discord Presence pour GTA VI
 
-Présence Discord communautaire pour GTA VI avec affichage de lieux personnalisable.
+Application Windows autonome de présence Discord et mod VODKA historique.
 
-## Installation
+## Application Windows
 
-1. Ferme le jeu et le lanceur.
-2. Place **gta6_rpc.dll** dans le dossier `mods` de VODKA.
-3. Lance le jeu avec Discord de bureau ouvert. Le mod crée `gta6_rpc.ini` si nécessaire.
-4. Renseigne ton Application ID Discord dans `[discord]` puis enregistre le fichier.
+1. Télécharge l’archive de l’artefact ou compile les sources.
+2. Ouvre Discord de bureau et lance `DiscordPresence.exe`.
+3. Saisis l’Application ID de ton application Discord. Tu peux la créer sur https://discord.com/developers/applications .
+4. Vérifie le titre de la fenêtre du jeu, puis clique sur Enregistrer. Le bouton Tester Discord affiche un aperçu pendant 60 secondes.
 
-La DLL est le seul fichier exécutable de ce mod de présence. Le fichier INI est créé automatiquement. Les images et textes sont configurables dans ce fichier.
+L’application attend une fenêtre dont le titre contient le texte configuré. Elle efface la présence quand cette fenêtre disparaît ou à la fermeture de l’application. Active le partage de l’activité dans Discord. Le fichier `presence-desktop.ini` est enregistré à côté de l’exécutable.
 
-## Lieux et carte
+## Lieux et activités
 
-Les textes acceptent `{zone}`, `{location}`, `{region}`, `{city}`, `{district}`, `{street}`, `{venue}` et `{interior}`. La valeur de `{location}` correspond au nom le plus précis renseigné pour la zone reconnue. Sans données supplémentaires, elle reprend le nom de zone.
+Le bouton Modifier les détails ouvre le fichier de données dans le Bloc-notes. Pour le créer manuellement, copie `presence-data.example.ini` en `presence-data.ini` à côté de l’exécutable. Les sections acceptent région, ville, quartier, rue, établissement et intérieur, ainsi que mode, personnage, véhicule, mission, heure et niveau de recherche. Les clés exactes figurent dans le fichier exemple. Les valeurs sont relues pendant l’exécution. Une source externe compatible peut écrire ce fichier. Pour les accents, enregistre-le en UTF-16 LE avec marque d’ordre des octets.
 
-Les informations de rue et d’établissement doivent être renseignées dans `[location.Nom de zone]`. Les données fournies ne couvrent pas toute la carte. La reconnaissance automatique de position dépend des données disponibles dans `position.json`. Sans ces données, les raccourcis configurés permettent de choisir une zone.
+Le programme choisit le lieu renseigné le plus précis et compose les deux lignes Discord. Le lieu saisi dans la fenêtre sert de repli. Aucun fichier gta6_zones.txt n’est nécessaire pour cette application.
 
-Voir [LIRE-MOI.md](LIRE-MOI.md) pour les profils et les exemples.
+L’application ne lit pas la mémoire du jeu et ne reçoit pas automatiquement ses missions, véhicules, coordonnées ou noms de lieux. Le titre de fenêtre indique seulement que le jeu est ouvert. Une carte exhaustive et une source de données compatible sont nécessaires pour fournir ces informations automatiquement.
 
-## Compilation
+## Sources et compilation
 
-Depuis une invite développeur Visual Studio x64
+Les sources de l’application se trouvent dans `src/presence_desktop.c`. Depuis une invite développeur Visual Studio x64
 
-    cl /LD /O2 src\gta6_rpc.c /link user32.lib /OUT:gta6_rpc.dll
+    cl /O2 /utf-8 src\presence_desktop.c /link user32.lib gdi32.lib shell32.lib /SUBSYSTEM:WINDOWS /OUT:DiscordPresence.exe
 
-Le workflow Build Discord presence produit une archive dans les artefacts GitHub Actions.
+L’autotest local se lance avec `DiscordPresence.exe --self-test`. Le workflow GitHub Actions compile l’application et produit une archive.
+
+Le code de l’application autonome est sous licence MIT, voir `LICENSE-desktop.txt`. Cette licence couvre `src/presence_desktop.c`. Les autres fichiers historiques conservent leurs conditions propres.
+
+## Mod VODKA
+
+La DLL historique reste disponible à la compilation depuis `src/gta6_rpc.c`. Voir [LIRE-MOI.md](LIRE-MOI.md) pour ses profils et sa configuration. Utilise une seule des deux solutions de présence à la fois.
 
 ## Crédits
 
-Les idées de présentation ont été étudiées à partir de [VI-Presence](https://github.com/IkBrian/VI-Presence) et [Leonida Presence](https://github.com/erdemcisse/leonida-presence). Aucun code tiers de ces projets n’a été repris dans cette mise à jour.
+Les idées de présentation ont été étudiées à partir de [VI-Presence](https://github.com/IkBrian/VI-Presence) et [Leonida Presence](https://github.com/erdemcisse/leonida-presence). Aucun code de ces projets n’a été repris.
 
 Projet non officiel, sans affiliation avec Rockstar Games, Take-Two, Discord ou VODKA.
