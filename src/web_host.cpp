@@ -104,7 +104,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.6.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.7.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -224,7 +224,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.4.6", parent) < 0) return false;
+        swprintf_s(directory, capacity, L"%s\\ui-2.4.7", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();

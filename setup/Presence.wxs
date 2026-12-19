@@ -42,19 +42,19 @@
     </Directory>
     <DirectoryRef Id="DesktopFolder">
       <Component Id="DesktopShortcut" Guid="DF51D4B5-C496-4859-9848-02E86A99725A" Win64="yes">
-        <Shortcut Id="DesktopLink" Name="GTA VI Discord Presence" Target="[AppFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
+        <Shortcut Id="DesktopLink" Name="GTA VI Discord Presence" Target="[#AppFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
         <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>
     <DirectoryRef Id="ProgramMenuFolder">
       <Component Id="MenuShortcut" Guid="7C2C5E85-116B-482D-B639-DB44EA7D7317" Win64="yes">
-        <Shortcut Id="MenuLink" Name="Discord Presence" Target="[AppFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
+        <Shortcut Id="MenuLink" Name="Discord Presence" Target="[#AppFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
         <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>
     <DirectoryRef Id="StartupFolder">
       <Component Id="StartupShortcut" Guid="8230806B-9B9D-41B4-8FC0-27029A88FC68" Win64="yes">
-        <Shortcut Id="StartupLink" Name="Discord Presence" Target="[AppFile]" Arguments="--background" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="StartupLink" Name="Discord Presence" Target="[#AppFile]" Arguments="--background" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Startup" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>

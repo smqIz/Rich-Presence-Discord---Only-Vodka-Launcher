@@ -1,4 +1,4 @@
-﻿name: Build and test GTA VI Discord Presence
+name: Build and test GTA VI Discord Presence
 on:
   workflow_dispatch:
   push:
@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.6'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.7'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,9 +65,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.6
+          GTA VI Discord Rich Presence 2.4.7
 
-          Restores activity and location on the first line, with character and game time on the second. Keeps additional details and removes redundant location suffixes.
+          Fixes desktop, Start menu and startup shortcut targets. Keeps the 2.4.6 Discord layout.
 
           Windows Installer package with automatic launcher discovery, a launcher selection screen and a button to configure another launcher. No ASI or DLL file picker is required.
 
@@ -79,7 +79,7 @@ jobs:
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.6 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.6' --notes "$notes"
+          gh release create v2.4.7 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.7' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
 
 
