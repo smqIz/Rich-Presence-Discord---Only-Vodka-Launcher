@@ -2,7 +2,7 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
-#include <shellapi.h>
+
 #include <stdio.h>
 #include <wchar.h>
 #include <wctype.h>
@@ -227,22 +227,7 @@ static void save_settings(void) {
     }
     sent = 0; tick();
 }
-static void edit_details(void) {
-    static const wchar_t initial[] =
-        L"[location]\r\nregion=\r\ncity=\r\ndistrict=\r\nstreet=\r\nvenue=\r\ninterior=\r\n"
-        L"\r\n[activity]\r\nmode=\r\ncharacter=\r\nvehicle=\r\nmission=\r\nclock=\r\nwanted=\r\n";
-    HANDLE f = CreateFileW(data_file, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (f != INVALID_HANDLE_VALUE) {
-        const WORD bom = 0xfeff; DWORD written;
-        WriteFile(f, &bom, sizeof bom, &written, NULL);
-        WriteFile(f, initial, (DWORD)(wcslen(initial) * sizeof(wchar_t)), &written, NULL);
-        CloseHandle(f);
-    }
-    wchar_t arguments[MAX_PATH + 4];
-    swprintf_s(arguments, MAX_PATH + 4, L"\"%s\"", data_file);
-    if ((INT_PTR)ShellExecuteW(app, L"open", L"notepad.exe", arguments, NULL, SW_SHOWNORMAL) <= 32)
-        SetWindowTextW(status, L"Impossible d’ouvrir le fichier de détails.");
-}
+#include "details_editor.h"
 static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE: {
@@ -307,6 +292,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     if (!app) return 1;
     ShowWindow(app, show); UpdateWindow(app);
     MSG msg;
-    while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) { if (details_window && IsDialogMessageW(details_window, &msg)) continue; TranslateMessage(&msg); DispatchMessageW(&msg); }
     return (int)msg.wParam;
 }
