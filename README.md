@@ -23,10 +23,10 @@ Activities, locations, characters and wanted stars from available game data.
 | Jason | Lucia |
 |:---:|:---:|
 | <img src="art/jason.png" width="112" alt="Jason portrait"> | <img src="art/lucia.png" width="112" alt="Lucia portrait"> |
-| Exploring on foot · Vice City | Driving · Vice City |
-| Playing as Jason | Playing as Lucia · ★★★ |
+| Vice City · On foot | Vice City · In car |
+| ★★★ · 12:12 | ★★ · 17:49 |
 
-Illustrative layouts. Actual fields depend on the data supplied by the game module and Discord’s display.
+Jason and Lucia appear as small portraits beside the VI logo. Their names are omitted from the activity text to save space. Illustrative layouts. Actual fields depend on the data supplied by the game module and Discord’s display.
 
 ## Get started
 

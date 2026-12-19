@@ -698,6 +698,14 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
+    /* Use narrow spaces around separators in the automatic card. */
+    wchar_t *lines[] = {details, state};
+    for (int i = 0; i < 2; ++i) {
+        wchar_t *p = lines[i];
+        while ((p = wcsstr(p, L" · ")) != NULL) {
+            p[0] = L'\u2009'; p[2] = L'\u2009'; p += 3;
+        }
+    }
     /* Discord limits each text field to 128 characters. */
     limit_discord_line(details); limit_discord_line(state);
 }

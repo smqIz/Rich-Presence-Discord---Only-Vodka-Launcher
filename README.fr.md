@@ -23,10 +23,10 @@ Activités, lieux, personnages et étoiles selon les données de jeu disponibles
 | Jason | Lucia |
 |:---:|:---:|
 | <img src="art/jason.png" width="112" alt="Portrait de Jason"> | <img src="art/lucia.png" width="112" alt="Portrait de Lucia"> |
-| Exploration à pied · Vice City | Conduite · Vice City |
-| Incarne Jason | Incarne Lucia · ★★★ |
+| Vice City · À pied | Vice City · En voiture |
+| ★★★ · 12:12 | ★★ · 17:49 |
 
-Exemples illustratifs. Les éléments réels dépendent des données du module et de l’affichage Discord.
+Jason et Lucia apparaissent en petit portrait à côté du logo VI. Leurs noms sont retirés du texte pour gagner de la place. Exemples illustratifs. Les éléments réels dépendent des données du module et de l’affichage Discord.
 
 ## Démarrage
 
