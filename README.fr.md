@@ -1,12 +1,18 @@
 <div align="center">
 
-<img src="art/gta-vi.png" width="116" alt="Emblème VI">
+<img src="art/gta-vi.png" width="116" alt="GTA VI emblem">
 
-# GTA VI Discord Presence
+# GTA VI Discord Rich Presence
 
-**Votre aventure à Leonida sur votre profil Discord.**
+**Leonida prend vie sur votre profil Discord.**
 
-[English](README.md) · [Français](README.fr.md) · [Téléchargements](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases)
+Activités, lieux, personnages et étoiles selon les données de jeu disponibles.
+
+[![Windows](https://img.shields.io/badge/Windows-x64-5367CE?style=flat-square&logo=windows&logoColor=white)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases)
+[![Languages](https://img.shields.io/badge/Langues-24-9B72CF?style=flat-square)](#fonctionnalités)
+[![Build](https://img.shields.io/github/actions/workflow/status/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/build.yml?branch=gta-vi-presence-2.2-candidate&style=flat-square&label=Build)](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml?query=branch%3Agta-vi-presence-2.2-candidate)
+
+[**Découvrir les releases**](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases) · [Aperçu](#aperçu-de-présence) · [English](README.md) · [Français](README.fr.md)
 
 </div>
 
