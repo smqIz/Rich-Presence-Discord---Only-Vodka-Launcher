@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $build = if ($BuildDirectory) { [IO.Path]::GetFullPath($BuildDirectory) } else { Join-Path $root '.build' }
 if (-not $Application) { $Application = Join-Path $build 'DiscordPresence.exe' }
-if (-not (Test-Path -LiteralPath $Application -PathType Leaf)) { throw 'Compilez d’abord DiscordPresence.exe.' }
+if (-not (Test-Path -LiteralPath $Application -PathType Leaf)) { throw 'Build DiscordPresence.exe first.' }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw '.NET Framework 4 x64 est nécessaire pour compiler le setup.' }
 $applicationPath = (Resolve-Path -LiteralPath $Application).Path
