@@ -30,3 +30,21 @@ La DLL a été compilée avec Visual Studio 2022 en 64 bits. Un test local a vé
 ## Compilation
 
 Depuis une invite développeur x64 Visual Studio, lance cl /LD /O2 src\gta6_rpc.c /link user32.lib /OUT:gta6_rpc.dll.
+
+## Affichage des lieux
+
+Les modèles acceptent {location}, {region}, {city}, {district}, {street}, {venue} et {interior}. Le premier choisit le niveau renseigné le plus précis, puis revient au nom de zone si aucun niveau n’est disponible. Les autres sont vides lorsqu’ils ne sont pas renseignés.
+
+Exemple de configuration pour une zone déjà reconnue
+
+    [location.Vice City]
+    region=Leonida
+    city=Vice City
+
+    [presence]
+    details={pin} {location}
+    state={region}
+
+Les noms de rue, établissement et intérieur doivent provenir de données vérifiées. Cette version ne dispose pas d’une carte exhaustive et ne distingue pas automatiquement deux lieux qui portent le même nom de zone. La configuration existante est conservée pendant la mise à jour. Pour utiliser le nouveau modèle, remplacer {zone} par {location} dans details.
+
+Les exemples de présentation s’inspirent de VI-Presence et de Leonida Presence. Aucun code de ces projets n’a été repris. Les informations de mission, véhicule et personnage ne sont pas fournies par cette mise à jour.
