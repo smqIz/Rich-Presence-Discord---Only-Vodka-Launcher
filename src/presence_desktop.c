@@ -672,9 +672,28 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     }
     details[0] = 0; state[0] = 0;
     place_out[0] = 0;
-    const Landmark *landmark = feed.positioned ? nearest_landmark(feed.x, feed.y, 60) : position_landmark();
+    /* Cache spatial lookups while the player remains at the same position. */
+    static double last_x, last_y;
+    static int have_position;
+    static const Landmark *last_landmark;
+    static const wchar_t *last_area;
+    if (feed.positioned && (!have_position || feed.x != last_x || feed.y != last_y)) {
+        last_x = feed.x; last_y = feed.y; have_position = 1;
+        last_landmark = nearest_landmark(feed.x, feed.y, 60);
+        last_area = district_at(feed.x, feed.y);
+    }
+    const Landmark *landmark = feed.positioned ? last_landmark : position_landmark();
+    const wchar_t *broad_area = feed.positioned ? last_area : NULL;
     /* Public location uses broad areas only. A map point is not evidence
        that the player entered a building. */
+    /* The bundled game module supplies coordinates, not city names.
+       Polygon names are broad estimated areas, never street addresses. */
+    if (!city[0] && !region[0] && broad_area) {
+        if (!_wcsicmp(broad_area, L"Vice City") || !_wcsicmp(broad_area, L"Port Gellhorn"))
+            wcsncpy_s(city, 100, broad_area, _TRUNCATE);
+        else
+            wcsncpy_s(region, 100, broad_area, _TRUNCATE);
+    }
     if (!city[0] && landmark && landmark->area[0]) {
         const wchar_t *last = wcsrchr(landmark->area, L',');
         if (last) {

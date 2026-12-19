@@ -192,6 +192,12 @@ int main(void) {
     assert(wcsstr(details, L"Vice City") && wcsstr(details, L"Coastal Region") &&
            wcsstr(details, L"Leonida") && !wcsstr(details, L"Little Cuba") &&
            !wcsstr(details, L"Example Street"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *position_only = "{\"position\":{\"x\":-4497,\"y\":-417},\"activity\":{\"mode\":\"on_foot\"}}";
+    fwrite(position_only, 1, strlen(position_only), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"Vice City") && wcsstr(details, L"Leonida"));
+    assert(!wcsstr(details, L"Little Cuba"));
     for (int level = 0; level <= 6; ++level) {
         assert(!_wfopen_s(&f, path, L"wb") && f);
         char wanted_feed[256];

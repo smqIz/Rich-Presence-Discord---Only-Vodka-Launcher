@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.26'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.27'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,9 +65,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.26
+          GTA VI Discord Rich Presence 2.4.27
 
-          Outside, the card groups city, region and state when available. Districts, streets and coordinates are omitted. Interior names require a compatible provider. Mission titles and other activity details remain available.
+          Restores broad city and region names from the estimated map boundaries when the game only supplies coordinates. Streets and coordinates remain hidden. Caches unchanged position lookups, reduces pause polling and coalesces disk writes. Interior names require a compatible provider. In-game performance has not been measured.
 
           Vehicle classification uses the game class native when available. Specific ATV identification and automatic business names are not yet verified. The bundled module can report an interior but does not yet resolve its commercial name.
 
@@ -81,7 +81,7 @@ jobs:
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.26 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.26 — City, region and state' --notes "$notes"
+          gh release create v2.4.27 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.27 — City, region and state' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
 
 

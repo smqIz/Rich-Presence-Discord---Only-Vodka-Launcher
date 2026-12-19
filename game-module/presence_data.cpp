@@ -24,7 +24,13 @@ static void write_status(const char *json) {
     static char previous[1024] = {};
     static ULONGLONG last_write = 0;
     ULONGLONG now = GetTickCount64();
-    if (!strcmp(previous, json) && now >= last_write && now - last_write < 1500) return;
+    if (now >= last_write) {
+        ULONGLONG elapsed = now - last_write;
+        /* Keep the feed fresh within its five-second expiry. */
+        if (!strcmp(previous, json) && elapsed < 3000) return;
+        /* Coalesce movement samples, while menu transitions remain immediate. */
+        if (strstr(previous, "\"position\"") && strstr(json, "\"position\"") && elapsed < 500) return;
+    }
     wchar_t tmp[MAX_PATH + 8];
     if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
     FILE *f = nullptr;
@@ -165,7 +171,10 @@ static void script_main() {
     for (;;) {
         // The native module is validated for this build only. Other builds
         // continue to use the desktop application's general presence.
-        if (supported) { publish(); WAIT(250); }
+        if (supported) {
+            if (pause_open()) { publish_pause(); WAIT(750); }
+            else { publish(); WAIT(250); }
+        }
         else {
             if (!warned) { logLine("DiscordPresenceData: unsupported game build"); warned = true; }
             WAIT(5000);
