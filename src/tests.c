@@ -3,6 +3,8 @@
 #include <assert.h>
 #include "rpc_tests.h"
 int main(void) {
+    assert(presence_update_due(1000, 1000, 1, 0, 1));
+    assert(!presence_update_due(1000, 1000, 1, 0, 0));
     assert(generic_vehicle_name(L"Vehicle"));
     assert(generic_vehicle_name(L"véhicule"));
     assert(!generic_vehicle_name(L"Sultan"));
