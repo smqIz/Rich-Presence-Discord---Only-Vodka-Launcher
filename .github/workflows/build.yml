@@ -22,7 +22,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory package | Out-Null
-          Copy-Item gta6_rpc.dll,gta6_rpc.ini,Installer_Mise_A_Jour.ps1,LIRE-MOI.md package
+          Copy-Item gta6_rpc.dll,README.md,LIRE-MOI.md package
           Compress-Archive -Path package\* -DestinationPath discord-presence-win64.zip
       - uses: actions/upload-artifact@v4
         with:
