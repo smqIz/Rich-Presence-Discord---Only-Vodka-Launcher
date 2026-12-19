@@ -454,7 +454,7 @@ static const wchar_t *activity_label(const wchar_t *value) {
     return value;
 }
 static const wchar_t *short_foot_label(void) {
-    static const wchar_t *labels[25] = {L"🚶 À pied",L"🚶 On foot",L"🚶 Zu Fuß",L"🚶 A pie",L"🚶 A piedi",L"🚶 A pé",L"🚶 Pieszo",L"🚶 Пешком",L"🚶 Пішки",L"🚶 徒歩",L"🚶 도보",L"🚶 步行",L"🚶 步行",L"🚶 Yaya",L"🚶 Te voet",L"🚶 Till fots",L"🚶 Til fods",L"🚶 Jalan",L"🚶 Pěšky",L"🚶 Gyalog",L"🚶 Pe jos",L"🚶 Đi bộ",L"🚶 سيرًا على الأقدام",L"🚶 पैदल",L"🚶 A pie"};
+    static const wchar_t *labels[25] = {L"À pied",L"On foot",L"Zu Fuß",L"A pie",L"A piedi",L"A pé",L"Pieszo",L"Пешком",L"Пішки",L"徒歩",L"도보",L"步行",L"步行",L"Yaya",L"Te voet",L"Till fots",L"Til fods",L"Jalan",L"Pěšky",L"Gyalog",L"Pe jos",L"Đi bộ",L"سيرًا على الأقدام",L"पैदल",L"A pie"};
     return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
 }
 static const wchar_t *localized_short_label(const wchar_t *const labels[25]) {
