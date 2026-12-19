@@ -47,27 +47,38 @@ static int contains_title(const wchar_t *s, const wchar_t *part) {
     return 0;
 }
 
-static BOOL CALLBACK find_window(HWND w, LPARAM arg) {
-    wchar_t title[512] = L"", cls[128] = L"";
-    if (w == app || !IsWindowVisible(w)) return TRUE;
-    GetWindowTextW(w, title, 512); GetClassNameW(w, cls, 128);
-    const wchar_t *requested = (const wchar_t *)arg;
-    if (!_wcsicmp(title, L"Grand Theft Auto VI") || !_wcsicmp(title, L"Grand Theft Auto 6") ||
-        !_wcsicmp(title, L"GTA VI") || !_wcsicmp(title, L"GTA 6") ||
-        !_wcsicmp(cls, L"larp") || !_wcsicmp(cls, L"sgaWindowClass") ||
-        (_wcsicmp(requested, L"Grand Theft Auto VI") && contains_title(title, requested))) {
-        game_found = 1;
-        DWORD pid = 0; GetWindowThreadProcessId(w, &pid);
-        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-        if (process) {
-            wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
-            if (QueryFullProcessImageNameW(process, 0, path, &size)) consider_runner_feeds(path);
-            CloseHandle(process);
-        }
-        return FALSE;
+static int game_process_name(const wchar_t *name) {
+    return !_wcsicmp(name, L"gta6.exe") || !_wcsicmp(name, L"gtavi.exe") ||
+           !_wcsicmp(name, L"gta vi.exe") || !_wcsicmp(name, L"gta 6.exe") ||
+           !_wcsicmp(name, L"game_scarlett_master.exe");
+}
+static int launcher_process_name(const wchar_t *name) {
+    return contains_title(name, L"launcher") || contains_title(name, L"larp") ||
+           contains_title(name, L"darner") || contains_title(name, L"victory") ||
+           contains_title(name, L"gimzzy") || contains_title(name, L"oceandrive") ||
+           contains_title(name, L"vodka");
+}
+typedef struct { DWORD pid; int found; } GameWindowCheck;
+static BOOL CALLBACK check_game_window(HWND window, LPARAM data) {
+    GameWindowCheck *check = (GameWindowCheck *)data;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    if (pid != check->pid) return TRUE;
+    wchar_t title[128] = L"", cls[128] = L"";
+    GetWindowTextW(window, title, 128); GetClassNameW(window, cls, 128);
+    if (!_wcsicmp(cls, L"sgaWindowClass") || !_wcsicmp(title, L"Grand Theft Auto VI") ||
+        !_wcsicmp(title, L"Grand Theft Auto 6") || !_wcsicmp(title, L"GTA VI") ||
+        !_wcsicmp(title, L"GTA 6")) {
+        check->found = 1; return FALSE;
     }
     return TRUE;
 }
+static int game_window_owned_by(DWORD pid) {
+    GameWindowCheck check = {pid, 0};
+    EnumWindows(check_game_window, (LPARAM)&check);
+    return check.found;
+}
+static int game_exit_detected(int previous, int current) { return previous && !current; }
 static int named_runner(const wchar_t *name, const wchar_t *prefix) {
     size_t n = wcslen(name), p = wcslen(prefix);
     return n >= p + 4 && !_wcsnicmp(name, prefix, p) &&
@@ -88,8 +99,8 @@ static int game_product(const wchar_t *path) {
                 wchar_t key[80]; wchar_t *product = NULL; UINT count = 0;
                 swprintf_s(key, 80, L"\\StringFileInfo\\%04x%04x\\ProductName", translations[i].language, translations[i].codepage);
                 if (VerQueryValueW(data, key, (void **)&product, &count) && product)
-                    found = contains_title(product, L"Grand Theft Auto VI") ||
-                            contains_title(product, L"Grand Theft Auto 6") ||
+                    found = !_wcsicmp(product, L"Grand Theft Auto VI") ||
+                            !_wcsicmp(product, L"Grand Theft Auto 6") ||
                             !_wcsicmp(product, L"GTA VI") || !_wcsicmp(product, L"GTA 6");
             }
         }
@@ -102,19 +113,21 @@ static int detect_product(DWORD pid, const wchar_t *name) {
     static unsigned cursor;
     for (unsigned i=0; i<1024; ++i)
         if (cache[i].pid == pid && !_wcsicmp(cache[i].name, name)) {
-            if (cache[i].result) consider_runner_feeds(cache[i].path);
-            return cache[i].result;
+            if (cache[i].result && game_window_owned_by(pid)) {
+                consider_runner_feeds(cache[i].path); return 1;
+            }
+            return 0;
         }
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!process) return 0;
     wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
     int result = QueryFullProcessImageNameW(process, 0, path, &size) && game_product(path);
-    if (result) consider_runner_feeds(path);
+    if (result && game_window_owned_by(pid)) consider_runner_feeds(path);
     CloseHandle(process);
     unsigned slot = cursor++ % 1024; cache[slot].pid = pid; cache[slot].result = result;
     wcsncpy_s(cache[slot].name, MAX_PATH, name, _TRUNCATE);
     if (result) wcsncpy_s(cache[slot].path, MAX_PATH, path, _TRUNCATE);
-    return result;
+    return result && game_window_owned_by(pid);
 }
 /* Prefer a fresh, detailed feed over a coordinates-only file. */
 static int feed_priority;
@@ -183,11 +196,8 @@ static int game_executable_running(void) {
                 CloseHandle(process);
             }
         }
-        if (!_wcsicmp(name, L"gta6.exe") || !_wcsicmp(name, L"gtavi.exe") ||
-            !_wcsicmp(name, L"gta vi.exe") || !_wcsicmp(name, L"larp.exe") ||
-            named_runner(name, L"game_scarlett_master") || named_runner(name, L"gta6") || named_runner(name, L"gtavi") || named_runner(name, L"gimzzy") ||
-            named_runner(name, L"oceandrive")) found = 1;
-        else if (!contains_title(name, L"launcher") && detect_product(entry.th32ProcessID, name)) found = 1;
+        if (game_process_name(name)) found = 1;
+        else if (!launcher_process_name(name) && detect_product(entry.th32ProcessID, name)) found = 1;
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
     return found;
@@ -602,14 +612,17 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
     select_language(code);
 }
 static void tick(void) {
-    wchar_t id[64], title[256], place[128];
+    wchar_t id[64], place[128];
     int executable_found = game_executable_running();
-    GetWindowTextW(id_box, id, 64); GetWindowTextW(title_box, title, 256);
+    GetWindowTextW(id_box, id, 64);
     GetWindowTextW(location_box, place, 128);
     if (!valid_id(id)) { clear_presence(); SetWindowTextW(status, L"Renseigne un Application ID Discord valide."); return; }
+    int was_running = game_found;
     game_found = executable_found;
-    if (!game_found)
-        EnumWindows(find_window, (LPARAM)title);
+    if (game_exit_detected(was_running, game_found)) {
+        preview_until = 0;
+        clear_presence();
+    }
     /* Explicit choices take priority. Auto follows the game when a fresh
        supported feed supplies a recognized language; otherwise use Windows. */
     if (!_wcsicmp(selected_language, L"auto")) {
@@ -676,7 +689,8 @@ static HWND control(const wchar_t *cls, const wchar_t *text, DWORD style,
 }
 static void save_settings(void) {
     wchar_t id[64], title[256], place[128];
-    GetWindowTextW(id_box, id, 64); GetWindowTextW(title_box, title, 256);
+    GetWindowTextW(id_box, id, 64);
+    GetWindowTextW(title_box, title, 256);
     GetWindowTextW(location_box, place, 128);
     if (!valid_id(id) || !title[0]) { SetWindowTextW(status, L"Vérifie l’identifiant et le titre du jeu."); return; }
     /* New INI files use UTF-16 so Windows profile APIs preserve accents. */
