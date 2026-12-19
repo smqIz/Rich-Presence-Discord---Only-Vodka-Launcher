@@ -609,11 +609,14 @@ typedef struct { ULONGLONG times[5]; unsigned count, next; } ActivityBudget;
 static ActivityBudget activity_budget;
 static int activity_budget_due(const ActivityBudget *budget, ULONGLONG now,
                                ULONGLONG last, int event_changed) {
-    if (budget->count == 5 && now >= budget->times[budget->next] &&
-        now - budget->times[budget->next] < 20000) return 0;
     if (!last) return 1;
     if (now < last) return 0;
-    return event_changed ? now - last >= 250 : now - last >= 7000;
+    /* Activity changes should not wait behind clock refreshes. Discord's
+       explicit rate-limit responses are still honored by the IPC retry path. */
+    if (event_changed) return now - last >= 1000;
+    if (budget->count == 5 && now >= budget->times[budget->next] &&
+        now - budget->times[budget->next] < 20000) return 0;
+    return now - last >= 7000;
 }
 static void activity_budget_record(ActivityBudget *budget, ULONGLONG now) {
     budget->times[budget->next] = now;
