@@ -41,11 +41,29 @@ static BOOL CALLBACK find_window(HWND w, LPARAM arg) {
     return TRUE;
 }
 
+static int pipe_io(void *buffer, DWORD size, DWORD *done, int writing) {
+    OVERLAPPED operation = {0};
+    operation.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!operation.hEvent) return 0;
+    BOOL ok = writing ? WriteFile(pipe, buffer, size, done, &operation) :
+                        ReadFile(pipe, buffer, size, done, &operation);
+    if (!ok && GetLastError() == ERROR_IO_PENDING) {
+        if (WaitForSingleObject(operation.hEvent, 2000) == WAIT_OBJECT_0)
+            ok = GetOverlappedResult(pipe, &operation, done, FALSE);
+        else {
+            CancelIoEx(pipe, &operation);
+            GetOverlappedResult(pipe, &operation, done, TRUE);
+            ok = FALSE;
+        }
+    }
+    CloseHandle(operation.hEvent);
+    return ok;
+}
 static int write_all(const void *p, DWORD size) {
     const BYTE *b = (const BYTE *)p;
     while (size) {
         DWORD n = 0;
-        if (!WriteFile(pipe, b, size, &n, NULL) || !n) return 0;
+        if (!pipe_io((void *)b, size, &n, 1) || !n) return 0;
         b += n; size -= n;
     }
     return 1;
@@ -54,7 +72,7 @@ static int read_all(void *p, DWORD size) {
     BYTE *b = (BYTE *)p;
     while (size) {
         DWORD n = 0;
-        if (!ReadFile(pipe, b, size, &n, NULL) || !n) return 0;
+        if (!pipe_io(b, size, &n, 0) || !n) return 0;
         b += n; size -= n;
     }
     return 1;
@@ -77,7 +95,7 @@ static int connect_discord(const wchar_t *id) {
     char json[128], reply[8192];
     for (int i = 0; i < 10; ++i) {
         swprintf_s(name, 80, L"\\\\?\\pipe\\discord-ipc-%d", i);
-        pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+        pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
         if (pipe != INVALID_HANDLE_VALUE) break;
     }
     if (pipe == INVALID_HANDLE_VALUE) return 0;
@@ -259,9 +277,18 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show) {
     (void)previous;
-    if (wcsstr(args, L"--self-test"))
+    if (wcsstr(args, L"--self-test")) {
+        char escaped[64];
+        wchar_t joined[32] = L"";
+        append_part(joined, 32, L"Driving", L" · ");
+        append_part(joined, 32, L"Jason", L" · ");
         return !(valid_id(L"123456789012345678") && !valid_id(L"12x") &&
-                 contains_title(L"Grand Theft Auto VI", L"auto vi"));
+                 contains_title(L"Grand Theft Auto VI", L"auto vi") &&
+                 !contains_title(L"Other game", L"auto vi") &&
+                 json_text(L"a\"b", escaped, sizeof escaped) &&
+                 strcmp(escaped, "a\\\"b") == 0 &&
+                 wcscmp(joined, L"Driving · Jason") == 0);
+    }
     DWORD n = GetModuleFileNameW(NULL, config, MAX_PATH);
     if (!n || n >= MAX_PATH) return 1;
     wchar_t *slash = wcsrchr(config, L'\\');
