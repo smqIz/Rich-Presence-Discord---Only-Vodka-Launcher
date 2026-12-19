@@ -410,6 +410,11 @@ static void append_part(wchar_t *out, size_t cap, const wchar_t *part, const wch
     wcscat_s(out, cap, separator);
     wcscat_s(out, cap, part);
 }
+static int generic_vehicle_name(const wchar_t *name) {
+    return !_wcsicmp(name, L"vehicle") || !_wcsicmp(name, L"vehicule") ||
+           !_wcsicmp(name, L"véhicule") || !_wcsicmp(name, L"unknown") ||
+           !_wcsicmp(name, L"vehicle unknown");
+}
 static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
@@ -525,7 +530,8 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     GameFeed feed;
     load_game_feed(&feed);
     if (game_found && started && feed.health != FEED_READY &&
-        (feed.health == FEED_STALE || (ULONGLONG)time(NULL) - started < 90)) {
+        (feed.health == FEED_STALE || feed.health == FEED_MISSING ||
+         (ULONGLONG)time(NULL) - started < 90)) {
         wcscpy_s(details, dc, translate(L"Chargement ou menu principal"));
         wcscpy_s(state, sc, translate(L"En attente du jeu"));
         place_out[0] = 0;
@@ -609,6 +615,8 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
     const wchar_t *ch = (prefs.flags & PREF_CHARACTER) ? (feed.character[0] ? feed.character : character) : L"";
     const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
+    /* A generic vehicle type adds no information beside the activity label. */
+    if (generic_vehicle_name(v)) v = L"";
     const wchar_t *cl = (prefs.flags & PREF_TIME) ? (feed.clock[0] ? feed.clock : clock) : L"";
     const wchar_t *w = (prefs.flags & PREF_STARS) ? (feed.wanted[0] ? feed.wanted : wanted) : L"";
     wchar_t stars[7] = L"";

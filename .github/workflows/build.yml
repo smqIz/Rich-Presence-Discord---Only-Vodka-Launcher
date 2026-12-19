@@ -36,9 +36,11 @@ jobs:
           .\scripts\build-windows.ps1
           .\scripts\build-game-module.ps1 -Sdk (Join-Path $hook 'SDK')
           .\scripts\build-msi.ps1 -BuildDirectory .build -ViceHookRelease $hook -ViceHookLoader (Join-Path $dir 'loader') -WixBin (Join-Path $dir 'wix')
+          .\scripts\build-legacy-bridge.ps1 -BuildDirectory .build
           $msi = '.build/DiscordPresence-Setup.msi'
           if (-not (Test-Path $msi)) { throw 'MSI missing' }
           (Get-FileHash $msi -Algorithm SHA256).Hash | Set-Content "$msi.sha256" -Encoding ascii
+          (Get-FileHash .build/DiscordPresence-Setup.exe -Algorithm SHA256).Hash | Set-Content .build/DiscordPresence-Setup.exe.sha256 -Encoding ascii
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content VERSION -Raw).Trim())) { throw 'Tag does not match VERSION' }
       - uses: actions/upload-artifact@v4
         with:
@@ -47,8 +49,10 @@ jobs:
           path: |
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
+            .build/DiscordPresence-Setup.exe
+            .build/DiscordPresence-Setup.exe.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.4'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.5'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,13 +69,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.4
+          GTA VI Discord Rich Presence 2.4.5
 
           Restores startup and menu presentation, discovers existing presence feeds and reduces polling delays.
 
           Windows Installer package with automatic launcher discovery, a launcher selection screen and a button to configure another launcher. No ASI or DLL file picker is required.
 
-          Close the game and exit the old Discord Presence app before installing. Users upgrading from 2.4.1 must download the MSI manually once; its old updater only recognizes EXE installers. Future MSI updates are supported by the new updater.
+          Close the game before installing. The EXE is a transition launcher for older updaters. It downloads the MSI from this repository and verifies its GitHub SHA-256 digest. You can also download the MSI directly.
 
           Detailed activity requires a compatible provider. The bundled module targets Xbox Series build 1.0.2.1. Other builds can use general presence.
 
@@ -79,5 +83,5 @@ jobs:
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.4 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.4' --notes "$notes"
+          gh release create v2.4.5 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.5' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }

@@ -93,6 +93,7 @@ static void publish() {
     Ped player = PLAYER::PLAYER_PED_ID();
     if (!player.valid()) {
         if (CAM::IS_SCREEN_FADED_OUT()) publish_loading();
+        else publish_menu("main_menu");
         return;
     }
     Vector3 pos = ENTITY::GET_ENTITY_COORDS(player, FALSE);

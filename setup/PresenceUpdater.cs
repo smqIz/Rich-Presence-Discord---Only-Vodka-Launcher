@@ -11,7 +11,11 @@ using System.Text.RegularExpressions;
 
 internal static class PresenceUpdater
 {
+#if LEGACY_BRIDGE
+    const string Current = "0.0.0";
+#else
     const string Current = BuildVersion.Display;
+#endif
     const string Repo = "https://api.github.com/repos/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases?per_page=30";
     static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscordPresence");
     static readonly string Status = Path.Combine(Folder, "update-status.txt");
@@ -128,7 +132,7 @@ internal static class PresenceUpdater
             try { SelfTest(); } catch { Environment.ExitCode = 1; }
             return;
         }
-        bool interactive = Array.Exists(args, x => x == "--install");
+        bool interactive = Array.Exists(args, x => x == "--install" || x == "--update");
         try
         {
             Directory.CreateDirectory(Folder);
@@ -143,6 +147,10 @@ internal static class PresenceUpdater
                 if (!interactive) return;
                 if (!newer) { MessageBox.Show("Discord Presence is up to date / est à jour.", "Discord Presence"); return; }
                 ValidateAsset(release);
+#if LEGACY_BRIDGE
+                if (release.AssetName != "DiscordPresence-Setup.msi")
+                    throw new InvalidDataException("This release has no MSI package.");
+#endif
                 if (MessageBox.Show("Install update / Installer la mise à jour " + tag + " ?", "Discord Presence", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 byte[] bytes = c.DownloadData(release.Url);
                 if (!String.Equals(Hash(bytes), release.Digest.Substring(7), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("SHA-256 mismatch.");
@@ -159,6 +167,10 @@ internal static class PresenceUpdater
                     if (FindWindow("DiscordPresenceWebHost", null) != IntPtr.Zero) throw new IOException("Please close Discord Presence and retry.");
                     hostClosed = true;
                 }
+                bool restartAfter = hostClosed;
+#if LEGACY_BRIDGE
+                restartAfter = true;
+#endif
                 try
                 {
                     bool isMsi = release.AssetName == "DiscordPresence-Setup.msi";
@@ -175,7 +187,7 @@ internal static class PresenceUpdater
                 finally
                 {
                     // Recover the visible window even if the installer exits early.
-                    if (hostClosed)
+                    if (restartAfter)
                     {
                         for (int i=0; i<50 && FindWindow("DiscordPresenceWebHost", null) == IntPtr.Zero; i++)
                             System.Threading.Thread.Sleep(100);
