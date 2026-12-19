@@ -104,7 +104,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.8.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.9.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -224,7 +224,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.4.8", parent) < 0) return false;
+        swprintf_s(directory, capacity, L"%s\\ui-2.4.9", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -368,7 +368,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE:
         host = w; add_tray(); start_web(); run_updater(false);
-    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); return 0;
+    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 900000, NULL); return 0;
     case WM_SIZE: resize_web(); return 0;
     case WM_ERASEBKGND: {
         RECT r; GetClientRect(w, &r);
@@ -399,7 +399,8 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 if (!last_ui || now - last_ui >= 250) { publish(); last_ui = now; }
             } else last_ui = 0;
             if (!tray_added && ++timer_ticks % 10 == 0) add_tray();
-        } else if (wp == 2 && !web_ready && !web_pending && web_attempts < 3) {
+        } else if (wp == 3) { run_updater(false); }
+        else if (wp == 2 && !web_ready && !web_pending && web_attempts < 3) {
             if (web) { ++web_attempts; web_pending = true; if (!navigate_ui()) ui_error(); }
             else start_web();
         }
@@ -409,7 +410,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         DestroyWindow(w); return 0;
     case WM_ENDSESSION: if (wp) DestroyWindow(w); return 0;
     case WM_DESTROY:
-        KillTimer(w, 1); KillTimer(w, 2);
+        KillTimer(w, 1); KillTimer(w, 2); KillTimer(w, 3);
         if (tray_added) { Shell_NotifyIconW(NIM_DELETE, &tray); tray_added = false; }
         bridge_shutdown(); web.Reset(); controller.Reset();
         PostQuitMessage(0); return 0;

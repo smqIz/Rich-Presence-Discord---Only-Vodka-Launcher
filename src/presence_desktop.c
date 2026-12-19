@@ -654,7 +654,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     } else {
         append_part(details, dc, a, L" · ");
     }
-    if (location_activity) append_part(state, sc, a, L" · ");
+    if (location_activity && prefs.compact) append_part(state, sc, a, L" · ");
     if (ch[0]) {
         wchar_t character_label[200] = L"";
         append_part(character_label, 200, translate(L"Incarne"), L" ");
@@ -662,6 +662,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         append_part(state, sc, character_label, L" · ");
     }
     append_part(state, sc, w, L" · ");
+    if (location_activity && !prefs.compact) append_part(state, sc, a, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
     append_part(state, sc, v, L" · ");
     wchar_t time_label[120];
