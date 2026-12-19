@@ -1,0 +1,8 @@
+.build/
+*.obj
+*.res
+*.exe
+*.dll
+presence-desktop.ini
+presence-data.ini
+presence-position.ini
