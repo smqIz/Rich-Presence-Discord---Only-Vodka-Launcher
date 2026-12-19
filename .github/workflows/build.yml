@@ -1,37 +1,31 @@
-name: Build Discord presence
+name: Build Discord Presence
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - feature/discord-presence-profiles
   pull_request:
 permissions:
   contents: read
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Compile desktop application
-        shell: cmd
-        run: cl /nologo /MT /O2 /W3 /utf-8 src\presence_desktop.c /link user32.lib gdi32.lib shell32.lib /SUBSYSTEM:WINDOWS /OUT:DiscordPresence.exe
-      - name: Self-test
+      - name: Build and test
         shell: pwsh
-        run: |
-          $p = Start-Process .\DiscordPresence.exe -ArgumentList --self-test -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Self-test failed" }
-      - name: Compile legacy DLL
-        shell: cmd
-        run: cl /nologo /LD /O2 /W3 src\gta6_rpc.c /link user32.lib /OUT:gta6_rpc.dll
-      - name: Package desktop application
+        run: .\scripts\build-windows.ps1
+      - name: Generate optional Discord artwork
+        shell: pwsh
+        run: .\scripts\make-assets.ps1
+      - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory package | Out-Null
-          Copy-Item DiscordPresence.exe,README.md,LIRE-MOI.md,presence-data.example.ini,LICENSE-desktop.txt package
+          Copy-Item .build\DiscordPresence.exe,README.md,LICENSE-desktop.txt package
           Copy-Item docs package -Recurse
+          Copy-Item .build\assets package -Recurse
           Compress-Archive -Path package\* -DestinationPath DiscordPresence-win64.zip
       - uses: actions/upload-artifact@v4
         with:
