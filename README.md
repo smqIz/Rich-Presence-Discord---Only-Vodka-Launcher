@@ -23,7 +23,7 @@ L’application ne lit pas la mémoire du jeu et ne reçoit pas automatiquement 
 
 Les sources de l’application se trouvent dans `src/presence_desktop.c`. Depuis une invite développeur Visual Studio x64
 
-    cl /O2 /utf-8 src\presence_desktop.c /link user32.lib gdi32.lib shell32.lib /SUBSYSTEM:WINDOWS /OUT:DiscordPresence.exe
+    cl /MT /O2 /utf-8 src\presence_desktop.c /link user32.lib gdi32.lib shell32.lib /SUBSYSTEM:WINDOWS /OUT:DiscordPresence.exe
 
 L’autotest local se lance avec `DiscordPresence.exe --self-test`. Le workflow GitHub Actions compile l’application et produit une archive.
 
