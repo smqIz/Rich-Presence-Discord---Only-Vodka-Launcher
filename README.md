@@ -46,13 +46,14 @@ Setup creates a desktop shortcut to the installed app. The app starts in the bac
 |---|---|
 | Languages | 25 interface and presence languages |
 | Location index | 3,059 community points and 10 estimated districts |
+| Named roads | 908 community road features, 2,925 line segments |
 | Preview scenarios | 8 illustrated activities and menu states |
 | Presence settings | 12 visibility switches, up to 4,096 theoretical combinations |
 
 Some combinations depend on available game data. District boundaries are approximate and the index does not cover every interior or street.
 
 - Automatic detection of recognized game executables and Windows game titles, independent of the launcher.
-- Nearby places and sectors from 2,458 community map points. Coordinates appear when no nearby place is known.
+- Nearby places and sectors from 3,059 community map points. Estimated nearby road names are available from OpenGTAMap. Coordinates appear when no nearby place is known.
 - Character portraits for Jason and Lucia, wanted stars, activity, vehicle, mission and clock when supplied by a compatible game-data source.
 - Menu, map, loading and pause labels when the source reports those states.
 - 25 language options, with automatic game-language detection with Windows fallback and a selection in setup or the desktop app. Changes are applied automatically to the next presence update.
@@ -83,7 +84,7 @@ Install Visual Studio C++ x64 Build Tools and .NET Framework 4.8. The desktop bu
 .\scripts\build-setup.ps1 -ViceHookRelease <path-to-extracted-ViceHook-0.9.0-release>
 ```
 
-See [data and attribution](docs/MAP-DATA.md), [artwork](docs/ARTWORK.md) and [third-party notices](docs/THIRD-PARTY.md).
+See [data and attribution](docs/MAP-DATA.md), [OpenGTAMap road data and ODbL](docs/OPENGTAMAP.md), [artwork](docs/ARTWORK.md) and [third-party notices](docs/THIRD-PARTY.md).
 
 ## Credits
 
