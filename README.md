@@ -34,7 +34,7 @@ Illustrative layouts. Actual fields depend on the data supplied by the game modu
 
 The setup installs the desktop app and includes ViceHook and the game-data module. It searches running applications and Windows shortcuts for a compatible launcher's `mods` folder. If several folders are found, choose from the list. If none is found, select the folder manually. Existing unrelated files are preserved. Optional additional mods can be selected during setup. No Discord developer account or personal application ID is required.
 
-The app starts in the background at Windows sign-in. Open **Discord Presence** from the Start menu to view its status or change preferences.
+Setup creates a desktop shortcut to the installed app. The app starts in the background at Windows sign-in. Open **Discord Presence** from the Start menu to view its status or change preferences.
 
 ## Features
 

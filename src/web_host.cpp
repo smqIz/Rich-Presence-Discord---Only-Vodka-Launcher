@@ -32,6 +32,7 @@ void bridge_extras(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_shutdown(void);
 }
 static HWND host;
+
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
 
@@ -40,7 +41,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.2.0.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.1.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -113,25 +114,6 @@ static void resize_web() {
     if (!controller) return;
     RECT r; GetClientRect(host, &r); controller->put_Bounds(r);
 }
-static std::wstring image_data(int id) {
-    HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(id), RT_RCDATA);
-    if (!res) return {};
-    HGLOBAL data = LoadResource(NULL, res);
-    const unsigned char *p = (const unsigned char *)LockResource(data);
-    DWORD size = SizeofResource(NULL, res);
-    if (!p || !size) return {};
-    const wchar_t alphabet[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::wstring out = L"data:image/png;base64,";
-    for (DWORD i = 0; i < size; i += 3) {
-        unsigned value = (unsigned)p[i] << 16;
-        if (i + 1 < size) value |= (unsigned)p[i + 1] << 8;
-        if (i + 2 < size) value |= p[i + 2];
-        out += alphabet[(value >> 18) & 63]; out += alphabet[(value >> 12) & 63];
-        out += i + 1 < size ? alphabet[(value >> 6) & 63] : L'=';
-        out += i + 2 < size ? alphabet[value & 63] : L'=';
-    }
-    return out;
-}
 static std::wstring resource_html() {
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(101), RT_RCDATA);
     if (!res) return {};
@@ -144,11 +126,51 @@ static std::wstring resource_html() {
     std::wstring out(length, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, bytes, size, &out[0], length);
     const wchar_t *tokens[] = {L"__GTA_VI_ART__", L"__JASON_ART__", L"__LUCIA_ART__"};
+    const wchar_t *files[] = {L"gta-vi.png", L"jason.png", L"lucia.png"};
     for (int i = 0; i < 3; ++i) {
         size_t pos = out.find(tokens[i]);
-        if (pos != std::wstring::npos) out.replace(pos, wcslen(tokens[i]), image_data(102 + i));
+        if (pos == std::wstring::npos) return {};
+        out.replace(pos, wcslen(tokens[i]), files[i]);
     }
     return out;
+}
+static bool write_ui_file(const wchar_t *directory, const wchar_t *name, const void *data, DWORD size) {
+    wchar_t path[MAX_PATH], temp[MAX_PATH];
+    if (!data || !size || swprintf_s(path, L"%s\\%s", directory, name) < 0 ||
+        swprintf_s(temp, L"%s.tmp", path) < 0) return false;
+    HANDLE file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    bool ok = WriteFile(file, data, size, &written, NULL) && written == size;
+    CloseHandle(file);
+    if (!ok) { DeleteFileW(temp); return false; }
+    return MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+static bool prepare_ui(wchar_t *directory, size_t capacity) {
+    wchar_t base[MAX_PATH], parent[MAX_PATH];
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
+        swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
+        swprintf_s(directory, capacity, L"%s\\ui-2.3.1", parent) < 0) return false;
+    if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    std::wstring html = resource_html();
+    if (html.empty()) return false;
+    int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, html.c_str(), (int)html.size(), NULL, 0, NULL, NULL);
+    if (bytes <= 0) return false;
+    std::vector<char> utf8(bytes);
+    if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, html.c_str(), (int)html.size(), utf8.data(), bytes, NULL, NULL) ||
+        !write_ui_file(directory, L"index.html", utf8.data(), (DWORD)bytes)) return false;
+    const wchar_t *names[] = {L"gta-vi.png", L"jason.png", L"lucia.png"};
+    for (int i = 0; i < 3; ++i) {
+        HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(102 + i), RT_RCDATA);
+        if (!res || !write_ui_file(directory, names[i], LockResource(LoadResource(NULL, res)), SizeofResource(NULL, res)))
+            return false;
+    }
+    return true;
+}
+static void ui_error() {
+    MessageBoxW(host, L"Impossible de charger l’interface. Vérifiez Microsoft Edge WebView2 Runtime et l’accès au dossier de données de l’application.",
+                L"Discord Presence", MB_OK | MB_ICONERROR);
 }
 static void start_web() {
     wchar_t base[MAX_PATH] = {}, folder[MAX_PATH] = {};
@@ -165,9 +187,9 @@ static void start_web() {
           env->CreateCoreWebView2Controller(host,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
               [](HRESULT result, ICoreWebView2Controller *created) -> HRESULT {
-                if (FAILED(result) || !created) return S_OK;
+                if (FAILED(result) || !created) { ui_error(); return S_OK; }
                 controller = created; controller->get_CoreWebView2(&web); resize_web();
-                if (!web) return S_OK;
+                if (!web) { ui_error(); return S_OK; }
                 EventRegistrationToken token;
                 web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                   [](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
@@ -215,11 +237,17 @@ static void start_web() {
                     return S_OK;
                   }).Get(), &token);
                 web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
-                  [](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *) -> HRESULT {
-                    publish(); return S_OK;
+                  [](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
+                    BOOL success = FALSE;
+                    if (FAILED(args->get_IsSuccess(&success)) || !success) ui_error();
+                    else publish();
+                    return S_OK;
                   }).Get(), &token);
-                std::wstring html = resource_html();
-                if (!html.empty()) web->NavigateToString(html.c_str());
+                wchar_t directory[MAX_PATH] = {};
+                ComPtr<ICoreWebView2_3> web3;
+                if (!prepare_ui(directory, MAX_PATH) || FAILED(web.As(&web3)) ||
+                    FAILED(web3->SetVirtualHostNameToFolderMapping(L"presence.local", directory, COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS)) ||
+                    FAILED(web->Navigate(L"https://presence.local/index.html"))) ui_error();
                 return S_OK;
               }).Get());
           return S_OK;
@@ -240,6 +268,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     if (wcsstr(args, L"--self-test")) return resource_html().empty() || !FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA) ? 1 : 0;
     if (wcsstr(args, L"--check-discord")) return bridge_check_discord();
+
     HANDLE instance_lock = CreateMutexW(NULL, FALSE, L"Local\\DiscordPresenceDesktopInstance");
     if (!instance_lock) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -252,10 +281,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
         CloseHandle(instance_lock); return 0;
     }
     if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) { CloseHandle(instance_lock); return 1; }
-    if (!bridge_initialize()) { CoUninitialize(); CloseHandle(instance_lock); return 1; }
+    if (!bridge_initialize()) { MessageBoxW(NULL, L"Impossible de démarrer le moteur de présence.", L"Discord Presence", MB_OK | MB_ICONERROR); CoUninitialize(); CloseHandle(instance_lock); return 1; }
     WNDCLASSW cls = {};
     cls.lpfnWndProc = host_proc; cls.hInstance = instance;
-    cls.lpszClassName = L"DiscordPresenceWebHost"; cls.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    cls.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1)); cls.lpszClassName = L"DiscordPresenceWebHost"; cls.hCursor = LoadCursorW(NULL, IDC_ARROW);
     RegisterClassW(&cls);
     host = CreateWindowW(cls.lpszClassName, L"Discord Presence", WS_OVERLAPPEDWINDOW,
                          CW_USEDEFAULT, CW_USEDEFAULT, 880, 750, NULL, NULL, instance, NULL);
