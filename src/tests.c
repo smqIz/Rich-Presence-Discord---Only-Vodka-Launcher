@@ -46,6 +46,9 @@ int main(void) {
     assert(activity_budget_due(&clock_budget, 8000, 1000, 0));
     assert(!presence_priority_due(1149, 1000, 1));
     assert(presence_priority_due(1150, 1000, 1));
+    wchar_t repeated_area[100] = L"  Vice City, Vice City  ";
+    first_area_part(repeated_area);
+    assert(!wcscmp(repeated_area, L"Vice City"));
     assert(!presence_priority_due(1250, 1000, 0));
     assert(district_at(-4497, -417) && !wcscmp(district_at(-4497, -417), L"Vice City"));
     assert(district_at(258, 2661) && !wcscmp(district_at(258, 2661), L"Vice Beach"));

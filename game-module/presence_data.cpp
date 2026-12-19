@@ -174,7 +174,7 @@ static void script_main() {
         // The native module is validated for this build only. Other builds
         // continue to use the desktop application's general presence.
         if (supported) {
-            if (pause_open()) { publish_pause(); WAIT(750); }
+            if (pause_open()) { publish_pause(); WAIT(100); }
             else { publish(); WAIT(250); }
         }
         else {

@@ -645,6 +645,18 @@ static void limit_discord_line(wchar_t *text) {
     if (text[end - 1] >= 0xd800 && text[end - 1] <= 0xdbff) --end;
     text[end] = 0;
 }
+static void trim_area_name(wchar_t *name) {
+    wchar_t *first = name;
+    while (*first && iswspace(*first)) ++first;
+    if (first != name) memmove(name, first, (wcslen(first) + 1) * sizeof(wchar_t));
+    size_t n = wcslen(name);
+    while (n && iswspace(name[n - 1])) name[--n] = 0;
+}
+static void first_area_part(wchar_t *name) {
+    wchar_t *comma = wcschr(name, L',');
+    if (comma) *comma = 0;
+    trim_area_name(name);
+}
 static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc, wchar_t *place_out) {
     presence_location[0] = 0;
@@ -723,31 +735,33 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         else
             wcsncpy_s(region, 100, broad_area, _TRUNCATE);
     }
-    /* Area metadata is separate from landmark names and street addresses. */
+    /* Area metadata may repeat the city in several comma-separated parts. */
     const Landmark *area_landmark = feed.positioned ? nearest_area_landmark(feed.x, feed.y, 100) : landmark;
     if (area_landmark && area_landmark->area[0]) {
-        const wchar_t *comma = wcsrchr(area_landmark->area, L',');
-        if (comma) {
-            if (!district[0] && (size_t)(comma - area_landmark->area) < 100)
-                wcsncpy_s(district, 100, area_landmark->area, (size_t)(comma - area_landmark->area));
+        const wchar_t *first_comma = wcschr(area_landmark->area, L',');
+        const wchar_t *last_comma = wcsrchr(area_landmark->area, L',');
+        if (first_comma && last_comma) {
+            if (!district[0] && (size_t)(first_comma - area_landmark->area) < 100)
+                wcsncpy_s(district, 100, area_landmark->area, (size_t)(first_comma - area_landmark->area));
             if (!city[0]) {
-                ++comma; while (*comma == L' ') ++comma;
-                wcsncpy_s(city, 100, comma, _TRUNCATE);
+                ++last_comma; while (*last_comma == L' ') ++last_comma;
+                wcsncpy_s(city, 100, last_comma, _TRUNCATE);
             }
         } else if (!city[0] && !region[0]) {
             wcsncpy_s(city, 100, area_landmark->area, _TRUNCATE);
         }
     }
-    /* Providers sometimes send "district, city" as a city name. */
     wchar_t *city_tail = wcsrchr(city, L',');
     if (city_tail) {
-        if (!district[0]) {
-            size_t prefix = (size_t)(city_tail - city);
-            if (prefix && prefix < 100) { wcsncpy_s(district, 100, city, prefix); }
-        }
+        wchar_t *first_comma = wcschr(city, L',');
+        if (!district[0] && first_comma && (size_t)(first_comma - city) < 100)
+            wcsncpy_s(district, 100, city, (size_t)(first_comma - city));
         ++city_tail; while (*city_tail == L' ') ++city_tail;
         memmove(city, city_tail, (wcslen(city_tail) + 1) * sizeof(wchar_t));
     }
+    trim_area_name(city);
+    first_area_part(district);
+    first_area_part(region);
     const wchar_t *state_name = feed.state[0] ? feed.state :
         (feed.positioned || city[0] || region[0] ? L"Leonida" : L"");
     const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
@@ -979,7 +993,8 @@ static void tick(void) {
                         wcscmp(portrait_feed.clock, last_clock) != 0;
     int event_priority = event_changed || menu_changed || language_dirty;
     int refresh_due = !sent || event_priority || clock_changed || presence_due(now, sent, 0);
-    if (refresh_due && activity_budget_due(&activity_budget, now, sent, event_priority)) {
+    int menu_due = menu_changed && presence_priority_due(now, sent, 1);
+    if (refresh_due && (menu_due || activity_budget_due(&activity_budget, now, sent, event_priority))) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
