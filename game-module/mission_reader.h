@@ -50,12 +50,14 @@ static uintptr_t resolve_flag(uintptr_t base) {
     uintptr_t a = setter + 6 + first, b = setter + 14 + second;
     return a == b && a >= base && a < base + image_size ? a : 0;
 }
-// Samples at most once per second. Unknown scripts never receive a guessed title.
+// Samples at most once per second. Known running scripts can confirm a mission
+// when the global flag is not set. Unknown scripts are never named.
 static const char *current(bool &active) {
     static uintptr_t base = 0, flag = 0;
     static ULONGLONG next_search = 0, last_sample = 0;
     static const char *title = nullptr;
     static bool was_active = false;
+    static DWORD pending_hash = 0;
     ULONGLONG now = GetTickCount64();
     if (last_sample && now - last_sample < 1000) { active = was_active; return title; }
     last_sample = now; title = nullptr; was_active = false; active = false;
@@ -65,11 +67,13 @@ static const char *current(bool &active) {
         if (base) flag = resolve_flag(base);
     }
     unsigned char running = 0;
-    if (!flag || !read(flag, running) || running != 1) return nullptr;
-    active = was_active = true;
+    const bool flag_active = flag && read(flag, running) && running == 1;
+    active = was_active = flag_active;
     uintptr_t threads = 0; unsigned short count = 0;
     if (!read(base + 0x09DF7858, threads) || !threads ||
-        !read(base + 0x09DF7860, count) || count > 2048) return nullptr;
+        !read(base + 0x09DF7860, count) || count > 2048) {
+        pending_hash = 0; return nullptr;
+    }
     static DWORD hashes[sizeof(MissionTitles) / sizeof(MissionTitles[0])] = {};
     static bool initialized = false;
     if (!initialized) {
@@ -77,15 +81,26 @@ static const char *current(bool &active) {
             hashes[j] = model_hash(MissionTitles[j][0]);
         initialized = true;
     }
+    DWORD candidate = 0;
+    const char *candidate_title = nullptr;
     for (unsigned short i = 0; i < count; ++i) {
         uintptr_t thread = 0; DWORD hash = 0, id = 0; unsigned char state = 0;
         if (!read(threads + sizeof(uintptr_t) * i, thread) || !thread ||
             !read(thread + 0x2B8, hash) || !read(thread + 0x344, state) ||
             !read(thread + 0x348, id) || !id || state >= 4) continue;
         for (size_t j = 0; j < sizeof(hashes)/sizeof(hashes[0]); ++j)
-            if (hash == hashes[j]) { title = MissionTitles[j][1]; return title; }
+            if (hash == hashes[j]) {
+                if (flag_active) { pending_hash = 0; title = MissionTitles[j][1]; return title; }
+                // Require two consecutive samples of an actively running script.
+                if (state == 0 && !candidate) { candidate = hash; candidate_title = MissionTitles[j][1]; }
+                break;
+            }
     }
-    return nullptr;
+    if (!flag_active && candidate && candidate == pending_hash) {
+        active = was_active = true; title = candidate_title;
+    }
+    pending_hash = flag_active ? 0 : candidate;
+    return title;
 }
 }
 
