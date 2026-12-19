@@ -1101,7 +1101,7 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         control(L"BUTTON", L"Tester Discord", BS_PUSHBUTTON, 240, 201, 130, 30, 6);
         control(L"BUTTON", L"Modifier les détails", BS_PUSHBUTTON, 20, 241, 150, 30, 7);
         status = control(L"STATIC", L"Initialisation…", 0, 20, 282, 400, 40, 0);
-        SetTimer(w, 1, 5000, NULL); return 0;
+        SetTimer(w, 1, 250, NULL); return 0;
     }
     case WM_COMMAND:
         if (LOWORD(wp) == 4) save_settings();
