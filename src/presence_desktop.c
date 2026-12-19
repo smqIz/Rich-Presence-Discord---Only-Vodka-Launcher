@@ -223,6 +223,34 @@ static const wchar_t *menu_label(const wchar_t *page) {
     if (!_wcsicmp(page, L"main_menu")) return L"Menu principal";
     return L"Menu pause";
 }
+typedef struct {
+    wchar_t source[MAX_PATH];
+    ULONGLONG updated;
+    double x, y;
+    int motion;
+} MotionTracker;
+static MotionTracker motion_tracker;
+static int update_motion(MotionTracker *tracker, const GameFeed *feed, ULONGLONG now) {
+    const ULONGLONG second = 10000000ULL;
+    if (!feed->positioned || !feed->updated || !feed->source[0] ||
+        now < feed->updated || now - feed->updated > 15 * second) {
+        memset(tracker, 0, sizeof *tracker); return 0;
+    }
+    if (wcscmp(tracker->source, feed->source) || !tracker->updated ||
+        feed->updated < tracker->updated || feed->updated - tracker->updated > 20 * second) {
+        memset(tracker, 0, sizeof *tracker);
+        wcscpy_s(tracker->source, MAX_PATH, feed->source);
+        tracker->updated = feed->updated; tracker->x = feed->x; tracker->y = feed->y;
+        return 0;
+    }
+    if (feed->updated != tracker->updated) {
+        double dx = feed->x - tracker->x, dy = feed->y - tracker->y;
+        double distance2 = dx * dx + dy * dy;
+        tracker->motion = distance2 >= 4 ? 1 : distance2 < 0.25 ? -1 : 0;
+        tracker->updated = feed->updated; tracker->x = feed->x; tracker->y = feed->y;
+    }
+    return tracker->motion;
+}
 static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
     int hour = -1, minute = -1;
     out[0] = 0;
@@ -240,6 +268,10 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc) {
     GameFeed feed;
     load_game_feed(&feed);
+    FILETIME current_time; ULARGE_INTEGER current;
+    GetSystemTimeAsFileTime(&current_time);
+    current.LowPart = current_time.dwLowDateTime; current.HighPart = current_time.dwHighDateTime;
+    int motion = update_motion(&motion_tracker, &feed, current.QuadPart);
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100];
     field(L"location", L"region", region, 100); field(L"location", L"city", city, 100);
@@ -328,6 +360,9 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
     append_part(state, sc, time_label, L" · ");
     append_part(state, sc, feed.weather, L" · ");
     append_part(state, sc, feed.session, L" · ");
+    if (!state[0] && !a[0] && motion) {
+        wcscpy_s(state, sc, motion > 0 ? L"En déplacement" : L"Position stable");
+    }
     if (!state[0]) wcscpy_s(state, sc, L"En jeu");
     /* Discord limits each text field to 128 characters. */
     if (wcslen(details) > 120) details[120] = 0;

@@ -14,6 +14,8 @@
 2. Ouvrez Discord sur votre ordinateur et activez le partage de l’activité.
 3. Lancez `DiscordPresence.exe`, puis le jeu.
 
+Pour ajouter un raccourci au menu Démarrer, vous pouvez également lancer `Installer_Mise_A_Jour.ps1` depuis le dossier extrait. L’installation conserve une sauvegarde de la version précédente.
+
 Aucune application développeur Discord n’est à créer. L’identifiant du projet est intégré.
 
 ## Présence

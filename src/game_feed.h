@@ -3,6 +3,8 @@
 typedef struct {
     int positioned;
     double x, y;
+    ULONGLONG updated;
+    wchar_t source[MAX_PATH];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100];
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
 } GameFeed;
@@ -132,6 +134,14 @@ static void load_game_feed(GameFeed *feed) {
     }
     FILE *f = NULL;
     if (_wfopen_s(&f, path, L"rb") || !f) return;
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    if (GetFileAttributesExW(path, GetFileExInfoStandard, &attributes)) {
+        ULARGE_INTEGER stamp;
+        stamp.LowPart = attributes.ftLastWriteTime.dwLowDateTime;
+        stamp.HighPart = attributes.ftLastWriteTime.dwHighDateTime;
+        feed->updated = stamp.QuadPart;
+        wcscpy_s(feed->source, MAX_PATH, path);
+    }
     char *bytes = (char *)malloc(65537);
     wchar_t *wide = (wchar_t *)malloc(65538 * sizeof(wchar_t));
     if (!bytes || !wide) { free(bytes); free(wide); fclose(f); return; }

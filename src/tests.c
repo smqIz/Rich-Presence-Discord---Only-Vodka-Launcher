@@ -36,6 +36,17 @@ int main(void) {
     fwrite(menu, 1, strlen(menu), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
     assert(!wcscmp(details, L"Dans le menu principal"));
+    MotionTracker tracker = {0};
+    GameFeed sample = {0};
+    const ULONGLONG second = 10000000ULL, now = 100 * second;
+    sample.positioned = 1; sample.updated = now - 2 * second;
+    wcscpy_s(sample.source, MAX_PATH, L"test-position.json");
+    assert(!update_motion(&tracker, &sample, now));
+    sample.updated += second; sample.x = 5;
+    assert(update_motion(&tracker, &sample, now) == 1);
+    sample.updated += second;
+    assert(update_motion(&tracker, &sample, now) == -1);
+    assert(!update_motion(&tracker, &sample, now + 16 * second));
     SetEnvironmentVariableW(L"GTA6_POSITION_FILE", NULL);
     DeleteFileW(path);
     puts("PASS: landmarks, coordinates, game feed");

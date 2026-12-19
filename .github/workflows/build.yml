@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/discord-presence-profiles
+      - presence-artwork-2.1
   pull_request:
 permissions:
   contents: read
@@ -16,16 +17,12 @@ jobs:
       - name: Build and test
         shell: pwsh
         run: .\scripts\build-windows.ps1
-      - name: Generate optional Discord artwork
-        shell: pwsh
-        run: .\scripts\make-assets.ps1
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory package | Out-Null
-          Copy-Item .build\DiscordPresence.exe,README.md,LICENSE-desktop.txt package
+          Copy-Item .build\DiscordPresence.exe,README.md,LICENSE-desktop.txt,Installer_Mise_A_Jour.ps1 package
           Copy-Item docs package -Recurse
-          Copy-Item .build\assets package -Recurse
           Compress-Archive -Path package\* -DestinationPath DiscordPresence-win64.zip
       - uses: actions/upload-artifact@v4
         with:
