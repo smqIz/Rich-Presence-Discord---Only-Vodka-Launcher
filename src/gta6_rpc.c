@@ -203,6 +203,11 @@ static void display_override(const char *section, const char *key,
     copy_str(value, capacity, buffer);
 }
 
+typedef struct {
+    char region[64], city[64], district[64], street[64], venue[64], interior[64];
+} DisplayLocation;
+static DisplayLocation display_location;
+
 static void load_display_overrides(Cfg *c, const char *zone) {
     char section[96];
     snprintf(section, sizeof section, "presence.%s", zone);
@@ -212,13 +217,21 @@ static void load_display_overrides(Cfg *c, const char *zone) {
     display_override(section, "large_text", c->large_text, sizeof c->large_text);
     display_override(section, "small_image", c->small_image, sizeof c->small_image);
     display_override(section, "small_text", c->small_text, sizeof c->small_text);
+    snprintf(section, sizeof section, "location.%s", zone);
+    memset(&display_location, 0, sizeof display_location);
+    GetPrivateProfileStringA(section, "region", "", display_location.region, sizeof display_location.region, g_ini);
+    GetPrivateProfileStringA(section, "city", "", display_location.city, sizeof display_location.city, g_ini);
+    GetPrivateProfileStringA(section, "district", "", display_location.district, sizeof display_location.district, g_ini);
+    GetPrivateProfileStringA(section, "street", "", display_location.street, sizeof display_location.street, g_ini);
+    GetPrivateProfileStringA(section, "venue", "", display_location.venue, sizeof display_location.venue, g_ini);
+    GetPrivateProfileStringA(section, "interior", "", display_location.interior, sizeof display_location.interior, g_ini);
 }
 
 static void load_cfg(Cfg *c) {
     memset(c, 0, sizeof *c);
     const char *f = g_ini;
     GetPrivateProfileStringA("discord", "client_id", "", c->cid, sizeof c->cid, f);
-    GetPrivateProfileStringA("presence", "details", PIN " {zone}", c->details, sizeof c->details, f);
+    GetPrivateProfileStringA("presence", "details", PIN " {location}", c->details, sizeof c->details, f);
     GetPrivateProfileStringA("presence", "state", "En jeu - Playing via VODKA", c->state, sizeof c->state, f);
     GetPrivateProfileStringA("presence", "large_image", "gta6", c->large_image, sizeof c->large_image, f);
     GetPrivateProfileStringA("presence", "large_text", "Grand Theft Auto VI - {zone}", c->large_text, sizeof c->large_text, f);
@@ -395,7 +408,29 @@ static int poll_hotkeys(const Cfg *c, char *manual, size_t cap) {
 /* Remplace {zone} dans le modele. */
 static void expand(const char *tmpl, const char *zone, char *out, size_t cap) {
     size_t o = 0;
+    const char *location = display_location.interior[0] ? display_location.interior :
+        display_location.venue[0] ? display_location.venue :
+        display_location.street[0] ? display_location.street :
+        display_location.district[0] ? display_location.district :
+        display_location.city[0] ? display_location.city :
+        display_location.region[0] ? display_location.region : zone;
+    const char *tokens[] = {"{location}", "{region}", "{city}", "{district}",
+                            "{street}", "{venue}", "{interior}"};
+    const char *values[] = {location, display_location.region, display_location.city,
+        display_location.district, display_location.street, display_location.venue,
+        display_location.interior};
     for (const char *p = tmpl; *p && o + 1 < cap;) {
+        int matched = 0;
+        for (size_t i = 0; i < sizeof tokens / sizeof tokens[0]; i++) {
+            size_t n = strlen(tokens[i]);
+            if (strncmp(p, tokens[i], n) == 0) {
+                for (const char *v = values[i]; *v && o + 1 < cap; v++) out[o++] = *v;
+                p += n;
+                matched = 1;
+                break;
+            }
+        }
+        if (matched) continue;
         if (strncmp(p, "{zone}", 6) == 0) {
             for (const char *z = zone; *z && o + 1 < cap; z++) out[o++] = *z;
             p += 6;
