@@ -709,11 +709,17 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     }
     const wchar_t *state_name = feed.state[0] ? feed.state :
         (feed.positioned || city[0] || region[0] ? L"Leonida" : L"");
-    if (city[0]) append_part(details, dc, city, L" · ");
-    if (region[0] && _wcsicmp(region, city)) append_part(details, dc, region, L" · ");
-    if (state_name[0] && _wcsicmp(state_name, city) && _wcsicmp(state_name, region))
+    const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
+    int in_mission = feed.mission[0] || mission[0] ||
+        !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
+    if (city[0] && (!in_mission || _wcsicmp(city, state_name)))
+        append_part(details, dc, city, L" · ");
+    if (region[0] && _wcsicmp(region, city) &&
+        (!in_mission || _wcsicmp(region, state_name)))
+        append_part(details, dc, region, L" · ");
+    if (!in_mission && state_name[0] && _wcsicmp(state_name, city) && _wcsicmp(state_name, region))
         append_part(details, dc, state_name, L" · ");
-    if (!details[0]) append_part(details, dc, manual[0] ? manual : L"Leonida", L" · ");
+    if (!details[0] && !in_mission) append_part(details, dc, manual[0] ? manual : L"Leonida", L" · ");
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";

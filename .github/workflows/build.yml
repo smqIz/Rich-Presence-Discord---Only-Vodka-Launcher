@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.30'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.31'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,9 +65,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.30
+          GTA VI Discord Rich Presence 2.4.31
 
-          Restores the mission indicator when a mission is detected but its title is unavailable. Exact titles remain preferred. Other activity fields are unchanged.
+          Hides the state during missions to save space. City and region remain visible when available. Outside missions the state is shown as before. Restores the mission indicator when the title is unavailable.
 
           Vehicle classification uses the game class native when available. Specific ATV identification and automatic business names are not yet verified. The bundled module can report an interior but does not yet resolve its commercial name.
 
@@ -81,7 +81,7 @@ jobs:
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.30 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.30 — City, region and state' --notes "$notes"
+          gh release create v2.4.31 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.31 — City, region and state' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
 
 
