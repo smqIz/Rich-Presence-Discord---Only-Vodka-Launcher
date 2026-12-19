@@ -9,6 +9,7 @@
 #include <wctype.h>
 #include <string.h>
 #include <time.h>
+#include <stdlib.h>
 
 static HWND app, id_box, title_box, location_box, status;
 static wchar_t config[MAX_PATH];
@@ -20,7 +21,7 @@ static int discord_error;
 static int optional_assets_rejected;
 static ULONGLONG started, sent;
 static ULONGLONG discord_retry_at;
-static unsigned discord_failures;
+static unsigned discord_failures, discord_rate_failures;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256], last_clock[100];
 static int language_dirty;
@@ -346,6 +347,35 @@ static int frame(DWORD op, const char *json, char *reply, DWORD capacity) {
     }
     return 0;
 }
+static int rpc_rate_limited(const char *reply) {
+    if (!reply || !*reply) return 0;
+    for (const char *p = reply; *p; ++p) {
+        if (!_strnicmp(p, "rate limit", 10) || !_strnicmp(p, "rate-limit", 10)) return 1;
+    }
+    const char *code = strstr(reply, "\"code\"");
+    if (!code) return 0;
+    code += 6;
+    while (*code == ' ' || *code == '\t') ++code;
+    if (*code++ != ':') return 0;
+    while (*code == ' ' || *code == '\t') ++code;
+    return !strncmp(code, "429", 3);
+}
+static ULONGLONG rpc_retry_delay(const char *reply, unsigned failures) {
+    const char *value = reply ? strstr(reply, "\"retry_after\"") : NULL;
+    if (value) {
+        value += strlen("\"retry_after\"");
+        while (*value == ' ' || *value == '\t') ++value;
+        if (*value++ == ':') {
+            while (*value == ' ' || *value == '\t') ++value;
+            double seconds = strtod(value, NULL);
+            if (seconds >= 1.0 && seconds <= 60.0) return (ULONGLONG)(seconds * 1000.0) + 250;
+        }
+    }
+    if (!failures) failures = 1;
+    if (failures > 4) failures = 4;
+    return 2000ULL << (failures - 1);
+}
+
 static void disconnect(void) {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
     pipe = INVALID_HANDLE_VALUE; connected_id[0] = 0; sent = 0;
@@ -354,7 +384,7 @@ static void disconnect(void) {
     last_location[0] = 0;
 }
 static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
-    return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 300)));
+    return !last || (now >= last && (now - last >= 60000 || (changed && now - last >= 1000)));
 }
 static int presence_priority_due(ULONGLONG now, ULONGLONG last, int urgent) {
     return urgent && last && now >= last && now - last >= 150;
@@ -845,7 +875,7 @@ static void tick(void) {
     int menu_changed = wcscmp(menu_key, last_menu) != 0;
     int clock_changed = !menu_page && (prefs.flags & PREF_TIME) && portrait_feed.clock[0] &&
                         wcscmp(portrait_feed.clock, last_clock) != 0;
-    if (presence_update_due(now, sent, changed, menu_changed || clock_changed, language_dirty)) {
+    if (presence_update_due(now, sent, changed || clock_changed, menu_changed, language_dirty)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -873,7 +903,7 @@ static void tick(void) {
             "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s%s%s}},\"nonce\":\"%llu\"}",
             GetCurrentProcessId(), location, state8, timer, asset, button, now);
         int accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
-        int limited = strstr(reply, "rate limit") || strstr(reply, "Rate limit") || strstr(reply, "\"code\":429");
+        int limited = rpc_rate_limited(reply);
         if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected) {
             /* Keep the activity usable if Discord rejects optional assets or buttons. */
             optional_assets_rejected = 1;
@@ -884,17 +914,19 @@ static void tick(void) {
         }
         if (!accepted && limited) {
             /* Keep the connection and retry the newest card after Discord's limit. */
-            discord_retry_at = now + 3000;
+            if (discord_rate_failures < 4) ++discord_rate_failures;
+            discord_retry_at = GetTickCount64() + rpc_retry_delay(reply, discord_rate_failures);
             SetWindowTextW(status, L"Discord limite les mises à jour. Nouvelle tentative automatique.");
             return;
         }
         if (!accepted) {
             if (discord_failures < 4) ++discord_failures;
-            discord_retry_at = now + (1000ULL << (discord_failures - 1));
+            discord_retry_at = GetTickCount64() + (1000ULL << (discord_failures - 1));
             disconnect(); SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
         }
-        discord_failures = 0; discord_retry_at = 0;
-        sent = now; language_dirty = 0;
+        discord_failures = 0; discord_rate_failures = 0; discord_retry_at = 0;
+        /* Measure the interval from the acknowledgement, even if IPC was slow. */
+        sent = GetTickCount64(); language_dirty = 0;
         wcsncpy_s(last_clock, 100, portrait_feed.clock, _TRUNCATE);
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcscpy_s(last_location, 256, presence_location);
