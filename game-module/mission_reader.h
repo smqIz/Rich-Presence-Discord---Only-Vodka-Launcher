@@ -91,8 +91,8 @@ static const char *current(bool &active) {
         for (size_t j = 0; j < sizeof(hashes)/sizeof(hashes[0]); ++j)
             if (hash == hashes[j]) {
                 if (flag_active) { pending_hash = 0; title = MissionTitles[j][1]; return title; }
-                // Require two consecutive samples of an actively running script.
-                if (state == 0 && !candidate) { candidate = hash; candidate_title = MissionTitles[j][1]; }
+                // VISE observed state 2 on live threads. Require two samples.
+                if (state == 2 && !candidate) { candidate = hash; candidate_title = MissionTitles[j][1]; }
                 break;
             }
     }

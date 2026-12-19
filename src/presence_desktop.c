@@ -723,7 +723,8 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
-    /* Preserve the mission indicator when the provider cannot resolve a title. */
+    /* Do not replace an unresolved mission title with a generic activity label. */
+    if (in_mission && !m[0]) a = L"";
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
@@ -761,7 +762,9 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     state[0] = 0;
     int location_activity = 0;
     if (m[0]) {
-        append_part(details, dc, m, L" · ");
+        wchar_t mission_label[160];
+        swprintf_s(mission_label, 160, L"🎯 %ls", m);
+        append_part(details, dc, mission_label, L" · ");
     } else if (location[0]) {
         /* Keep the city and state together on the first line. */
         append_part(details, dc, location, L" · ");
