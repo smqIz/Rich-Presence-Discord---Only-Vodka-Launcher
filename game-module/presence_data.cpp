@@ -116,7 +116,7 @@ static void script_main() {
     for (;;) {
         // The native module is validated for this build only. Other builds
         // continue to use the desktop application's general presence.
-        if (getGameVersion() == 1794606036u) { publish(); WAIT(1000); }
+        if (getGameVersion() == 1794606036u) { publish(); WAIT(250); }
         else {
             if (!warned) { logLine("DiscordPresenceData: unsupported game build"); warned = true; }
             WAIT(5000);

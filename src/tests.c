@@ -4,6 +4,11 @@
 #include "rpc_tests.h"
 int main(void) {
     test_rpc_frames();
+    assert(presence_due(1000, 0, 0));
+    assert(!presence_due(1499, 1000, 1));
+    assert(presence_due(1500, 1000, 1));
+    assert(!presence_due(1500, 1000, 0));
+    assert(presence_due(16000, 1000, 0));
     assert(district_at(-4497, -417) && !wcscmp(district_at(-4497, -417), L"Vice City"));
     assert(district_at(258, 2661) && !wcscmp(district_at(258, 2661), L"Vice Beach"));
     assert(district_at(9, -2085) && !wcscmp(district_at(9, -2085), L"Gloriana Key"));
