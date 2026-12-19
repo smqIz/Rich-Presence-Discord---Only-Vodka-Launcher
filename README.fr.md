@@ -34,7 +34,7 @@ Exemples illustratifs. Les éléments réels dépendent des données du module e
 
 Le setup installe l'application et contient ViceHook ainsi que le module de données du jeu. Il recherche le dossier `mods` d'un lanceur compatible parmi les applications actives et les raccourcis Windows. Si plusieurs dossiers sont trouvés, choisissez dans la liste. Si aucun n'est trouvé, sélectionnez le dossier manuellement. Les fichiers existants sans rapport sont conservés. Vous pouvez aussi sélectionner des mods supplémentaires. Aucun compte développeur Discord n'est requis.
 
-L’application démarre en arrière-plan à l’ouverture de session Windows. Retrouvez-la dans le menu Démarrer.
+Le setup crée un raccourci sur le bureau vers l’application installée. L’application démarre en arrière-plan à l’ouverture de session Windows. Retrouvez-la dans le menu Démarrer.
 
 ## Fonctionnalités
 

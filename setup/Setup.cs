@@ -15,8 +15,22 @@ internal static class Setup
     static readonly string App = Path.Combine(Folder, "DiscordPresence.exe");
     static readonly string Uninstaller = Path.Combine(Folder, "Desinstaller.exe");
     static readonly string Menu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Discord Presence.lnk");
+    static readonly string Desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "GTA VI Discord Presence.lnk");
     static readonly string Startup = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Discord Presence.lnk");
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DiscordPresence";
+    static bool IsOurDesktopShortcut()
+    {
+        if (!File.Exists(Desktop)) return false;
+        try
+        {
+            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) return false;
+            dynamic shell = Activator.CreateInstance(shellType);
+            dynamic shortcut = shell.CreateShortcut(Desktop);
+            return String.Equals((string)shortcut.TargetPath, App, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception) { return false; }
+    }
     static string ChooseLanguage()
     {
         string path = Path.Combine(Folder, "language.txt");
@@ -285,6 +299,7 @@ internal static class Setup
                 if (MessageBox.Show("Supprimer Discord Presence et ses raccourcis ? Les fichiers du jeu et vos mods seront conservés.", "Désinstallation", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 if (File.Exists(App)) File.Delete(App);
                 if (File.Exists(Menu)) File.Delete(Menu);
+                if (IsOurDesktopShortcut()) File.Delete(Desktop);
                 if (File.Exists(Startup)) File.Delete(Startup);
                 using (var root = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall", true))
                     if (root != null) root.DeleteSubKeyTree("DiscordPresence", false);
@@ -314,6 +329,14 @@ internal static class Setup
             shortcut.TargetPath = App;
             shortcut.WorkingDirectory = Folder;
             shortcut.Save();
+            if (!File.Exists(Desktop) || IsOurDesktopShortcut())
+            {
+                dynamic desktopShortcut = shell.CreateShortcut(Desktop);
+                desktopShortcut.TargetPath = App;
+                desktopShortcut.WorkingDirectory = Folder;
+                desktopShortcut.IconLocation = App + ",0";
+                desktopShortcut.Save();
+            }
             dynamic startup = shell.CreateShortcut(Startup);
             startup.TargetPath = App; startup.WorkingDirectory = Folder;
             startup.Arguments = "--background"; startup.Save();
