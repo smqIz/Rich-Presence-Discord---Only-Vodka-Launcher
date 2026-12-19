@@ -3,6 +3,12 @@
 #include <assert.h>
 #include "rpc_tests.h"
 int main(void) {
+    wchar_t road_segment[100] = L"NW 4th Ave - D";
+    shorten_location_suffix(road_segment);
+    assert(!wcscmp(road_segment, L"NW 4th Ave"));
+    wchar_t ordinary_name[100] = L"Harbor - East";
+    shorten_location_suffix(ordinary_name);
+    assert(!wcscmp(ordinary_name, L"Harbor - East"));
     assert(generic_vehicle_name(L"Vehicle"));
     assert(generic_vehicle_name(L"véhicule"));
     assert(!generic_vehicle_name(L"Sultan"));
@@ -134,7 +140,7 @@ int main(void) {
     wchar_t details[256], state[256];
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Harbor Cafe") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
-    assert(!wcscmp(details, L"Harbor Cafe"));
+    assert(wcsstr(details, L"Conduite") && wcsstr(details, L"Harbor Cafe"));
     assert(wcsstr(state, L"Vice City") && wcsstr(presence_location, L"Harbor Cafe") &&
            wcsstr(presence_location, L"Vice City"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
@@ -142,7 +148,7 @@ int main(void) {
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\"}}";
     fwrite(long_place, 1, strlen(long_place), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Harbor Visitor Center East Wing") && wcsstr(state, L"Vice City"));
+    assert(wcsstr(details, L"Exploration à pied") && wcsstr(details, L"Harbor Visitor Center East Wing") && wcsstr(state, L"Vice City"));
     assert(wcsstr(presence_location, L"Harbor Visitor Center East Wing"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *map = "{\"location\":{\"interior\":\"Test interior\"},"
