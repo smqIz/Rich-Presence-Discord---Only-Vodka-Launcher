@@ -155,10 +155,11 @@ int main(void) {
     assert(!wcscmp(details, L"Near Riverbank"));
     const wchar_t *area_text = wcsstr(state, L"Little Cuba, Vice City");
     const wchar_t *activity_text = wcsstr(state, L"Exploring on foot");
-    const wchar_t *character_text = wcsstr(state, L"Playing as Jason");
+    const wchar_t *character_text = wcsstr(state, L"Jason");
     const wchar_t *stars_text = wcsstr(state, L"★★★");
     const wchar_t *clock_text = wcsstr(state, L"12:12");
     assert(area_text && activity_text && character_text && stars_text && clock_text);
+    assert(!wcsstr(state, L"Playing as"));
     assert(area_text < activity_text && activity_text < character_text &&
            character_text < stars_text && stars_text < clock_text);
     select_language(L"fr");
