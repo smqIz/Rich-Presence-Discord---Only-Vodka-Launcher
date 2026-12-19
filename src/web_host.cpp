@@ -99,12 +99,12 @@ static void tray_menu() {
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
 
-static void run_updater(bool interactive) {
+static void run_updater(bool interactive, bool force = false) {
     wchar_t base[MAX_PATH] = {}, dir[MAX_PATH] = {}, path[MAX_PATH] = {};
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.27.exe", dir) < 0) return;
+if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.28.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -125,7 +125,7 @@ if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.27.exe", dir) < 0) return;
         DWORD written = 0; BOOL ok = WriteFile(f, data, size, &written, NULL);
         CloseHandle(f); if (!ok || written != size) return;
     }
-    ShellExecuteW(host, L"open", path, interactive ? L"--install" : L"--probe", NULL, SW_SHOWNORMAL);
+    ShellExecuteW(host, L"open", path, interactive ? L"--install" : force ? L"--probe-now" : L"--probe", NULL, SW_SHOWNORMAL);
 }
 static std::wstring update_status() {
     wchar_t base[MAX_PATH] = {}, path[MAX_PATH] = {};
@@ -224,7 +224,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-swprintf_s(directory, capacity, L"%s\\ui-2.4.27", parent) < 0) return false;
+swprintf_s(directory, capacity, L"%s\\ui-2.4.28", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -386,8 +386,8 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == quit_message) { DestroyWindow(w); return 0; }
     switch (msg) {
     case WM_CREATE:
-        host = w; add_tray(); start_web(); run_updater(false);
-    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 900000, NULL); return 0;
+        host = w; add_tray(); start_web(); run_updater(false, true);
+    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 300000, NULL); return 0;
     case WM_SIZE: resize_web(); return 0;
     case WM_ERASEBKGND: {
         RECT r; GetClientRect(w, &r);
