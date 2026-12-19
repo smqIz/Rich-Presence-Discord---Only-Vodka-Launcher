@@ -91,7 +91,7 @@ internal static class Setup
             string directory = Path.GetDirectoryName(Path.GetFullPath(executable));
             string mods = Path.Combine(directory, "mods");
             string name = Path.GetFileNameWithoutExtension(executable);
-            if (Directory.Exists(mods) && (KnownLauncher(name) || File.Exists(Path.Combine(mods, "ViceHook.dll"))))
+            if (KnownLauncher(name) || (Directory.Exists(mods) && File.Exists(Path.Combine(mods, "ViceHook.dll"))))
                 candidates.Add(mods);
         }
         catch (IOException) { }
@@ -237,7 +237,7 @@ internal static class Setup
         }
         string record = Path.Combine(Folder, "module-install.txt");
         string mods = update && File.Exists(record) ? File.ReadAllLines(record)[0] : FindMods();
-        if (update && (mods == null || !Directory.Exists(mods))) return;
+        if (update && mods == null) return;
         if (mods == null)
         {
             using (var picker = new FolderBrowserDialog())
@@ -249,6 +249,7 @@ internal static class Setup
         }
         if (Path.GetFileName(mods.TrimEnd(Path.DirectorySeparatorChar)).ToLowerInvariant() != "mods")
         { MessageBox.Show("Le dossier choisi doit s’appeler mods. Le module n’a pas été installé.", "Discord Presence"); return; }
+        Directory.CreateDirectory(mods);
         byte[] hook = Resource("ViceHook.dll"), module = Resource("DiscordPresenceData.asi");
         string hookPath = Path.Combine(mods, "ViceHook.dll"), modulePath = Path.Combine(mods, "DiscordPresenceData.asi");
         if (File.Exists(hookPath) && !SameFile(hookPath, hook))
