@@ -9,6 +9,7 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <vector>
+#include "release_watch.h"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -100,11 +101,15 @@ static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
 
 static void run_updater(bool interactive, bool force = false) {
+    static ULONGLONG last_probe;
+    ULONGLONG now = GetTickCount64();
+    if (!interactive && !force && last_probe && now - last_probe < 60000) return;
+    if (!interactive) last_probe = now;
     wchar_t base[MAX_PATH] = {}, dir[MAX_PATH] = {}, path[MAX_PATH] = {};
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.31.exe", dir) < 0) return;
+if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.32.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -224,7 +229,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-swprintf_s(directory, capacity, L"%s\\ui-2.4.31", parent) < 0) return false;
+swprintf_s(directory, capacity, L"%s\\ui-2.4.32", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -386,8 +391,13 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == quit_message) { DestroyWindow(w); return 0; }
     switch (msg) {
     case WM_CREATE:
-        host = w; add_tray(); start_web(); run_updater(false, true);
-    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 300000, NULL); return 0;
+        host = w; add_tray(); start_web(); run_updater(false, true); start_release_watch(w);
+    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 120000, NULL); return 0;
+    case release_changed_message:
+        run_updater(false, true); return 0;
+    case WM_SHOWWINDOW:
+        if (wp && host) run_updater(false);
+        break;
     case WM_SIZE: resize_web(); return 0;
     case WM_ERASEBKGND: {
         RECT r; GetClientRect(w, &r);
@@ -429,6 +439,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         DestroyWindow(w); return 0;
     case WM_ENDSESSION: if (wp) DestroyWindow(w); return 0;
     case WM_DESTROY:
+        stop_release_watch();
         KillTimer(w, 1); KillTimer(w, 2); KillTimer(w, 3);
         if (tray_added) { Shell_NotifyIconW(NIM_DELETE, &tray); tray_added = false; }
         bridge_shutdown(); web.Reset(); controller.Reset();
