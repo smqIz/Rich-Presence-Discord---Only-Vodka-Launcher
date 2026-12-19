@@ -1,0 +1,30 @@
+name: Build Discord presence
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile
+        shell: cmd
+        run: cl /nologo /LD /O2 /W3 src\gta6_rpc.c /link user32.lib /OUT:gta6_rpc.dll
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory package | Out-Null
+          Copy-Item gta6_rpc.dll,gta6_rpc.ini,Installer_Mise_A_Jour.ps1,LIRE-MOI.md package
+          Compress-Archive -Path package\* -DestinationPath discord-presence-win64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discord-presence-win64
+          path: discord-presence-win64.zip
