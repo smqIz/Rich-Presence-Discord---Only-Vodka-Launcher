@@ -3,6 +3,9 @@
 #include <assert.h>
 #include "rpc_tests.h"
 int main(void) {
+    assert(generic_vehicle_name(L"Vehicle"));
+    assert(generic_vehicle_name(L"véhicule"));
+    assert(!generic_vehicle_name(L"Sultan"));
     test_rpc_frames();
     assert(presence_due(1000, 0, 0));
     assert(!presence_due(1299, 1000, 1));
