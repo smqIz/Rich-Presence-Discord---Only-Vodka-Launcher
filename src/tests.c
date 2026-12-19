@@ -5,12 +5,12 @@
 int main(void) {
     test_rpc_frames();
     assert(presence_due(1000, 0, 0));
-    assert(!presence_due(1499, 1000, 1));
-    assert(presence_due(1500, 1000, 1));
+    assert(!presence_due(1299, 1000, 1));
+    assert(presence_due(1300, 1000, 1));
     assert(!presence_due(1500, 1000, 0));
     assert(presence_due(16000, 1000, 0));
-    assert(!presence_priority_due(1249, 1000, 1));
-    assert(presence_priority_due(1250, 1000, 1));
+    assert(!presence_priority_due(1149, 1000, 1));
+    assert(presence_priority_due(1150, 1000, 1));
     assert(!presence_priority_due(1250, 1000, 0));
     assert(district_at(-4497, -417) && !wcscmp(district_at(-4497, -417), L"Vice City"));
     assert(district_at(258, 2661) && !wcscmp(district_at(258, 2661), L"Vice Beach"));
@@ -75,7 +75,7 @@ int main(void) {
     update_presence_language(&language_feed, 1);
     assert(language_index == 9);
     assert(sent == 123 && language_dirty);
-    assert(!presence_due(499, 123, language_dirty));
+    assert(!presence_due(422, 123, language_dirty));
     assert(presence_due(623, 123, language_dirty));
     wcscpy_s(selected_language, 32, L"fr"); select_language(L"fr");
     update_presence_language(&language_feed, 1);

@@ -6,6 +6,7 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Discord Presence is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPPRODUCTICON" Value="PresenceIcon" />
+    <Property Id="REINSTALLMODE" Value="amus" />
     <Icon Id="PresenceIcon" SourceFile="$(var.IconFile)" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="LocalAppDataFolder">
