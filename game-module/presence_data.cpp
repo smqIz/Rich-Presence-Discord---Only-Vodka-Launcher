@@ -46,6 +46,7 @@ static uint32_t model_hash(const char *s) {
     h += h << 3; h ^= h >> 11; h += h << 15;
     return h;
 }
+#include "mission_reader.h"
 // Character identifiers documented by VI-Presence and VISE for build 1.0.2.1.
 static const char *character_name() {
     uint32_t character = (uint32_t)PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX());
@@ -103,6 +104,8 @@ static void publish() {
     if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z) ||
         (pos.x == 0 && pos.y == 0 && pos.z == 0)) return;
     const char *character = character_name();
+    bool on_mission = false;
+    const char *mission = mission_reader::current(on_mission);
     const char *mode = nullptr;
     const char *vehicle = nullptr;
     Vehicle car = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
@@ -113,6 +116,7 @@ static void publish() {
     } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
         mode = "swimming";
     } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
+    if (on_mission && !mission) mode = "mission";
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     int wanted = read_wanted_level(player);
     char json[1024] = {};
@@ -121,6 +125,7 @@ static void publish() {
     if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
     if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }
     if (vehicle) { if (!append_json(json, sizeof json, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle)) return; comma = true; }
+    if (mission) { if (!append_json(json, sizeof json, "%s\"mission\":\"%s\"", comma ? "," : "", mission)) return; comma = true; }
     if (wanted >= 0 && wanted <= 6) { if (!append_json(json, sizeof json, "%s\"wanted\":%d", comma ? "," : "", wanted)) return; comma = true; }
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;

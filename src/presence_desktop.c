@@ -22,7 +22,7 @@ static ULONGLONG started, sent;
 static ULONGLONG discord_retry_at;
 static unsigned discord_failures;
 static wchar_t connected_id[64];
-static wchar_t last_details[256], last_state[256];
+static wchar_t last_details[256], last_state[256], last_clock[100];
 static int language_dirty;
 static wchar_t last_character[100];
 static wchar_t last_menu[100];
@@ -349,7 +349,7 @@ static int frame(DWORD op, const char *json, char *reply, DWORD capacity) {
 static void disconnect(void) {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
     pipe = INVALID_HANDLE_VALUE; connected_id[0] = 0; sent = 0;
-    last_details[0] = 0; last_state[0] = 0;
+    last_details[0] = 0; last_state[0] = 0; last_clock[0] = 0;
     last_menu[0] = 0;
     last_location[0] = 0;
 }
@@ -843,7 +843,9 @@ static void tick(void) {
     }
     /* Prioritize menu entry and exit, while coalescing rapid toggles. */
     int menu_changed = wcscmp(menu_key, last_menu) != 0;
-    if (presence_update_due(now, sent, changed, menu_changed, language_dirty)) {
+    int clock_changed = !menu_page && (prefs.flags & PREF_TIME) && portrait_feed.clock[0] &&
+                        wcscmp(portrait_feed.clock, last_clock) != 0;
+    if (presence_update_due(now, sent, changed, menu_changed || clock_changed, language_dirty)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -880,6 +882,12 @@ static void tick(void) {
                 GetCurrentProcessId(), location, state8, timer, now);
             accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
         }
+        if (!accepted && limited) {
+            /* Keep the connection and retry the newest card after Discord's limit. */
+            discord_retry_at = now + 3000;
+            SetWindowTextW(status, L"Discord limite les mises à jour. Nouvelle tentative automatique.");
+            return;
+        }
         if (!accepted) {
             if (discord_failures < 4) ++discord_failures;
             discord_retry_at = now + (1000ULL << (discord_failures - 1));
@@ -887,6 +895,7 @@ static void tick(void) {
         }
         discord_failures = 0; discord_retry_at = 0;
         sent = now; language_dirty = 0;
+        wcsncpy_s(last_clock, 100, portrait_feed.clock, _TRUNCATE);
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcscpy_s(last_location, 256, presence_location);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;

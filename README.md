@@ -28,6 +28,8 @@ Activities, locations, characters and wanted stars from available game data.
 
 Jason and Lucia appear as small portraits beside the VI logo. Their names are omitted from the activity text to save space. Illustrative layouts. Actual fields depend on the data supplied by the game module and Discord’s display.
 
+Mission titles for build 1.0.2.1 use the [VISE](https://github.com/letilav0/VISE) research and table, via VI-Presence. See the [MIT license](docs/VISE-LICENSE.txt). Live in-game validation is still required.
+
 ## Get started
 
 1. Download `DiscordPresence-Setup.msi` from the latest release.

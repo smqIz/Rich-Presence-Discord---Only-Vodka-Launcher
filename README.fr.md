@@ -59,9 +59,11 @@ Certaines combinaisons dépendent des données du jeu. Les frontières sont appr
 
 ## Compatibilité
 
-GTA VI Discord Rich Presence fonctionne indépendamment du lanceur. L’application reconnaît plusieurs noms d’exécutables et les métadonnées GTA VI. Les chargeurs ViceHook compatibles peuvent inclure LARP, Darner et VIctory. Le module fourni cible le build Xbox Series **1.0.2.1** sur PC. Les autres builds nécessitent une source compatible. Aucun fournisseur universel n’a été validé. Le module ne fournit pas tous les noms de missions, véhicules et onglets de menu. La proximité d’un point ne confirme pas une entrée dans un bâtiment.
+GTA VI Discord Rich Presence fonctionne indépendamment du lanceur. L’application reconnaît plusieurs noms d’exécutables et les métadonnées GTA VI. Les chargeurs ViceHook compatibles peuvent inclure LARP, Darner et VIctory. Le module fourni cible le build Xbox Series **1.0.2.1** sur PC. Les autres builds nécessitent une source compatible. Aucun fournisseur universel n’a été validé. Le module reconnaît les missions répertoriées pour le build 1.0.2.1. Les missions inconnues affichent « En mission » si cet état est détecté. La couverture des véhicules et onglets de menu reste partielle. La proximité d’un point ne confirme pas une entrée dans un bâtiment.
 
 Le module concerne le mode histoire hors ligne. Fermez le jeu avant de l’installer ou de le mettre à jour. Voir les [attributions](docs/MAP-DATA.md), les [données de rues sous ODbL](docs/OPENGTAMAP.md) et les [crédits des visuels](docs/ARTWORK.md).
+
+La table des missions et les références de recherche proviennent de [VISE](https://github.com/letilav0/VISE), sous [licence MIT](docs/VISE-LICENSE.txt), via VI-Presence. Leur fonctionnement doit être validé en jeu sur le build ciblé.
 
 ## Mises à jour
 

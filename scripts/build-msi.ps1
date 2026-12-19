@@ -18,6 +18,7 @@ New-Item -ItemType Directory -Force (Join-Path $stage 'payload') | Out-Null
 Copy-Item -LiteralPath (Join-Path $build 'DiscordPresence.exe') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $build 'DiscordPresenceData.asi') -Destination (Join-Path $stage 'payload')
 Copy-Item -LiteralPath (Join-Path $release 'bin/ViceHook.dll') -Destination (Join-Path $stage 'payload')
+Copy-Item -LiteralPath (Join-Path $root 'docs/VISE-LICENSE.txt') -Destination (Join-Path $stage 'payload/VISE-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $release 'LICENSE') -Destination (Join-Path $stage 'payload/ViceHook-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $release 'NOTICE.md') -Destination (Join-Path $stage 'payload/ViceHook-NOTICE.md')
 Copy-Item -LiteralPath $loader -Destination (Join-Path $stage 'payload/ViceHookLoader.dll')
