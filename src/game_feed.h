@@ -3,7 +3,7 @@
 typedef struct {
     int positioned;
     double x, y;
-    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100];
+    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100];
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
@@ -159,6 +159,7 @@ static void load_game_feed(GameFeed *feed) {
         json_named(activity, L"wanted", feed->wanted, 100);
         json_named(activity, L"weather", feed->weather, 100);
         json_named(activity, L"session", feed->session, 100);
+        json_named(activity, L"menu_page", feed->menu_page, 100);
     }
     if (!feed->activity[0]) json_scalar(wide, L"mode", feed->activity, 100);
     if (!feed->character[0]) json_named(wide, L"character", feed->character, 100);
@@ -169,6 +170,10 @@ static void load_game_feed(GameFeed *feed) {
     if (!feed->wanted[0]) json_named(wide, L"wanted", feed->wanted, 100);
     if (!feed->weather[0]) json_named(wide, L"weather", feed->weather, 100);
     if (!feed->session[0]) json_named(wide, L"session", feed->session, 100);
+    if (!feed->menu_page[0]) json_named(wide, L"menu_page", feed->menu_page, 100);
+    const wchar_t *menu = json_member(wide, L"menu");
+    if (!feed->menu_page[0] && menu && *menu == L'{') json_named(menu, L"page", feed->menu_page, 100);
+    if (!feed->menu_page[0] && menu && *menu == L'"') json_scalar(wide, L"menu", feed->menu_page, 100);
     const wchar_t *location = json_member(wide, L"location");
     if (!location || *location != L'{') location = wide;
     json_scalar(location, L"region", feed->region, 100);

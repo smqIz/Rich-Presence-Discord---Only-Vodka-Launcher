@@ -26,6 +26,16 @@ int main(void) {
     wchar_t details[256], state[256];
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Harbor Cafe") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *map = "{\"activity\":{\"mode\":\"pause_menu\",\"menu_page\":\"map\"}}";
+    fwrite(map, 1, strlen(map), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(!wcscmp(details, L"Dans les menus") && !wcscmp(state, L"Navigation sur la carte"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *menu = "{\"activity\":\"main_menu\"}";
+    fwrite(menu, 1, strlen(menu), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(!wcscmp(details, L"Dans le menu principal"));
     SetEnvironmentVariableW(L"GTA6_POSITION_FILE", NULL);
     DeleteFileW(path);
     puts("PASS: landmarks, coordinates, game feed");

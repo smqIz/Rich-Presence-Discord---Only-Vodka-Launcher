@@ -70,6 +70,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <button class="scene" data-scene="boat" aria-pressed="false">Navigation</button>
 <button class="scene" data-scene="mission" aria-pressed="false">Mission</button>
 <button class="scene" data-scene="menu" aria-pressed="false">Menu</button>
+<button class="scene" data-scene="map" aria-pressed="false">Carte</button>
 </div>
 <div class="example"><strong id="exampleDetails">Exploration à pied · Vice City</strong><p id="exampleState">Jason</p></div>
 </section>
@@ -86,7 +87,8 @@ car:['Conduite · Vice City','Lucia · Sultan · ★★★'],
 air:['Vol · Leonida','Jason · Hélicoptère'],
 boat:['Navigation · Leonida','Lucia · Bateau'],
 mission:['Mission · Exemple','Jason · Vice City · ★★'],
-menu:['Dans le menu principal','En jeu']
+menu:['Dans le menu principal','Menu principal'],
+map:['Dans les menus','Navigation sur la carte']
 };
 el('scenes').onclick=e=>{
  const b=e.target.closest('button[data-scene]');if(!b)return;

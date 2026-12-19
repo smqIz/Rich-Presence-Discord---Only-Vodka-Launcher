@@ -214,6 +214,15 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"shopping")) return L"En boutique";
     return value;
 }
+static const wchar_t *menu_label(const wchar_t *page) {
+    if (!_wcsicmp(page, L"map") || !_wcsicmp(page, L"world_map") || !_wcsicmp(page, L"map_menu")) return L"Navigation sur la carte";
+    if (!_wcsicmp(page, L"settings") || !_wcsicmp(page, L"options")) return L"Dans les paramètres";
+    if (!_wcsicmp(page, L"missions")) return L"Consulte les missions";
+    if (!_wcsicmp(page, L"inventory")) return L"Consulte l’inventaire";
+    if (!_wcsicmp(page, L"statistics") || !_wcsicmp(page, L"stats")) return L"Consulte les statistiques";
+    if (!_wcsicmp(page, L"main_menu")) return L"Menu principal";
+    return L"Menu pause";
+}
 static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
     int hour = -1, minute = -1;
     out[0] = 0;
@@ -274,14 +283,28 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
     const wchar_t *v = feed.vehicle[0] ? feed.vehicle : vehicle;
     const wchar_t *cl = feed.clock[0] ? feed.clock : clock;
     const wchar_t *w = feed.wanted[0] ? feed.wanted : wanted;
+    const wchar_t *mode = feed.activity[0] ? feed.activity : activity;
+    if (feed.menu_page[0] || !_wcsicmp(mode, L"menu") || !_wcsicmp(mode, L"main_menu") ||
+        !_wcsicmp(mode, L"pause_menu") || !_wcsicmp(mode, L"map") ||
+        !_wcsicmp(mode, L"map_menu") || !_wcsicmp(mode, L"world_map")) {
+        const wchar_t *page = feed.menu_page[0] ? feed.menu_page : mode;
+        if (!_wcsicmp(mode, L"main_menu") && !feed.menu_page[0]) {
+            wcscpy_s(details, dc, L"Dans le menu principal");
+            wcscpy_s(state, sc, L"Menu principal");
+        } else {
+            wcscpy_s(details, dc, L"Dans les menus");
+            wcscpy_s(state, sc, menu_label(page));
+        }
+        return;
+    }
     wchar_t stars[7] = L"";
     if (w[0] >= L'1' && w[0] <= L'6' && !w[1]) {
         int count = w[0] - L'0';
         for (int i = 0; i < count; ++i) stars[i] = L'★';
         w = stars;
     } else if (!wcscmp(w, L"0")) w = L"";
-    if (!_wcsicmp(a, L"Dans le menu principal") || !_wcsicmp(a, L"Chargement")) {
-        wcscpy_s(details, dc, a); wcscpy_s(state, sc, L"En jeu"); return;
+    if (!_wcsicmp(a, L"Chargement")) {
+        wcscpy_s(details, dc, a); wcscpy_s(state, sc, L"Chargement du jeu"); return;
     }
     wchar_t location[256];
     wcscpy_s(location, 256, details);
