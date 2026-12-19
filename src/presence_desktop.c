@@ -447,6 +447,10 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"helicopter")) return L"Vol en hélicoptère";
     return value;
 }
+static const wchar_t *short_foot_label(void) {
+    static const wchar_t *labels[25] = {L"🚶 À pied",L"🚶 On foot",L"🚶 Zu Fuß",L"🚶 A pie",L"🚶 A piedi",L"🚶 A pé",L"🚶 Pieszo",L"🚶 Пешком",L"🚶 Пішки",L"🚶 徒歩",L"🚶 도보",L"🚶 步行",L"🚶 步行",L"🚶 Yaya",L"🚶 Te voet",L"🚶 Till fots",L"🚶 Til fods",L"🚶 Jalan",L"🚶 Pěšky",L"🚶 Gyalog",L"🚶 Pe jos",L"🚶 Đi bộ",L"🚶 سيرًا على الأقدام",L"🚶 पैदल",L"🚶 A pie"};
+    return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+}
 static const wchar_t *menu_label(const wchar_t *page) {
     if (!_wcsicmp(page, L"map") || !_wcsicmp(page, L"world_map") || !_wcsicmp(page, L"map_menu")) return language_index == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte");
     if (!_wcsicmp(page, L"settings") || !_wcsicmp(page, L"options")) return translate(L"Dans les paramètres");
@@ -613,6 +617,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
+    if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     const wchar_t *ch = (prefs.flags & PREF_CHARACTER) ? (feed.character[0] ? feed.character : character) : L"";
     const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
     /* A generic vehicle type adds no information beside the activity label. */
@@ -659,14 +664,14 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         wchar_t character_label[200] = L"";
         append_part(character_label, 200, translate(L"Incarne"), L" ");
         append_part(character_label, 200, ch, L" ");
-        append_part(state, sc, character_label, location_activity && a[0] ? L" " : L" · ");
+        append_part(state, sc, character_label, L" · ");
     }
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
-    append_part(state, sc, v, L" · ");
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
+    append_part(state, sc, v, L" · ");
     if (prefs.flags & PREF_WEATHER) append_part(state, sc, feed.weather, L" · ");
     if (prefs.flags & PREF_SESSION) append_part(state, sc, feed.session, L" · ");
     if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion) {
