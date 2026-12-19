@@ -4,6 +4,8 @@
 
 **Présence Windows autonome avec suivi automatique et carte intégrée**
 
+[⬇ Télécharger DiscordPresence pour Windows x64](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/raw/main/downloads/DiscordPresence-win64.zip)
+
 ![Aperçu illustré](docs/presence-preview.svg)
 
 [Présentation](docs/PRESENTATION.md) · [Données cartographiques](docs/MAP-DATA.md) · [Licence](LICENSE-desktop.txt)
@@ -12,7 +14,7 @@
 
 ## Utilisation
 
-1. Télécharge l’archive Windows depuis les artefacts GitHub Actions et extrais-la.
+1. Télécharge l’archive Windows avec le bouton ci-dessus et extrais-la.
 2. Ouvre Discord de bureau et lance **DiscordPresence.exe**.
 3. Lance le jeu. L’application reconnaît les exécutables compatibles et met à jour la présence.
 
