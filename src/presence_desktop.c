@@ -56,7 +56,9 @@ static int launcher_process_name(const wchar_t *name) {
     return contains_title(name, L"launcher") || contains_title(name, L"larp") ||
            contains_title(name, L"darner") || contains_title(name, L"victory") ||
            contains_title(name, L"gimzzy") || contains_title(name, L"oceandrive") ||
-           contains_title(name, L"vodka");
+           contains_title(name, L"vodka") || contains_title(name, L"nerr") ||
+           contains_title(name, L"shadder") || contains_title(name, L"bandaid") ||
+           contains_title(name, L"minixs");
 }
 typedef struct { DWORD pid; int found; } GameWindowCheck;
 /* Some launchers render the game in their own process and append performance

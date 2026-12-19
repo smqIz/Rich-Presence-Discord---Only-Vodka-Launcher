@@ -80,6 +80,8 @@ internal static class Setup
     {
         name = name.ToLowerInvariant();
         return name == "vodka" || name == "vodka-launcher" || name == "victory" ||
+            name.StartsWith("vodka-rdna") || name.StartsWith("nerr") ||
+            name.StartsWith("shadder") || name.StartsWith("bandaid") || name.StartsWith("minixs") ||
             name.StartsWith("gimzzy") || name.StartsWith("oceandrive") ||
             name.StartsWith("larp") || name.StartsWith("darner");
     }
@@ -89,8 +91,8 @@ internal static class Setup
         {
             if (String.IsNullOrEmpty(executable) || !File.Exists(executable)) return;
             string directory = Path.GetDirectoryName(Path.GetFullPath(executable));
-            string mods = Path.Combine(directory, "mods");
             string name = Path.GetFileNameWithoutExtension(executable);
+            string mods = ResolveLauncherMods(directory, name);
             if (KnownLauncher(name) || (Directory.Exists(mods) && File.Exists(Path.Combine(mods, "ViceHook.dll"))))
                 candidates.Add(mods);
         }
@@ -217,6 +219,34 @@ internal static class Setup
             }
         }
     }
+    static string ResolveLauncherMods(string directory, string name)
+    {
+        string lower = (name ?? "").ToLowerInvariant();
+        if (lower.StartsWith("nerr") && Directory.Exists(Path.Combine(directory, "runtime")))
+            return Path.Combine(directory, "runtime", "mods");
+        if (lower.StartsWith("shadder") && Directory.Exists(Path.Combine(directory, "engine")))
+            return Path.Combine(directory, "engine", "mods");
+        if (lower.StartsWith("darner"))
+        {
+            string home = Environment.GetEnvironmentVariable("DARNER_HOME");
+            if (!String.IsNullOrEmpty(home) && Path.IsPathRooted(home) && Directory.Exists(home))
+                return Path.Combine(home, "mods");
+            string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "darner");
+            if (Directory.Exists(local)) return Path.Combine(local, "mods");
+        }
+        return Path.Combine(directory, "mods");
+    }
+    static string ResolveModsSelection(string selected)
+    {
+        string full = Path.GetFullPath(selected);
+        string name = Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (String.Equals(name, "mods", StringComparison.OrdinalIgnoreCase)) return full;
+        if (name.StartsWith("nerr", StringComparison.OrdinalIgnoreCase) && Directory.Exists(Path.Combine(full, "runtime")))
+            return Path.Combine(full, "runtime", "mods");
+        if (name.StartsWith("shadder", StringComparison.OrdinalIgnoreCase) && Directory.Exists(Path.Combine(full, "engine")))
+            return Path.Combine(full, "engine", "mods");
+        return Path.Combine(full, "mods");
+    }
     static void InstallModule(bool update)
     {
         foreach (Process p in Process.GetProcesses())
@@ -242,9 +272,9 @@ internal static class Setup
         {
             using (var picker = new FolderBrowserDialog())
             {
-                picker.Description = "Dossier mods du lanceur (facultatif). Annulez pour installer uniquement l’application.";
+                picker.Description = "Choose the launcher folder or its mods folder / Choisissez le dossier du lanceur ou son dossier mods.";
                 if (picker.ShowDialog() != DialogResult.OK) return;
-                mods = picker.SelectedPath;
+                mods = ResolveModsSelection(picker.SelectedPath);
             }
         }
         if (Path.GetFileName(mods.TrimEnd(Path.DirectorySeparatorChar)).ToLowerInvariant() != "mods")
@@ -285,8 +315,13 @@ internal static class Setup
                 foreach (string name in new string[] { "DiscordPresence.exe", "DiscordPresenceData.asi", "ViceHook.dll", "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md" })
                     if (Resource(name).Length == 0) throw new InvalidDataException(name);
                 if (Languages.Codes.Length != Languages.Names.Length || Languages.Codes.Length < 20) throw new InvalidDataException("Languages");
-                foreach (string name in new string[] { "larp", "darner", "victory", "vodka-launcher", "gimzzy" })
+                foreach (string name in new string[] { "larp", "darner", "victory", "vodka-launcher", "gimzzy", "nerr", "shadder", "bandaid", "minixs" })
                     if (!KnownLauncher(name)) throw new InvalidDataException("Launcher detection");
+                string launcher = Path.Combine(Path.GetTempPath(), "ExampleLauncher");
+                string expectedMods = Path.Combine(launcher, "mods");
+                if (!String.Equals(ResolveModsSelection(launcher), expectedMods, StringComparison.OrdinalIgnoreCase) ||
+                    !String.Equals(ResolveModsSelection(expectedMods), expectedMods, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Mods folder selection");
             }
             catch { Environment.ExitCode = 1; }
             return;

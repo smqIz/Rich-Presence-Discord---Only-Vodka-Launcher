@@ -1,6 +1,3 @@
-> [!IMPORTANT]
-> ⚠ Faites la nouvelle mise à jour / Please update to [2.3.7](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest) — correction de la présence Discord / Discord presence fix.
-
 <div align="center">
 
 <img src="art/gta-vi.png" width="116" alt="GTA VI emblem">
@@ -43,6 +40,15 @@ Le setup crée un raccourci sur le bureau vers l’application installée. L’a
 
 ## Fonctionnalités
 
+| Inclus | Couverture |
+|---|---|
+| Langues | 25 langues pour l’interface et la présence |
+| Localisations | 3 059 points communautaires et 10 secteurs estimés |
+| Aperçus | 8 scénarios illustrés |
+| Personnalisation | 12 interrupteurs, jusqu’à 4 096 combinaisons théoriques |
+
+Certaines combinaisons dépendent des données du jeu. Les frontières sont approximatives et la base ne couvre pas toutes les rues et tous les intérieurs.
+
 - Détection automatique des exécutables reconnus et des titres de fenêtre, indépendamment du lanceur.
 - 2 458 points cartographiques communautaires, recherche du lieu proche et coordonnées en secours.
 - Portraits de Jason et Lucia, étoiles, activité, véhicule, mission et heure selon les données disponibles.
@@ -67,3 +73,4 @@ L’application vérifie la dernière release publique GitHub au démarrage, au 
 ## Langue et lanceurs
 
 Le mode automatique utilise la langue rapportée par un module de jeu compatible et récent, puis Windows en secours. Le choix manuel est prioritaire. La correspondance des identifiants suit l’ordre documenté pour GTA et doit encore être validée en jeu pour chaque langue. Le réglage du lanceur doit être effectivement transmis au jeu.
+Le setup recherche les lanceurs reconnus et crée leur dossier `mods` si nécessaire. Si la détection échoue, choisissez le dossier du lanceur ou directement son dossier `mods`. Voir les [notes sur les lanceurs](docs/LAUNCHERS.md).

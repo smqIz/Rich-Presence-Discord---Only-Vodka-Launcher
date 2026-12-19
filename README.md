@@ -1,6 +1,3 @@
-> [!IMPORTANT]
-> ⚠ Faites la nouvelle mise à jour / Please update to [2.3.7](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest) — correction de la présence Discord / Discord presence fix.
-
 <div align="center">
 
 <img src="art/gta-vi.png" width="116" alt="GTA VI emblem">
@@ -37,11 +34,22 @@ Illustrative layouts. Actual fields depend on the data supplied by the game modu
 2. Close the game and run the setup. Choose your presence language or leave it on automatic.
 3. Keep Discord desktop running with activity sharing enabled. Start the game using your usual launcher.
 
-The setup installs the desktop app and includes ViceHook and the game-data module. It searches running applications and Windows shortcuts for a compatible launcher's `mods` folder. If several folders are found, choose from the list. If none is found, select the folder manually. Existing unrelated files are preserved. Optional additional mods can be selected during setup. No Discord developer account or personal application ID is required.
+The setup installs the desktop app and includes ViceHook and the game-data module. It searches running applications and Windows shortcuts for recognized launchers and creates their `mods` folder when needed. If several folders are found, choose from the list. If none is found, select the launcher folder or its `mods` folder manually. Existing unrelated files are preserved. Optional additional mods can be selected during setup. No Discord developer account or personal application ID is required.
+
+The installer accounts for documented layouts such as Nerr's `runtime\mods`, SHADDER's `engine\mods` and Darner's `DARNER_HOME` when available. A compatible loader and game build are still required for detailed activity. See [launcher notes](docs/LAUNCHERS.md).
 
 Setup creates a desktop shortcut to the installed app. The app starts in the background at Windows sign-in. Open **Discord Presence** from the Start menu to view its status or change preferences.
 
 ## Features
+
+| Included | Coverage |
+|---|---|
+| Languages | 25 interface and presence languages |
+| Location index | 3,059 community points and 10 estimated districts |
+| Preview scenarios | 8 illustrated activities and menu states |
+| Presence settings | 12 visibility switches, up to 4,096 theoretical combinations |
+
+Some combinations depend on available game data. District boundaries are approximate and the index does not cover every interior or street.
 
 - Automatic detection of recognized game executables and Windows game titles, independent of the launcher.
 - Nearby places and sectors from 2,458 community map points. Coordinates appear when no nearby place is known.
