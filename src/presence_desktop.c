@@ -13,6 +13,7 @@
 static HWND app, id_box, title_box, location_box, status;
 static wchar_t config[MAX_PATH];
 static wchar_t selected_language[32] = L"auto";
+static const wchar_t *language_source = L"windows";
 static wchar_t data_file[MAX_PATH];
 static HANDLE pipe = INVALID_HANDLE_VALUE;
 static int discord_error;
@@ -26,6 +27,7 @@ static int game_found;
 #include "app_defaults.h"
 #include "presence_preferences.h"
 #include "translations.h"
+#include "menu_titles.h"
 static void consider_runner_feeds(const wchar_t *image_path);
 
 static int valid_id(const wchar_t *s) {
@@ -320,13 +322,24 @@ static const wchar_t *activity_label(const wchar_t *value) {
     return value;
 }
 static const wchar_t *menu_label(const wchar_t *page) {
-    if (!_wcsicmp(page, L"map") || !_wcsicmp(page, L"world_map") || !_wcsicmp(page, L"map_menu")) return translate(L"Navigation sur la carte");
+    if (!_wcsicmp(page, L"map") || !_wcsicmp(page, L"world_map") || !_wcsicmp(page, L"map_menu")) return language_index == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte");
     if (!_wcsicmp(page, L"settings") || !_wcsicmp(page, L"options")) return translate(L"Dans les paramètres");
     if (!_wcsicmp(page, L"missions")) return translate(L"Consulte les missions");
     if (!_wcsicmp(page, L"inventory")) return translate(L"Consulte l’inventaire");
     if (!_wcsicmp(page, L"statistics") || !_wcsicmp(page, L"stats")) return translate(L"Consulte les statistiques");
     if (!_wcsicmp(page, L"main_menu")) return translate(L"Menu principal");
-    return translate(L"Menu pause");
+    return language_index == 0 ? L"Dans le menu" : translate(L"Dans les menus");
+}
+static int is_map_page(const wchar_t *page) {
+    return !_wcsicmp(page, L"map") || !_wcsicmp(page, L"world_map") || !_wcsicmp(page, L"map_menu");
+}
+static const wchar_t *active_menu_page(const GameFeed *feed) {
+    if (feed->health != FEED_READY) return NULL;
+    if (feed->menu_page[0]) return feed->menu_page;
+    const wchar_t *mode = feed->activity;
+    if (!_wcsicmp(mode, L"menu") || !_wcsicmp(mode, L"main_menu") ||
+        !_wcsicmp(mode, L"pause_menu") || is_map_page(mode)) return mode;
+    return NULL;
 }
 typedef struct {
     wchar_t source[MAX_PATH];
@@ -393,6 +406,18 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         place_out[0] = 0;
         return;
     }
+    const wchar_t *open_page = active_menu_page(&feed);
+    if (open_page) {
+        place_out[0] = 0;
+        if (!_wcsicmp(open_page, L"main_menu")) {
+            wcscpy_s(details, dc, translate(L"Dans le menu principal"));
+            wcscpy_s(state, sc, translate(L"Menu principal"));
+        } else {
+            wcscpy_s(details, dc, menu_title(is_map_page(open_page)));
+            wcscpy_s(state, sc, menu_label(open_page));
+        }
+        return;
+    }
     FILETIME current_time; ULARGE_INTEGER current;
     GetSystemTimeAsFileTime(&current_time);
     current.LowPart = current_time.dwLowDateTime; current.HighPart = current_time.dwHighDateTime;
@@ -447,20 +472,6 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
     const wchar_t *cl = (prefs.flags & PREF_TIME) ? (feed.clock[0] ? feed.clock : clock) : L"";
     const wchar_t *w = (prefs.flags & PREF_STARS) ? (feed.wanted[0] ? feed.wanted : wanted) : L"";
-    const wchar_t *mode = feed.activity[0] ? feed.activity : activity;
-    if ((prefs.flags & PREF_ACTIVITY) && (feed.menu_page[0] || !_wcsicmp(mode, L"menu") || !_wcsicmp(mode, L"main_menu") ||
-        !_wcsicmp(mode, L"pause_menu") || !_wcsicmp(mode, L"map") ||
-        !_wcsicmp(mode, L"map_menu") || !_wcsicmp(mode, L"world_map"))) {
-        const wchar_t *page = feed.menu_page[0] ? feed.menu_page : mode;
-        if (!_wcsicmp(mode, L"main_menu") && !feed.menu_page[0]) {
-            wcscpy_s(details, dc, translate(L"Dans le menu principal"));
-            wcscpy_s(state, sc, translate(L"Menu principal"));
-        } else {
-            wcscpy_s(details, dc, translate(L"Dans les menus"));
-            wcscpy_s(state, sc, menu_label(page));
-        }
-        return;
-    }
     wchar_t stars[7] = L"";
     if (w[0] >= L'1' && w[0] <= L'6' && !w[1]) {
         int count = w[0] - L'0';
@@ -528,6 +539,8 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc) {
     wchar_t location[256];
     compose_automatic(manual, details, dc, state, sc, location);
+    GameFeed menu_feed; load_game_feed(&menu_feed);
+    if (active_menu_page(&menu_feed)) return;
     if (prefs.line2[0] || prefs.line3[0]) {
         GameFeed feed; load_game_feed(&feed);
         wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], stars[7] = L"", time_text[120], coordinates[100];
@@ -576,6 +589,16 @@ static void clear_presence(void) {
     }
     disconnect(); started = 0;
 }
+static void update_presence_language(const GameFeed *feed, int game_active) {
+    if (_wcsicmp(selected_language, L"auto")) { language_source = L"manual"; return; }
+    const wchar_t *code = L"auto";
+    language_source = L"windows";
+    if (game_active && feed->health == FEED_READY && feed->language[0]) {
+        for (size_t i=0; i<sizeof language_codes / sizeof language_codes[0]; ++i)
+            if (!_wcsicmp(feed->language, language_codes[i])) { code = language_codes[i]; language_source = L"game"; break; }
+    }
+    select_language(code);
+}
 static void tick(void) {
     wchar_t id[64], title[256], place[128];
     int executable_found = game_executable_running();
@@ -585,6 +608,12 @@ static void tick(void) {
     game_found = executable_found;
     if (!game_found)
         EnumWindows(find_window, (LPARAM)title);
+    /* Explicit choices take priority. Auto follows the game when a fresh
+       supported feed supplies a recognized language; otherwise use Windows. */
+    if (!_wcsicmp(selected_language, L"auto")) {
+        GameFeed language_feed; load_game_feed(&language_feed);
+        update_presence_language(&language_feed, game_found);
+    } else language_source = L"manual";
     if (!game_found && GetTickCount64() >= preview_until) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
@@ -601,15 +630,15 @@ static void tick(void) {
         char location[2048], state8[2048], json[6000], reply[8192];
         char asset[1200];
         GameFeed feed; load_game_feed(&feed);
-        const wchar_t *character = feed.character;
+        const wchar_t *character = active_menu_page(&feed) ? L"" : feed.character;
         wchar_t configured[100];
-        if (!character[0]) { field(L"activity", L"character", configured, 100); character = configured; }
+        if (!character[0] && !active_menu_page(&feed)) { field(L"activity", L"character", configured, 100); character = configured; }
         const char *portrait = "", *portrait_name = "";
         if ((prefs.flags & PREF_CHARACTER) && !_wcsicmp(character, L"Jason")) { portrait = "jason"; portrait_name = "Jason"; }
         else if ((prefs.flags & PREF_CHARACTER) && (!_wcsicmp(character, L"Lucia") || !_wcsicmp(character, L"Lucía"))) {
             portrait = "lucia"; portrait_name = "Lucia";
         }
-        const char *art_base = "https://raw.githubusercontent.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/ea3b901d3eb5e0efc723cddc0ee8eb45137087f3/art/";
+        const char *art_base = "https://raw.githubusercontent.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/38a9e0f0454ee78f6c0861d98260c91b6be96bca/art/";
         if (*portrait)
             snprintf(asset, sizeof asset, ",\"assets\":{\"large_image\":\"%sgta-vi.png\",\"large_text\":\"GTA VI\",\"small_image\":\"%s%s.png\",\"small_text\":\"%s\"}", art_base, art_base, portrait, portrait_name);
         else

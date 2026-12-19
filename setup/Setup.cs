@@ -61,9 +61,16 @@ internal static class Setup
             return Convert.ToBase64String(a) == Convert.ToBase64String(b);
         }
     }
+    static bool KnownLauncher(string name)
+    {
+        name = name.ToLowerInvariant();
+        return name == "vodka" || name == "vodka-launcher" || name == "victory" ||
+            name.StartsWith("gimzzy") || name.StartsWith("oceandrive") ||
+            name.StartsWith("larp") || name.StartsWith("darner");
+    }
     static string FindMods()
     {
-        string found = null;
+        var candidates = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Process p in Process.GetProcesses())
         {
             using (p)
@@ -71,14 +78,17 @@ internal static class Setup
                 try
                 {
                     string name = p.ProcessName.ToLowerInvariant();
-                    if (!(name == "vodka" || name == "vodka-launcher" || name == "victory" || name.StartsWith("gimzzy") || name.StartsWith("oceandrive") || name.StartsWith("larp") || name.StartsWith("darner"))) continue;
                     string candidate = Path.Combine(Path.GetDirectoryName(p.MainModule.FileName), "mods");
-                    if (Directory.Exists(candidate)) { found = candidate; break; }
+                    bool known = KnownLauncher(name);
+                    if (Directory.Exists(candidate) && (known || File.Exists(Path.Combine(candidate, "ViceHook.dll"))))
+                        candidates.Add(Path.GetFullPath(candidate));
                 }
                 catch { }
             }
         }
-        return found;
+        if (candidates.Count != 1) return null;
+        foreach (string candidate in candidates) return candidate;
+        return null;
     }
     static string Digest(byte[] bytes)
     {
@@ -116,7 +126,10 @@ internal static class Setup
                 try
                 {
                     string name = p.ProcessName.ToLowerInvariant();
-                    if (name == "game_scarlett_master" || name == "gta6" || name == "gtavi" || name.StartsWith("larp-image"))
+                    string product = p.MainModule.FileVersionInfo.ProductName ?? "";
+                    if (name.StartsWith("game_scarlett_master") || name == "gta6" || name == "gtavi" || name.StartsWith("larp-image") ||
+                        product.IndexOf("Grand Theft Auto VI", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        product.IndexOf("Grand Theft Auto 6", StringComparison.OrdinalIgnoreCase) >= 0)
                     { MessageBox.Show("Fermez le jeu puis relancez le setup pour installer le module. L’application reste installée.", "Discord Presence"); return; }
                 }
                 catch { }
@@ -171,6 +184,8 @@ internal static class Setup
                 foreach (string name in new string[] { "DiscordPresence.exe", "DiscordPresenceData.asi", "ViceHook.dll", "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md" })
                     if (Resource(name).Length == 0) throw new InvalidDataException(name);
                 if (Languages.Codes.Length != Languages.Names.Length || Languages.Codes.Length < 20) throw new InvalidDataException("Languages");
+                foreach (string name in new string[] { "larp", "darner", "victory", "vodka-launcher", "gimzzy" })
+                    if (!KnownLauncher(name)) throw new InvalidDataException("Launcher detection");
             }
             catch { Environment.ExitCode = 1; }
             return;
@@ -219,7 +234,7 @@ internal static class Setup
             using (var key = Registry.CurrentUser.CreateSubKey(Key))
             {
                 key.SetValue("DisplayName", "Discord Presence");
-                key.SetValue("DisplayVersion", BuildVersion.Value);
+                key.SetValue("DisplayVersion", BuildVersion.Display);
                 key.SetValue("UninstallString", "\"" + Uninstaller + "\" --uninstall");
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);

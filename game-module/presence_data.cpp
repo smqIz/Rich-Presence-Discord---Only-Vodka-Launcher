@@ -4,8 +4,13 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include "../src/game_language.h"
 
 static wchar_t destination[MAX_PATH];
+static const char *current_language = nullptr;
+static void write_language(FILE *f) {
+    if (current_language) fprintf(f, ",\"language\":\"%s\"", current_language);
+}
 
 // Match only explicitly recognized model names. Unknown models stay unnamed.
 static uint32_t model_hash(const char *s) {
@@ -52,7 +57,8 @@ static void publish_pause() {
     if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
     FILE *f = nullptr;
     if (_wfopen_s(&f, tmp, L"wb") || !f) return;
-    fputs("{\"activity\":{\"mode\":\"pause_menu\"}}\n", f);
+    fputs("{\"activity\":{\"mode\":\"pause_menu\"}", f);
+    write_language(f); fputs("}\n", f);
     if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
 }
 static void publish_loading() {
@@ -60,10 +66,14 @@ static void publish_loading() {
     if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
     FILE *f = nullptr;
     if (_wfopen_s(&f, tmp, L"wb") || !f) return;
-    fputs("{\"activity\":{\"mode\":\"loading\"}}\n", f);
+    fputs("{\"activity\":{\"mode\":\"loading\"}", f);
+    write_language(f); fputs("}\n", f);
     if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
 }
 static void publish() {
+    constexpr uint64_t language_native = 0x397CA033246E825Aull;
+    current_language = nativeExists(language_native) ?
+        game_language_code(LOCALIZATION::GET_CURRENT_LANGUAGE()) : nullptr;
     if (pause_open()) { publish_pause(); return; }
     Ped player = PLAYER::PLAYER_PED_ID();
     if (!player.valid()) {
@@ -98,7 +108,7 @@ static void publish() {
     if (wanted >= 0 && wanted <= 5) { fprintf(f, "%s\"wanted\":%d", comma ? "," : "", wanted); comma = true; }
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         fprintf(f, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute);
-    fputs("}}\n", f);
+    fputs("}", f); write_language(f); fputs("}\n", f);
     if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
 }
 static void script_main() {

@@ -3,8 +3,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
 $items = @(
-    @{Name='jason'; File='jason-full.jpg'; X=420; Y=0; Size=600},
-    @{Name='lucia'; File='lucia-full.jpg'; X=660; Y=0; Size=600}
+    @{Name='jason'; File='jason-full.jpg'; X=420; Y=0; Size=600}
 )
 foreach ($item in $items) {
     $image = [Drawing.Image]::FromFile((Join-Path $SourceDirectory $item.File))
