@@ -70,7 +70,6 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <section class="panel"><div class="section-head"><div class="icon"><svg><use href="#pulse"/></svg></div><span class="eyebrow">Connexion</span></div><h2>Suivi automatique</h2><p class="muted" id="status" role="status">Recherche du jeu en cours.</p></section>
 <section class="panel"><div class="section-head"><div class="icon"><svg><use href="#pin"/></svg></div><span class="eyebrow">Localisation</span></div><h2 id="location">Leonida</h2><p class="muted" id="feed">Recherche de la position.</p><p class="muted" id="coordinates" hidden></p></section>
 </div>
-<div class="actions"><button class="primary" id="preview">Tester la présence</button><button id="check">Vérifier Discord</button><button id="refresh">Actualiser</button></div>
 <p class="feedback" id="feedback" role="status"></p>
 <section class="panel preferences">
 <div class="eyebrow">Facultatif</div><h2>Personnaliser la carte Discord</h2>
@@ -115,6 +114,28 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <footer>Identifiant intégré · Discord de bureau et partage d’activité requis · Projet communautaire non officiel</footer>
 </main>
 <script>
+const uiLocales=__UI_LOCALES__;
+let uiLanguage='fr';
+const tr=s=>uiLocales[uiLanguage]?.[s]||s;
+const staticTexts=[];
+const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+while(walker.nextNode()){
+ const n=walker.currentNode;
+ if(!n.parentElement?.closest('script,style,svg')&&n.textContent.trim())
+  staticTexts.push([n,n.textContent]);
+}
+const localizedAttributes=[...document.querySelectorAll('[placeholder],[aria-label]')].flatMap(n=>
+ ['placeholder','aria-label'].filter(a=>n.hasAttribute(a)).map(a=>[n,a,n.getAttribute(a)]));
+function localize(code){
+ if(!code||code===uiLanguage||!uiLocales[code])return;
+ uiLanguage=code;document.documentElement.lang=code;
+ document.documentElement.dir=code==='ar'?'rtl':'ltr';
+ for(const [n,original] of staticTexts){
+  const key=original.trim(),value=tr(key);
+  n.textContent=original.replace(key,value);
+ }
+ for(const [n,a,original] of localizedAttributes)n.setAttribute(a,tr(original));
+}
 const el=id=>document.getElementById(id);
 const portraitArt={jason:'__JASON_ART__',lucia:'__LUCIA_ART__'};
 const send=m=>window.chrome?.webview?.postMessage(m);
@@ -135,7 +156,6 @@ el('savePrefs').onclick=()=>{
  const flags=options.reduce((n,x)=>n+(x.checked?Number(x.dataset.flag):0),0);
  send('prefs:'+flags+':'+Number(el('compact').checked)+':'+[el('prefix').value,el('line2').value,el('line3').value].join('\x1f'));
 };
-el('preview').onclick=()=>send('preview');el('check').onclick=()=>send('check');el('refresh').onclick=()=>send('refresh');
 el('update').onclick=()=>send('update');
 el('support').onclick=()=>send('support');
 const examples={
@@ -151,24 +171,25 @@ map:['Dans les menus','Navigation sur la carte']
 el('scenes').onclick=e=>{
  const b=e.target.closest('button[data-scene]');if(!b)return;
  for(const x of el('scenes').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));
- const v=examples[b.dataset.scene];el('exampleDetails').textContent=v[0];el('exampleState').textContent=v[1];
+ const v=examples[b.dataset.scene];el('exampleDetails').textContent=tr(v[0]);el('exampleState').textContent=tr(v[1]);
 };
 window.chrome?.webview?.addEventListener('message',e=>{
  const d=e.data;if(!d||typeof d!=='object')return;
+ localize(d.effectiveLanguage);
  if(!languageLoaded&&d.language){el('language').value=d.language;languageLoaded=true;}
  const languageName=languageNames.find(x=>x[0]===d.effectiveLanguage)?.[1]||d.effectiveLanguage||'';
- const sourceNames={game:'Jeu / Game',windows:'Windows',manual:'Choix / Manual'};
+ const sourceNames={game:tr('Jeu'),windows:'Windows',manual:tr('Choix')};
  el('languageStatus').textContent=languageName+' · '+(sourceNames[d.languageSource]||'');
- el('updateStatus').textContent=d.update?.startsWith('available:')?'⚠ Faites la nouvelle mise à jour / Please update '+d.update.slice(10):d.update?.startsWith('current:')?'À jour / Up to date':d.update==='error'?'Vérification indisponible / Check unavailable':'';
+ el('updateStatus').textContent=d.update?.startsWith('available:')?'⚠ '+tr('Mise à jour disponible')+' '+d.update.slice(10):d.update?.startsWith('current:')?tr('À jour'):d.update==='error'?tr('Vérification indisponible'):'';
  el('update').classList.toggle('primary',Boolean(d.update?.startsWith('available:')));
  if(!prefsLoaded&&Number.isInteger(d.flags)){showPrefs(d.flags,d.compact,d.prefix,d.line2,d.line3);prefsLoaded=true;}
  el('details').textContent=d.details||'En attente du jeu';el('state').textContent=d.state||'Les informations apparaîtront ici.';
- el('status').textContent=d.status||'En attente';el('feed').textContent=d.feed||'Source indisponible.';
+ el('status').textContent=tr(d.status||'En attente');el('feed').textContent=tr(d.feed||'Source de jeu introuvable.');
  el('location').textContent=d.location||'Leonida';
  document.querySelector('.cover>img').hidden=!(d.flags&512);
  el('coordinates').textContent=d.coordinates||'';el('coordinates').hidden=!d.coordinates;
  const active=/présence Discord active|aperçu Discord actif/i.test(d.status||'');
- el('badge').classList.toggle('on',active);el('badgeText').textContent=active?'Discord actif':'En attente';
+ el('badge').classList.toggle('on',active);el('badgeText').textContent=tr(active?'Discord actif':'En attente');
  const portrait=(d.character||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  const avatar=el('avatar');avatar.replaceChildren();
  if((d.flags&512)&&(d.flags&4)&&portraitArt[portrait]){const img=document.createElement('img');img.src=portraitArt[portrait];img.alt=d.character;avatar.append(img);}
@@ -178,10 +199,10 @@ window.chrome?.webview?.addEventListener('message',e=>{
   if(!value || (label==='Recherche' && value==='0'))continue;
   const c=document.createElement('span');c.className='chip';
   if(label==='Recherche'&&/^[1-6]$/.test(value)){c.classList.add('stars');c.textContent='★'.repeat(Number(value));c.setAttribute('aria-label','Niveau de recherche : '+value);}
-  else {const modes={on_foot:'À pied',driving:'Conduite',vehicle:'À bord d’un véhicule',boat:'Navigation',flying:'Vol',helicopter:'Hélicoptère',swimming:'Natation',pause_menu:'Menu pause',main_menu:'Menu principal',loading:'Chargement'};c.textContent=label+' · '+(label==='Activité'?(modes[value]||value):value);}
+  else {const modes={on_foot:'À pied',driving:'Conduite',vehicle:'À bord d’un véhicule',boat:'Navigation',flying:'Vol',helicopter:'Hélicoptère',swimming:'Natation',pause_menu:'Menu pause',main_menu:'Menu principal',loading:'Chargement'};c.textContent=tr(label)+' · '+(label==='Activité'?tr(modes[value]||value):value);}
   chips.append(c);
  }
- if(d.feedback)el('feedback').textContent=d.feedback;
+ if(d.feedback)el('feedback').textContent=tr(d.feedback);
 });
 send('refresh');
 </script>

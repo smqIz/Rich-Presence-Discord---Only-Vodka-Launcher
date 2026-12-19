@@ -17,8 +17,8 @@ static const wchar_t *language_source = L"windows";
 static wchar_t data_file[MAX_PATH];
 static HANDLE pipe = INVALID_HANDLE_VALUE;
 static int discord_error;
+static int optional_assets_rejected;
 static ULONGLONG started, sent;
-static ULONGLONG preview_until;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256];
 static wchar_t last_character[100];
@@ -59,6 +59,12 @@ static int launcher_process_name(const wchar_t *name) {
            contains_title(name, L"vodka");
 }
 typedef struct { DWORD pid; int found; } GameWindowCheck;
+/* Some launchers render the game in their own process and append performance
+   counters to the window title. A launcher window alone is not gameplay. */
+static int performance_game_title(const wchar_t *title) {
+    return contains_title(title, L"fps") &&
+           (contains_title(title, L"ms/frame") || contains_title(title, L"draws/frame"));
+}
 static BOOL CALLBACK check_game_window(HWND window, LPARAM data) {
     GameWindowCheck *check = (GameWindowCheck *)data;
     DWORD pid = 0;
@@ -68,7 +74,7 @@ static BOOL CALLBACK check_game_window(HWND window, LPARAM data) {
     GetWindowTextW(window, title, 128); GetClassNameW(window, cls, 128);
     if (!_wcsicmp(cls, L"sgaWindowClass") || !_wcsicmp(title, L"Grand Theft Auto VI") ||
         !_wcsicmp(title, L"Grand Theft Auto 6") || !_wcsicmp(title, L"GTA VI") ||
-        !_wcsicmp(title, L"GTA 6")) {
+        !_wcsicmp(title, L"GTA 6") || performance_game_title(title)) {
         check->found = 1; return FALSE;
     }
     return TRUE;
@@ -197,6 +203,7 @@ static int game_executable_running(void) {
             }
         }
         if (game_process_name(name)) found = 1;
+        else if (launcher_process_name(name) && game_window_owned_by(entry.th32ProcessID)) found = 1;
         else if (!launcher_process_name(name) && detect_product(entry.th32ProcessID, name)) found = 1;
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
@@ -239,13 +246,42 @@ static int read_all(void *p, DWORD size) {
     }
     return 1;
 }
+static int rpc_string_field(const char *json, const char *key, char *out, size_t cap) {
+    char quoted[64];
+    if (!cap || snprintf(quoted, sizeof quoted, "\"%s\"", key) < 0) return 0;
+    const char *p = strstr(json, quoted);
+    if (!p) return 0;
+    p += strlen(quoted);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    if (*p++ != ':') return 0;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    if (*p++ != '"') return 0;
+    size_t n = 0;
+    while (*p && *p != '"' && *p != '\\' && n + 1 < cap) out[n++] = *p++;
+    if (*p != '"') return 0;
+    out[n] = 0;
+    return 1;
+}
 static int frame(DWORD op, const char *json, char *reply, DWORD capacity) {
     DWORD header[2] = {op, (DWORD)strlen(json)};
-    if (!write_all(header, 8) || !write_all(json, header[1]) || !read_all(header, 8)) return 0;
-    if (header[0] != 1 || header[1] >= capacity) return 0;
-    if (!read_all(reply, header[1])) return 0;
-    reply[header[1]] = 0;
-    return 1;
+    char expected[64] = {}, received[64] = {};
+    int match_nonce = op == 1 && rpc_string_field(json, "nonce", expected, sizeof expected);
+    if (!write_all(header, 8) || !write_all(json, header[1])) return 0;
+    /* Discord may send dispatches or pings before the command response. */
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        if (!read_all(header, 8) || header[1] >= capacity) return 0;
+        if (!read_all(reply, header[1])) return 0;
+        reply[header[1]] = 0;
+        if (header[0] == 3) {
+            DWORD pong[2] = {4, header[1]};
+            if (!write_all(pong, 8) || !write_all(reply, header[1])) return 0;
+            continue;
+        }
+        if (header[0] != 1) return 0;
+        if (!match_nonce || (rpc_string_field(reply, "nonce", received, sizeof received) &&
+                             !strcmp(expected, received))) return 1;
+    }
+    return 0;
 }
 static void disconnect(void) {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
@@ -272,6 +308,7 @@ static int connect_discord(const wchar_t *id) {
         disconnect(); return 0;
     }
     discord_error = 0;
+    optional_assets_rejected = 0;
     wcscpy_s(connected_id, 64, id);
     return 1;
 }
@@ -620,7 +657,6 @@ static void tick(void) {
     int was_running = game_found;
     game_found = executable_found;
     if (game_exit_detected(was_running, game_found)) {
-        preview_until = 0;
         clear_presence();
     }
     /* Explicit choices take priority. Auto follows the game when a fresh
@@ -629,7 +665,7 @@ static void tick(void) {
         GameFeed language_feed; load_game_feed(&language_feed);
         update_presence_language(&language_feed, game_found);
     } else language_source = L"manual";
-    if (!game_found && GetTickCount64() >= preview_until) {
+    if (!game_found) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
     if (!started) started = (ULONGLONG)time(NULL);
@@ -650,7 +686,7 @@ static void tick(void) {
     if (!sent || now - sent >= 15000 ||
         (now - sent >= 2000 && (wcscmp(details, last_details) || wcscmp(state, last_state) ||
                                 wcscmp(character, last_character) || prefs.flags != last_flags))) {
-        char location[2048], state8[2048], json[6000], reply[8192];
+        char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[1200];
         const char *portrait = "", *portrait_name = "";
         if ((prefs.flags & PREF_CHARACTER) && !_wcsicmp(character, L"Jason")) { portrait = "jason"; portrait_name = "Jason"; }
@@ -667,18 +703,28 @@ static void tick(void) {
         if (prefs.flags & PREF_TIMER) snprintf(timer, sizeof timer, ",\"timestamps\":{\"start\":%llu}", started);
         if (prefs.flags & PREF_BUTTON) snprintf(button, sizeof button,
             ",\"buttons\":[{\"label\":\"GTA VI Discord Presence\",\"url\":\"https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest\"}]");
+        if (optional_assets_rejected) asset[0] = button[0] = 0;
         if (!json_text(details, location, sizeof location) || !json_text(state, state8, sizeof state8)) return;
         snprintf(json, sizeof json,
             "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s%s%s}},\"nonce\":\"%llu\"}",
             GetCurrentProcessId(), location, state8, timer, asset, button, now);
-        if (!frame(1, json, reply, sizeof reply) || strstr(reply, "\"ERROR\"")) {
+        int accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
+        if (!accepted && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected) {
+            /* Keep the activity usable if Discord rejects optional assets or buttons. */
+            optional_assets_rejected = 1;
+            snprintf(json, sizeof json,
+                "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s}},\"nonce\":\"%llu\"}",
+                GetCurrentProcessId(), location, state8, timer, now);
+            accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
+        }
+        if (!accepted) {
             disconnect(); SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
         }
         sent = now;
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
     }
-    SetWindowTextW(status, game_found ? L"Présence Discord active." : L"Aperçu Discord actif pendant 60 secondes.");
+    SetWindowTextW(status, L"Présence Discord active.");
 }
 static HWND control(const wchar_t *cls, const wchar_t *text, DWORD style,
                     int x, int y, int w, int h, int id) {
@@ -732,7 +778,6 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMMAND:
         if (LOWORD(wp) == 4) save_settings();
         if (LOWORD(wp) == 5) DestroyWindow(w);
-        if (LOWORD(wp) == 6) { preview_until = GetTickCount64() + 60000; sent = 0; tick(); }
         if (LOWORD(wp) == 7) edit_details();
         return 0;
     case WM_TIMER: tick(); return 0;

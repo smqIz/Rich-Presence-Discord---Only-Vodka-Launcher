@@ -16,7 +16,6 @@ extern "C" {
 int bridge_initialize(void);
 int bridge_self_test(void);
 void bridge_tick(void);
-void bridge_preview(void);
 int bridge_save(const wchar_t *);
 int bridge_check_discord(void);
 const wchar_t *bridge_language(void);
@@ -42,7 +41,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.5.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.6.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -111,6 +110,7 @@ static void publish(const wchar_t *feedback = L"") {
         L",\"languageSource\":" + quote(bridge_language_source()) + L"}";
     web->PostWebMessageAsJson(json.c_str());
 }
+static bool restart_requested = false;
 static void resize_web() {
     if (!controller) return;
     RECT r; GetClientRect(host, &r); controller->put_Bounds(r);
@@ -126,6 +126,17 @@ static std::wstring resource_html() {
     if (!length) return {};
     std::wstring out(length, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, bytes, size, &out[0], length);
+    HRSRC locales = FindResourceW(NULL, MAKEINTRESOURCEW(106), RT_RCDATA);
+    if (!locales) return {};
+    const char *localeBytes = (const char *)LockResource(LoadResource(NULL, locales));
+    int localeSize = (int)SizeofResource(NULL, locales);
+    int localeLength = localeBytes ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, localeBytes, localeSize, NULL, 0) : 0;
+    if (!localeLength) return {};
+    std::wstring localeJson(localeLength, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, localeBytes, localeSize, &localeJson[0], localeLength);
+    size_t localePos = out.find(L"__UI_LOCALES__");
+    if (localePos == std::wstring::npos) return {};
+    out.replace(localePos, wcslen(L"__UI_LOCALES__"), localeJson);
     const wchar_t *tokens[] = {L"__GTA_VI_ART__", L"__JASON_ART__", L"__LUCIA_ART__"};
     const wchar_t *files[] = {L"gta-vi.png", L"jason.png", L"lucia.png"};
     for (int i = 0; i < 3; ++i) {
@@ -151,7 +162,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.3.5", parent) < 0) return false;
+        swprintf_s(directory, capacity, L"%s\\ui-2.3.6", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -197,8 +208,7 @@ static void start_web() {
                     LPWSTR raw = NULL;
                     if (FAILED(args->TryGetWebMessageAsString(&raw)) || !raw) return S_OK;
                     std::wstring msg(raw); CoTaskMemFree(raw);
-                    if (msg == L"preview") { bridge_preview(); publish(); }
-                    else if (msg == L"update") { run_updater(true); }
+                    if (msg == L"update") { run_updater(true); }
                     else if (msg == L"support") {
                         HINSTANCE result = ShellExecuteW(host, L"open", L"https://ko-fi.com/smqked_", NULL, NULL, SW_SHOWNORMAL);
                         if ((INT_PTR)result <= 32)
@@ -206,7 +216,8 @@ static void start_web() {
                     }
                     else if (msg.rfind(L"language:", 0) == 0) {
                         int ok = bridge_set_language(msg.c_str()+9);
-                        publish(ok ? L"Langue enregistrée / Language saved." : L"Échec / Could not save language.");
+                        if (ok) { restart_requested = true; PostMessageW(host, WM_CLOSE, 0, 0); }
+                        else publish(L"Échec / Could not save language.");
                     }
                     else if (msg == L"refresh") { bridge_tick(); publish(); }
                     else if (msg == L"check") {
@@ -298,5 +309,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     ShowWindow(host, wcsstr(args, L"--background") ? SW_HIDE : show); UpdateWindow(host);
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
-    CoUninitialize(); CloseHandle(instance_lock); return (int)msg.wParam;
+    CoUninitialize(); CloseHandle(instance_lock);
+    if (restart_requested) {
+        wchar_t executable[MAX_PATH] = {};
+        if (GetModuleFileNameW(NULL, executable, MAX_PATH))
+            ShellExecuteW(NULL, L"open", executable, NULL, NULL, SW_SHOWNORMAL);
+    }
+    return (int)msg.wParam;
 }

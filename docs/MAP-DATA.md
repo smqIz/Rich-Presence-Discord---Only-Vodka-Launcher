@@ -31,3 +31,7 @@ Exemple de structure
     }
 
 Le module fourni produit ce flux pour le build pris en charge par ViceHook. La détection d’un exécutable seul ne révèle pas les interactions. Les données absentes ne peuvent pas être récupérées par la recherche cartographique.
+
+## Additional community places
+
+Nine additional named places are adapted from [Open GTA 6 Map](https://github.com/fbritoferreira/gta6) by fbritoferreira, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map units are converted to game coordinates and rounded. These community points are approximate and do not establish interior boundaries.

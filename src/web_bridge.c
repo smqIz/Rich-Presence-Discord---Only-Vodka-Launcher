@@ -74,10 +74,6 @@ int bridge_set_language(const wchar_t *code) {
     if (engine) tick();
     return 1;
 }
-void bridge_preview(void) {
-    if (!engine) return;
-    preview_until = GetTickCount64() + 60000; sent = 0; tick();
-}
 int bridge_save(const wchar_t *id) {
     if (!engine || !valid_id(id)) return 0;
     SetWindowTextW(id_box, id); save_settings(); return 1;
@@ -149,18 +145,19 @@ void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
     if (!location[0] && feed.positioned) {
         const Landmark *nearby = nearest_landmark(feed.x, feed.y, 60);
         if (nearby) {
-            append_part(location, 256, L"Près de", L" ");
+            append_part(location, 256, translate(L"Près de"), L" ");
             append_part(location, 256, nearby->name, L" ");
             append_part(location, 256, nearby->area, L" · ");
         } else {
             nearby = nearest_area_landmark(feed.x, feed.y, 500);
             if (nearby) {
-                append_part(location, 256, L"Secteur de", L" ");
+                append_part(location, 256, translate(L"Secteur de"), L" ");
                 append_part(location, 256, nearby->area, L" ");
             }
         }
     }
 }
 void bridge_shutdown(void) {
+    clear_presence();
     if (engine) { DestroyWindow(engine); engine = NULL; }
 }
