@@ -111,7 +111,7 @@ static void write_defaults(void) {
     if (GetFileAttributesA(g_ini) != INVALID_FILE_ATTRIBUTES) return;
     const char *f = g_ini;
     WritePrivateProfileStringA("discord", "client_id", "", f);
-    WritePrivateProfileStringA("presence", "details", "{pin} {zone}", f);
+    WritePrivateProfileStringA("presence", "details", "{pin} {location}", f);
     WritePrivateProfileStringA("presence", "state", "En jeu - Playing via VODKA", f);
     WritePrivateProfileStringA("presence", "large_image", "gta6", f);
     WritePrivateProfileStringA("presence", "large_text", "Grand Theft Auto VI - {zone}", f);
