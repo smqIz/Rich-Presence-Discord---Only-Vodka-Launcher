@@ -415,14 +415,6 @@ static int generic_vehicle_name(const wchar_t *name) {
            !_wcsicmp(name, L"véhicule") || !_wcsicmp(name, L"unknown") ||
            !_wcsicmp(name, L"vehicle unknown");
 }
-/* Map landmarks sometimes end in a single-letter road segment. Keep that
-   segment in the full tooltip and omit it from the compact Discord line. */
-static void shorten_location_suffix(wchar_t *name) {
-    size_t n = wcslen(name);
-    if (n >= 4 && name[n-4] == L' ' && name[n-3] == L'-' &&
-        name[n-2] == L' ' && name[n-1] >= L'A' && name[n-1] <= L'Z')
-        name[n-4] = 0;
-}
 static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
@@ -643,25 +635,26 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     details[0] = 0;
     state[0] = 0;
     int location_activity = 0;
-    const wchar_t *location_area = NULL;
     if (m[0]) {
         append_part(details, dc, translate(L"🎯 Mission"), L" · ");
         append_part(details, dc, m, L" · ");
     } else if (location[0]) {
-        /* Activity and place share the first line. Keep the area for the
-           second line after the character and clock. */
+        /* Reserve the first Discord line for the place. Move the area to the
+           second line when the map provides both a landmark and an area. */
         wchar_t *area = (location[0] == L'X' && location[1] == L' ') ? NULL : wcsstr(location, L" · ");
         if (area) {
             *area = 0;
-            location_area = area + 3;
+            area += 3;
         }
-        shorten_location_suffix(location);
-        if (!prefs.compact) append_part(details, dc, a, L" · ");
+        /* Keep place names intact. Discord can truncate a line visually;
+           the full location remains available on the image tooltip. */
         append_part(details, dc, location, L" · ");
+        if (area) append_part(state, sc, area, L" · ");
         location_activity = 1;
     } else {
         append_part(details, dc, a, L" · ");
     }
+    if (location_activity) append_part(state, sc, a, L" · ");
     if (ch[0]) {
         wchar_t character_label[200] = L"";
         append_part(character_label, 200, translate(L"Incarne"), L" ");
@@ -669,15 +662,11 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         append_part(state, sc, character_label, L" · ");
     }
     append_part(state, sc, w, L" · ");
-    /* Put short, useful fields before longer activity descriptions, which
-       Discord may truncate in narrow profile cards. */
+    if (m[0]) append_part(state, sc, location, L" · ");
+    append_part(state, sc, v, L" · ");
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
-    if (location_area) append_part(state, sc, location_area, L" · ");
-    if ((location_activity && prefs.compact) || m[0]) append_part(state, sc, a, L" · ");
-    if (m[0]) append_part(state, sc, location, L" · ");
-    append_part(state, sc, v, L" · ");
     if (prefs.flags & PREF_WEATHER) append_part(state, sc, feed.weather, L" · ");
     if (prefs.flags & PREF_SESSION) append_part(state, sc, feed.session, L" · ");
     if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion) {
