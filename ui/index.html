@@ -70,11 +70,11 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <section class="panel"><div class="section-head"><div class="icon"><svg><use href="#pulse"/></svg></div><span class="eyebrow">Connexion</span></div><h2>Suivi automatique</h2><p class="muted" id="status" role="status">Recherche du jeu en cours.</p></section>
 <section class="panel"><div class="section-head"><div class="icon"><svg><use href="#pin"/></svg></div><span class="eyebrow">Localisation</span></div><h2 id="location">Leonida</h2><p class="muted" id="feed">Recherche de la position.</p><p class="muted" id="coordinates" hidden></p></section>
 </div>
-<div class="actions"><button id="refresh" type="button">Actualiser</button></div>
+<div class="actions"><button id="refresh" type="button">Actualiser</button><button id="launchers" type="button">Configurer un autre lanceur</button></div>
 <p class="feedback" id="feedback" role="status"></p>
 <section class="panel preferences">
 <div class="eyebrow">Facultatif</div><h2>Personnaliser la carte Discord</h2>
-<div class="language-row"><label for="language">Langue de présence / Presence language</label><select id="language"><option value="auto">Auto — Game / Windows</option></select></div>
+<div class="language-row"><label for="language">Langue de présence</label><select id="language"><option value="auto">Auto — Game / Windows</option></select></div>
 <p class="muted" id="languageStatus" role="status"></p>
 <p class="muted">Le suivi reste automatique. Choisissez les éléments visibles sur votre profil.</p>
 <div class="pref-actions"><button class="scene" id="full">Automatique complet</button><button class="scene" id="essential">Essentiel</button></div>
@@ -118,7 +118,8 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 const uiLocales=__UI_LOCALES__;
 let uiLanguage='fr';
 const refreshLabels={fr:'Actualiser',en:'Refresh',de:'Aktualisieren',es:'Actualizar',it:'Aggiorna',pt:'Atualizar',pl:'Odśwież',ru:'Обновить',uk:'Оновити',ja:'更新',ko:'새로 고침','zh-CN':'刷新','zh-TW':'重新整理',tr:'Yenile',nl:'Vernieuwen',sv:'Uppdatera',da:'Opdater',fi:'Päivitä',cs:'Obnovit',hu:'Frissítés',ro:'Reîmprospătează',vi:'Làm mới',ar:'تحديث',hi:'ताज़ा करें','es-MX':'Actualizar'};
-const tr=s=>s==='Actualiser'?(refreshLabels[uiLanguage]||s):(uiLocales[uiLanguage]?.[s]||s);
+const launcherLabels={fr:'Configurer un autre lanceur',en:'Configure another launcher',de:'Weiteren Launcher konfigurieren',es:'Configurar otro lanzador',it:'Configura un altro launcher',pt:'Configurar outro launcher',pl:'Skonfiguruj inny launcher',ru:'Настроить другой лаунчер',uk:'Налаштувати інший лаунчер',ja:'別のランチャーを設定',ko:'다른 런처 설정','zh-CN':'配置其他启动器','zh-TW':'設定其他啟動器',tr:'Başka başlatıcıyı yapılandır',nl:'Andere launcher instellen',sv:'Konfigurera en annan startare',da:'Konfigurer en anden launcher',fi:'Määritä toinen käynnistin',cs:'Nastavit jiný spouštěč',hu:'Másik indító beállítása',ro:'Configurează alt lansator',vi:'Cấu hình trình khởi chạy khác',ar:'إعداد مشغّل آخر',hi:'दूसरा लॉन्चर सेट करें','es-MX':'Configurar otro lanzador'};
+const tr=s=>s==='Actualiser'?(refreshLabels[uiLanguage]||s):s==='Configurer un autre lanceur'?(launcherLabels[uiLanguage]||launcherLabels.en):(uiLocales[uiLanguage]?.[s]||uiLocales.en?.[s]||s);
 const staticTexts=[];
 const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
 while(walker.nextNode()){
@@ -144,7 +145,11 @@ const send=m=>window.chrome?.webview?.postMessage(m);
 const languageNames=[["fr","Français"],["en","English"],["de","Deutsch"],["es","Español"],["it","Italiano"],["pt","Português"],["pl","Polski"],["ru","Русский"],["uk","Українська"],["ja","日本語"],["ko","한국어"],["zh-CN","简体中文"],["zh-TW","繁體中文"],["tr","Türkçe"],["nl","Nederlands"],["sv","Svenska"],["da","Dansk"],["fi","Suomi"],["cs","Čeština"],["hu","Magyar"],["ro","Română"],["vi","Tiếng Việt"],["ar","العربية"],["hi","हिन्दी"],["es-MX","Español (México)"]];
 for(const [code,name] of languageNames){const option=document.createElement('option');option.value=code;option.textContent=name;el('language').append(option);}
 let languageLoaded=false;
-el('language').onchange=()=>send('language:'+el('language').value);
+el('language').onchange=()=>{
+ const code=el('language').value;
+ if(code!=='auto')localize(code);
+ send('language:'+code);
+};
 let prefsLoaded=false;
 const options=[...document.querySelectorAll('[data-flag]')];
 function showPrefs(flags,compact,prefix,line2='',line3=''){
@@ -160,6 +165,7 @@ el('savePrefs').onclick=()=>{
 };
 el('update').onclick=()=>send('update');
 el('refresh').onclick=()=>send('refresh');
+el('launchers').onclick=()=>send('configure-launchers');
 el('support').onclick=()=>send('support');
 el('mapCredit').onclick=()=>send('mapCredit');
 const examples={
@@ -179,7 +185,7 @@ el('scenes').onclick=e=>{
 };
 window.chrome?.webview?.addEventListener('message',e=>{
  const d=e.data;if(!d||typeof d!=='object')return;
- localize(d.effectiveLanguage);
+ localize(d.effectiveLanguage||((d.language&&d.language!=='auto')?d.language:null));
  if(!languageLoaded&&d.language){el('language').value=d.language;languageLoaded=true;}
  const languageName=languageNames.find(x=>x[0]===d.effectiveLanguage)?.[1]||d.effectiveLanguage||'';
  const sourceNames={game:tr('Jeu'),windows:'Windows',manual:tr('Choix')};

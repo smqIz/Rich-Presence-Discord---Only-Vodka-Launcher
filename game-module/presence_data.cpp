@@ -1,15 +1,38 @@
-// Game scripting module for the ViceHook 0.9 SDK. No zone calibration or hotkeys.
+// Game scripting module for the ViceHook SDK. No zone calibration or hotkeys.
 #include "natives.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <cstdarg>
 #include "../src/game_language.h"
 
 static wchar_t destination[MAX_PATH];
 static const char *current_language = nullptr;
-static void write_language(FILE *f) {
-    if (current_language) fprintf(f, ",\"language\":\"%s\"", current_language);
+static bool append_json(char *buffer, size_t capacity, const char *format, ...) {
+    size_t used = strlen(buffer);
+    if (used >= capacity) return false;
+    va_list args;
+    va_start(args, format);
+    int n = vsnprintf(buffer + used, capacity - used, format, args);
+    va_end(args);
+    return n >= 0 && (size_t)n < capacity - used;
+}
+// Keep the feed fresh without rewriting unchanged state on every sample.
+static void write_status(const char *json) {
+    static char previous[1024] = {};
+    static ULONGLONG last_write = 0;
+    ULONGLONG now = GetTickCount64();
+    if (!strcmp(previous, json) && now >= last_write && now - last_write < 1500) return;
+    wchar_t tmp[MAX_PATH + 8];
+    if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, tmp, L"wb") || !f) return;
+    bool written = fputs(json, f) >= 0 && fputc('\n', f) != EOF;
+    if (fclose(f) == 0 && written && MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING)) {
+        strcpy_s(previous, json);
+        last_write = now;
+    }
 }
 
 // Match only explicitly recognized model names. Unknown models stay unnamed.
@@ -50,29 +73,21 @@ static const char *vehicle_name(Hash model) {
 // exposes the handler; an absent handler leaves the activity unknown.
 static bool pause_open() {
     constexpr uint64_t id = 0xB0034A223497FFCBull;
-    return nativeExists(id) && vh::invoke<BOOL>(id);
+    static const bool available = nativeExists(id);
+    return available && vh::invoke<BOOL>(id);
 }
-static void publish_pause() {
-    wchar_t tmp[MAX_PATH + 8];
-    if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
-    FILE *f = nullptr;
-    if (_wfopen_s(&f, tmp, L"wb") || !f) return;
-    fputs("{\"activity\":{\"mode\":\"pause_menu\"}", f);
-    write_language(f); fputs("}\n", f);
-    if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
+static void publish_menu(const char *mode) {
+    char json[256] = {};
+    if (!append_json(json, sizeof json, "{\"activity\":{\"mode\":\"%s\"}", mode)) return;
+    if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;
+    if (append_json(json, sizeof json, "}")) write_status(json);
 }
-static void publish_loading() {
-    wchar_t tmp[MAX_PATH + 8];
-    if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
-    FILE *f = nullptr;
-    if (_wfopen_s(&f, tmp, L"wb") || !f) return;
-    fputs("{\"activity\":{\"mode\":\"loading\"}", f);
-    write_language(f); fputs("}\n", f);
-    if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
-}
+static void publish_pause() { publish_menu("pause_menu"); }
+static void publish_loading() { publish_menu("loading"); }
 static void publish() {
     constexpr uint64_t language_native = 0x397CA033246E825Aull;
-    current_language = nativeExists(language_native) ?
+    static const bool language_available = nativeExists(language_native);
+    current_language = language_available ?
         game_language_code(LOCALIZATION::GET_CURRENT_LANGUAGE()) : nullptr;
     if (pause_open()) { publish_pause(); return; }
     Ped player = PLAYER::PLAYER_PED_ID();
@@ -96,27 +111,26 @@ static void publish() {
     } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     int wanted = PLAYER::GET_PLAYER_WANTED_LEVEL(player);
-    wchar_t tmp[MAX_PATH + 8];
-    if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
-    FILE *f = nullptr;
-    if (_wfopen_s(&f, tmp, L"wb") || !f) return;
-    fprintf(f, "{\"position\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f},\"activity\":{", pos.x, pos.y, pos.z);
+    char json[1024] = {};
+    if (!append_json(json, sizeof json, "{\"position\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f},\"activity\":{", pos.x, pos.y, pos.z)) return;
     bool comma = false;
-    if (mode) { fprintf(f, "\"mode\":\"%s\"", mode); comma = true; }
-    if (character) { fprintf(f, "%s\"character\":\"%s\"", comma ? "," : "", character); comma = true; }
-    if (vehicle) { fprintf(f, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle); comma = true; }
-    if (wanted >= 0 && wanted <= 5) { fprintf(f, "%s\"wanted\":%d", comma ? "," : "", wanted); comma = true; }
+    if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
+    if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }
+    if (vehicle) { if (!append_json(json, sizeof json, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle)) return; comma = true; }
+    if (wanted >= 0 && wanted <= 5) { if (!append_json(json, sizeof json, "%s\"wanted\":%d", comma ? "," : "", wanted)) return; comma = true; }
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
-        fprintf(f, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute);
-    fputs("}", f); write_language(f); fputs("}\n", f);
-    if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
+        if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;
+    if (!append_json(json, sizeof json, "}")) return;
+    if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;
+    if (append_json(json, sizeof json, "}")) write_status(json);
 }
 static void script_main() {
     bool warned = false;
+    const bool supported = getGameVersion() == 1794606036u;
     for (;;) {
         // The native module is validated for this build only. Other builds
         // continue to use the desktop application's general presence.
-        if (getGameVersion() == 1794606036u) { publish(); WAIT(250); }
+        if (supported) { publish(); WAIT(500); }
         else {
             if (!warned) { logLine("DiscordPresenceData: unsupported game build"); warned = true; }
             WAIT(5000);

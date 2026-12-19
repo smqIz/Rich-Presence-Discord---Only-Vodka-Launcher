@@ -51,6 +51,7 @@ int bridge_update_preferences(unsigned flags, int compact, const wchar_t *prefix
     return 1;
 }
 void bridge_tick(void) { if (engine) tick(); }
+int bridge_game_active(void) { return game_found; }
 void bridge_refresh(void) {
     if (_wcsicmp(selected_language, L"auto")) select_language(selected_language);
     sent = 0;
@@ -76,7 +77,7 @@ int bridge_set_language(const wchar_t *code) {
     if (fclose(f)) ok = 0;
     if (!ok) return 0;
     wcscpy_s(selected_language, 32, code);
-    select_language(code); sent = 0;
+    select_language(code); language_dirty = 1;
     if (engine) tick();
     return 1;
 }

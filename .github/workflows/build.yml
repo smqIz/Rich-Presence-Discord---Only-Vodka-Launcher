@@ -12,40 +12,43 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch and verify ViceHook SDK
+      - name: Fetch and verify dependencies
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = Join-Path $env:RUNNER_TEMP 'vicehook'
+          $dir = Join-Path $env:RUNNER_TEMP 'presence-deps'
           New-Item -ItemType Directory -Force $dir | Out-Null
-          $zip = Join-Path $dir 'release.zip'
-          Invoke-WebRequest 'https://github.com/0x000NULL/vicehook/releases/download/v0.19.0/ViceHook-0.19.0-windows-x64.zip' -OutFile $zip
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '37493D61D3EF9B5B9C15F8D40140DA1C1E6BC9D5ED7D80E8D1BB5E2074A13DB9') { throw 'ViceHook checksum mismatch' }
-          Expand-Archive $zip (Join-Path $dir 'unpacked')
-          $loader = Join-Path $dir 'loader.zip'
-          Invoke-WebRequest 'https://github.com/0x000NULL/vicehook/releases/download/v0.19.0/ViceHook-loader-0.19.0-x64.zip' -OutFile $loader
-          if ((Get-FileHash $loader -Algorithm SHA256).Hash -ne '7161CFC53563B5232B22D851C470C43879B42A5719674388A4B999EC0FAF8491') { throw 'ViceHook loader checksum mismatch' }
-          Expand-Archive $loader (Join-Path $dir 'loader')
-      - name: Build and test
+          function Get-VerifiedArchive($url, $name, $sha, $destination) {
+            $file = Join-Path $dir $name
+            Invoke-WebRequest $url -OutFile $file
+            if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $sha) { throw "Checksum mismatch: $name" }
+            Expand-Archive $file (Join-Path $dir $destination)
+          }
+          Get-VerifiedArchive 'https://github.com/0x000NULL/vicehook/releases/download/v0.19.0/ViceHook-0.19.0-windows-x64.zip' 'hook.zip' '37493D61D3EF9B5B9C15F8D40140DA1C1E6BC9D5ED7D80E8D1BB5E2074A13DB9' 'hook'
+          Get-VerifiedArchive 'https://github.com/0x000NULL/vicehook/releases/download/v0.19.0/ViceHook-loader-0.19.0-x64.zip' 'loader.zip' '7161CFC53563B5232B22D851C470C43879B42A5719674388A4B999EC0FAF8491' 'loader'
+          Get-VerifiedArchive 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' 'wix.zip' '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31' 'wix'
+      - name: Build, test and package
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $release = Join-Path $env:RUNNER_TEMP 'vicehook/unpacked'
+          $dir = Join-Path $env:RUNNER_TEMP 'presence-deps'
+          $hook = Join-Path $dir 'hook'
           .\scripts\build-windows.ps1
-          .\scripts\build-game-module.ps1 -Sdk (Join-Path $release 'SDK')
-          .\scripts\build-setup.ps1 -ViceHookRelease $release -ViceHookLoader (Join-Path $env:RUNNER_TEMP 'vicehook/loader')
-          $hash = (Get-FileHash .build/DiscordPresence-Setup.exe -Algorithm SHA256).Hash
-          Set-Content .build/DiscordPresence-Setup.exe.sha256 $hash -Encoding ascii
+          .\scripts\build-game-module.ps1 -Sdk (Join-Path $hook 'SDK')
+          .\scripts\build-msi.ps1 -BuildDirectory .build -ViceHookRelease $hook -ViceHookLoader (Join-Path $dir 'loader') -WixBin (Join-Path $dir 'wix')
+          $msi = '.build/DiscordPresence-Setup.msi'
+          if (-not (Test-Path $msi)) { throw 'MSI missing' }
+          (Get-FileHash $msi -Algorithm SHA256).Hash | Set-Content "$msi.sha256" -Encoding ascii
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content VERSION -Raw).Trim())) { throw 'Tag does not match VERSION' }
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-setup
+          name: windows-msi
           include-hidden-files: true
           path: |
-            .build/DiscordPresence-Setup.exe
-            .build/DiscordPresence-Setup.exe.sha256
+            .build/DiscordPresence-Setup.msi
+            .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && (github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.1' || github.event.head_commit.message == 'Update GTA VI Discord Rich Presence 2.4.1 presentation'))
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.3'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -53,50 +56,28 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: windows-setup
+          name: windows-msi
           path: package
-      - name: Publish tagged release
+      - name: Publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            gh release create "$env:GITHUB_REF_NAME" package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --verify-tag --title "GTA VI Discord Presence $env:GITHUB_REF_NAME" --generate-notes
-          } else {
-            $notes = @'
-          GTA VI Discord Rich Presence 2.4.1
+          $notes = @'
+          GTA VI Discord Rich Presence 2.4.3
 
-          Prioritizes the location on the first Discord line, moves the area to the second line, and adds the full location to the image tooltip. Installs the game-data module into all detected compatible launcher folders. Switching between registered launchers selects the most recently updated game feed. Existing single-launcher installations remain supported.
+          Fixes mixed interface languages, including the presence-language label and immediate interface switching. Discord activity follows the saved language automatically.
 
-          Includes ViceHook 0.19.0 and its optional loader for detected GIMZZY installations that need it. Checks standard launcher folders and environment variables, preserving existing unknown loaders. The bundled module targets Xbox Series build 1.0.2.1. Other builds need a compatible provider; universal compatibility has not been verified.
+          Windows Installer package with automatic launcher discovery, a launcher selection screen and a button to configure another launcher. No ASI or DLL file picker is required.
 
-          Includes 25 languages, 3,059 community landmarks, 908 named road features, 10 estimated districts and automatic Discord presence.
+          Close the game and exit the old Discord Presence app before installing. Users upgrading from 2.4.1 must download the MSI manually once; its old updater only recognizes EXE installers. Future MSI updates are supported by the new updater.
 
-          Road database © OpenGTAMap contributors, ODbL 1.0. See docs/OPENGTAMAP.md.
+          Detailed activity requires a compatible provider. The bundled module targets Xbox Series build 1.0.2.1. Other builds can use general presence.
 
-          Verify the setup with the attached SHA-256 file.
+          Includes 25 languages, 3,059 landmarks, 908 road features and 10 estimated districts. Road database © OpenGTAMap contributors, ODbL 1.0. See docs/OPENGTAMAP.md.
+
+          Verify the MSI using the attached SHA-256 file.
           '@
-            gh release view 'v2.4.1' *> $null
-            if ($LASTEXITCODE -eq 0) {
-              gh release edit 'v2.4.1' --title "GTA VI Discord Rich Presence 2.4.1" --notes "$notes"
-            } else {
-              gh release create 'v2.4.1' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "GTA VI Discord Rich Presence 2.4.1" --notes "$notes"
-            }
-          }
+          gh release create v2.4.3 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.3' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
-      - name: Clean historical release titles
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          $releases = gh release list --limit 1000 --json tagName,name | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Release listing failed' }
-          foreach ($release in $releases) {
-            if ($release.name -match 'Please update|Faites la nouvelle mise à jour|⚠') {
-              $title = 'GTA VI Discord Rich Presence ' + ($release.tagName -replace '^v', '')
-              gh release edit $release.tagName --title $title
-              if ($LASTEXITCODE -ne 0) { throw 'Release title update failed' }
-            }
-          }

@@ -30,11 +30,11 @@ Exemples illustratifs. Les éléments réels dépendent des données du module e
 
 ## Démarrage
 
-1. Téléchargez `DiscordPresence-Setup.exe` depuis la dernière release.
+1. Téléchargez `DiscordPresence-Setup.msi` depuis la dernière release.
 2. Fermez le jeu et lancez le setup. Choisissez la langue de présence ou laissez la détection Windows.
 3. Ouvrez Discord sur ordinateur, activez le partage d’activité et lancez le jeu avec votre lanceur habituel.
 
-Le setup installe l'application et contient ViceHook ainsi que le module de données du jeu. Il recherche le dossier `mods` d'un lanceur compatible parmi les applications actives et les raccourcis Windows. Le setup installe le module dans tous les dossiers compatibles détectés. Si aucun n'est trouvé, sélectionnez le dossier manuellement. Les fichiers existants sans rapport sont conservés. Vous pouvez aussi sélectionner des mods supplémentaires. Aucun compte développeur Discord n'est requis.
+Le setup recherche les lanceurs reconnus parmi les applications actives et les raccourcis Windows. Choisissez un lanceur détecté ou indiquez son dossier si nécessaire. Le dossier `mods` est créé au besoin et les fichiers sans rapport sont conservés. Le bouton de configuration de l’application permet d’ajouter un autre lanceur plus tard. Aucun compte développeur Discord n’est requis.
 
 Le setup crée un raccourci sur le bureau vers l’application installée. L’application démarre en arrière-plan à l’ouverture de session Windows. Retrouvez-la dans le menu Démarrer.
 

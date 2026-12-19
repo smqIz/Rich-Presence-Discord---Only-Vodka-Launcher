@@ -16,6 +16,7 @@ extern "C" {
 int bridge_initialize(void);
 int bridge_self_test(void);
 void bridge_tick(void);
+int bridge_game_active(void);
 void bridge_refresh(void);
 int bridge_save(const wchar_t *);
 int bridge_check_discord(void);
@@ -34,6 +35,14 @@ void bridge_extras(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_shutdown(void);
 }
 static HWND host;
+static bool launch_setup(const wchar_t *arguments, int show) {
+    wchar_t base[MAX_PATH] = {}, path[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return false;
+    if (swprintf_s(path, L"%s\\DiscordPresence\\LauncherManager.exe", base) < 0) return false;
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return false;
+    return (INT_PTR)ShellExecuteW(NULL, L"open", path, arguments, NULL, show) > 32;
+}
+static void sync_launchers() { launch_setup(L"--sync-modules", SW_HIDE); }
 static const COLORREF background_color = RGB(22, 24, 39);
 static bool web_ready = false, tray_added = false, web_pending = false;
 static unsigned web_attempts = 0, timer_ticks = 0;
@@ -95,7 +104,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.1.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.2.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -164,7 +173,6 @@ static void publish(const wchar_t *feedback = L"") {
         L",\"languageSource\":" + quote(bridge_language_source()) + L"}";
     web->PostWebMessageAsJson(json.c_str());
 }
-static bool restart_requested = false;
 static void resize_web() {
     if (!controller) return;
     RECT r; GetClientRect(host, &r); controller->put_Bounds(r);
@@ -216,7 +224,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.4.1", parent) < 0) return false;
+        swprintf_s(directory, capacity, L"%s\\ui-2.4.2", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -278,6 +286,11 @@ static void start_web() {
                     if (FAILED(args->TryGetWebMessageAsString(&raw)) || !raw) return S_OK;
                     std::wstring msg(raw); CoTaskMemFree(raw);
                     if (msg == L"update") { run_updater(true); }
+                    else if (msg == L"configure-launchers") {
+                        if (!launch_setup(L"--configure-launchers", SW_SHOWNORMAL))
+                            MessageBoxW(host, L"Impossible d’ouvrir la configuration. Réinstallez Discord Presence.",
+                                L"Discord Presence", MB_OK | MB_ICONWARNING);
+                    }
                     else if (msg == L"mapCredit") {
                         ShellExecuteW(host, L"open", L"https://opengtamap.org/copyright", NULL, NULL, SW_SHOWNORMAL);
                     }
@@ -288,7 +301,7 @@ static void start_web() {
                     }
                     else if (msg.rfind(L"language:", 0) == 0) {
                         int ok = bridge_set_language(msg.c_str()+9);
-                        if (ok) { restart_requested = true; PostMessageW(host, WM_CLOSE, 0, 0); }
+                        if (ok) publish();
                         else publish(L"Échec / Could not save language.");
                     }
                     else if (msg == L"refresh") { bridge_refresh(); publish(); }
@@ -375,9 +388,16 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_TIMER:
         if (wp == 1) {
             static ULONGLONG last_ui;
+            static bool synced = false, game_was_active = false;
             bridge_tick();
+            if (bridge_game_active()) game_was_active = true;
+            else if (!synced || game_was_active) {
+                sync_launchers(); synced = true; game_was_active = false;
+            }
             ULONGLONG now = GetTickCount64();
-            if (!last_ui || now - last_ui >= 500) { publish(); last_ui = now; }
+            if (IsWindowVisible(w)) {
+                if (!last_ui || now - last_ui >= 500) { publish(); last_ui = now; }
+            } else last_ui = 0;
             if (!tray_added && ++timer_ticks % 10 == 0) add_tray();
         } else if (wp == 2 && !web_ready && !web_pending && web_attempts < 3) {
             if (web) { ++web_attempts; web_pending = true; if (!navigate_ui()) ui_error(); }
@@ -385,7 +405,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_CLOSE:
-        if (!restart_requested && (tray_added || add_tray())) { ShowWindow(w, SW_HIDE); return 0; }
+        if (tray_added || add_tray()) { ShowWindow(w, SW_HIDE); return 0; }
         DestroyWindow(w); return 0;
     case WM_ENDSESSION: if (wp) DestroyWindow(w); return 0;
     case WM_DESTROY:
@@ -426,10 +446,5 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     CoUninitialize(); CloseHandle(instance_lock);
-    if (restart_requested) {
-        wchar_t executable[MAX_PATH] = {};
-        if (GetModuleFileNameW(NULL, executable, MAX_PATH))
-            ShellExecuteW(NULL, L"open", executable, NULL, NULL, SW_SHOWNORMAL);
-    }
     return (int)msg.wParam;
 }

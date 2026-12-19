@@ -141,6 +141,10 @@ static int select_feed(const wchar_t *candidate, wchar_t *path, FeedHealth *heal
     return 0;
 }
 static void load_game_feed(GameFeed *feed) {
+    /* The UI and presence engine share this thread. Reuse a parsed feed while
+       the selected file is unchanged; freshness is still checked below. */
+    static GameFeed cached;
+    static DWORD cached_size;
     wchar_t path[MAX_PATH], xs[64], ys[64], zs[64];
     memset(feed, 0, sizeof *feed);
     wchar_t candidate[MAX_PATH] = L"";
@@ -161,16 +165,21 @@ static void load_game_feed(GameFeed *feed) {
     }
     if (!found) return;
     feed->health = FEED_INVALID;
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &attributes)) return;
+    ULARGE_INTEGER stamp;
+    stamp.LowPart = attributes.ftLastWriteTime.dwLowDateTime;
+    stamp.HighPart = attributes.ftLastWriteTime.dwHighDateTime;
+    if (cached.health == FEED_READY && !attributes.nFileSizeHigh &&
+        cached_size == attributes.nFileSizeLow && cached.updated == stamp.QuadPart &&
+        !_wcsicmp(cached.source, path)) {
+        *feed = cached;
+        return;
+    }
     FILE *f = NULL;
     if (_wfopen_s(&f, path, L"rb") || !f) return;
-    WIN32_FILE_ATTRIBUTE_DATA attributes;
-    if (GetFileAttributesExW(path, GetFileExInfoStandard, &attributes)) {
-        ULARGE_INTEGER stamp;
-        stamp.LowPart = attributes.ftLastWriteTime.dwLowDateTime;
-        stamp.HighPart = attributes.ftLastWriteTime.dwHighDateTime;
-        feed->updated = stamp.QuadPart;
-        wcscpy_s(feed->source, MAX_PATH, path);
-    }
+    feed->updated = stamp.QuadPart;
+    wcscpy_s(feed->source, MAX_PATH, path);
     char *bytes = (char *)malloc(65537);
     wchar_t *wide = (wchar_t *)malloc(65538 * sizeof(wchar_t));
     if (!bytes || !wide) { free(bytes); free(wide); fclose(f); return; }
@@ -227,4 +236,8 @@ static void load_game_feed(GameFeed *feed) {
     json_scalar(location, L"venue", feed->venue, 100);
     json_scalar(location, L"interior", feed->interior, 100);
     free(wide);
+    if (!attributes.nFileSizeHigh) {
+        cached = *feed;
+        cached_size = attributes.nFileSizeLow;
+    }
 }
