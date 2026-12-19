@@ -1,6 +1,7 @@
 /* Coordinate lookup for community landmarks. Coordinates are game metres. */
 #include <stdlib.h>
 #include "landmarks.h"
+#include "extra_landmarks.h"
 
 static wchar_t position_file[MAX_PATH];
 static int parse_coordinate(const wchar_t *text, double *value) {
@@ -10,24 +11,37 @@ static int parse_coordinate(const wchar_t *text, double *value) {
     if (end == text || *end || !(v >= -16384 && v <= 16384)) return 0;
     *value = v; return 1;
 }
-static const Landmark *nearest_landmark(double x, double y, double radius) {
-    size_t count = sizeof landmarks / sizeof landmarks[0], lo = 0, hi = count;
+static const Landmark *nearest_in_landmarks(const Landmark *items, size_t count,
+                                           double x, double y, double radius) {
+    size_t lo = 0, hi = count;
     if (!(radius > 0 && radius <= 500)) return NULL;
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2;
-        if (landmarks[mid].x < x - radius) lo = mid + 1;
+        if (items[mid].x < x - radius) lo = mid + 1;
         else hi = mid;
     }
     const Landmark *best = NULL;
     double best_distance = radius * radius;
-    for (size_t i = lo; i < count && landmarks[i].x <= x + radius; ++i) {
-        double dx = landmarks[i].x - x, dy = landmarks[i].y - y;
+    for (size_t i = lo; i < count && items[i].x <= x + radius; ++i) {
+        double dx = items[i].x - x, dy = items[i].y - y;
         double distance = dx * dx + dy * dy;
         if (distance <= best_distance && (!best || distance < best_distance)) {
-            best = &landmarks[i]; best_distance = distance;
+            best = &items[i]; best_distance = distance;
         }
     }
     return best;
+}
+static const Landmark *nearest_area_landmark(double x, double y, double radius) {
+    return nearest_in_landmarks(landmarks, sizeof landmarks / sizeof landmarks[0], x, y, radius);
+}
+static const Landmark *nearest_landmark(double x, double y, double radius) {
+    const Landmark *a = nearest_area_landmark(x, y, radius);
+    const Landmark *b = nearest_in_landmarks(extra_landmarks,
+        sizeof extra_landmarks / sizeof extra_landmarks[0], x, y, radius);
+    if (!a) return b;
+    if (!b) return a;
+    double ax = a->x - x, ay = a->y - y, bx = b->x - x, by = b->y - y;
+    return bx * bx + by * by < ax * ax + ay * ay ? b : a;
 }
 static const Landmark *position_landmark(void) {
     wchar_t xs[64], ys[64];

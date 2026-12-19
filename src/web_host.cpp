@@ -5,7 +5,10 @@
 #include <WebView2.h>
 #include <string>
 #include <wchar.h>
+#include <cstdlib>
 #include <shlobj.h>
+#include <shellapi.h>
+#include <vector>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -15,13 +18,58 @@ void bridge_tick(void);
 void bridge_preview(void);
 int bridge_save(const wchar_t *);
 int bridge_check_discord(void);
+const wchar_t *bridge_language(void);
+int bridge_set_language(const wchar_t *);
 void bridge_snapshot(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
+void bridge_visuals(wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *);
+void bridge_coordinates(wchar_t *);
+void bridge_preferences(unsigned *, int *, wchar_t *, wchar_t *, wchar_t *);
+int bridge_update_preferences(unsigned, int, const wchar_t *, const wchar_t *, const wchar_t *);
 const wchar_t *bridge_feed_status(void);
+void bridge_extras(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_shutdown(void);
 }
 static HWND host;
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
+
+static void run_updater(bool interactive) {
+    wchar_t base[MAX_PATH] = {}, dir[MAX_PATH] = {}, path[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
+    if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
+    CreateDirectoryW(dir, NULL);
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.2.0.exe", dir) < 0) return;
+    HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
+    if (!res) return;
+    const void *data = LockResource(LoadResource(NULL, res));
+    DWORD size = SizeofResource(NULL, res);
+    if (!data || !size) return;
+    bool same = false;
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        if (GetFileSize(f, NULL) == size) {
+            std::vector<unsigned char> bytes(size); DWORD got = 0;
+            same = ReadFile(f, bytes.data(), size, &got, NULL) && got == size && !memcmp(bytes.data(), data, size);
+        }
+        CloseHandle(f);
+    }
+    if (!same) {
+        f = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE) return;
+        DWORD written = 0; BOOL ok = WriteFile(f, data, size, &written, NULL);
+        CloseHandle(f); if (!ok || written != size) return;
+    }
+    ShellExecuteW(host, L"open", path, interactive ? L"--install" : L"--probe", NULL, SW_SHOWNORMAL);
+}
+static std::wstring update_status() {
+    wchar_t base[MAX_PATH] = {}, path[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return L"";
+    swprintf_s(path, L"%s\\DiscordPresence\\update-status.txt", base);
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return L"";
+    char buf[128] = {}; DWORD got = 0; ReadFile(f, buf, sizeof(buf)-1, &got, NULL); CloseHandle(f);
+    wchar_t out[128] = {}; MultiByteToWideChar(CP_UTF8, 0, buf, -1, out, 128); return out;
+}
 
 static std::wstring quote(const wchar_t *s) {
     std::wstring out = L"\"";
@@ -35,15 +83,50 @@ static std::wstring quote(const wchar_t *s) {
 static void publish(const wchar_t *feedback = L"") {
     if (!web) return;
     wchar_t id[64] = {}, status[256] = {}, details[256] = {}, state[256] = {};
+    wchar_t character[100] = {}, vehicle[100] = {}, wanted[100] = {}, mission[100] = {}, activity[100] = {}, location[256] = {}, coordinates[100] = {};
+    wchar_t clock[100] = {}, weather[100] = {}, session[100] = {}, menu[100] = {};
+    wchar_t prefix[49] = {}, line2[121] = {}, line3[121] = {}; unsigned flags = 0; int compact = 0;
+    bridge_preferences(&flags, &compact, prefix, line2, line3);
     bridge_snapshot(id, status, details, state);
+    bridge_visuals(character, vehicle, wanted, mission, activity, location);
+    bridge_coordinates(coordinates);
+    bridge_extras(clock, weather, session, menu);
     std::wstring json = L"{\"id\":" + quote(id) + L",\"status\":" + quote(status) +
         L",\"details\":" + quote(details) + L",\"state\":" + quote(state) +
-        L",\"feedback\":" + quote(feedback) + L",\"feed\":" + quote(bridge_feed_status()) + L"}";
+        L",\"feedback\":" + quote(feedback) + L",\"feed\":" + quote(bridge_feed_status()) +
+        L",\"character\":" + quote(character) + L",\"vehicle\":" + quote(vehicle) +
+        L",\"wanted\":" + quote(wanted) + L",\"mission\":" + quote(mission) +
+        L",\"activity\":" + quote(activity) + L",\"location\":" + quote(location) +
+        L",\"clock\":" + quote(clock) + L",\"weather\":" + quote(weather) +
+        L",\"session\":" + quote(session) + L",\"menu\":" + quote(menu) +
+        L",\"coordinates\":" + quote(coordinates) + L",\"flags\":" + std::to_wstring(flags) +
+        L",\"compact\":" + std::to_wstring(compact) + L",\"prefix\":" + quote(prefix) +
+        L",\"line2\":" + quote(line2) + L",\"line3\":" + quote(line3) +
+        L",\"update\":" + quote(update_status().c_str()) + L",\"language\":" + quote(bridge_language()) + L"}";
     web->PostWebMessageAsJson(json.c_str());
 }
 static void resize_web() {
     if (!controller) return;
     RECT r; GetClientRect(host, &r); controller->put_Bounds(r);
+}
+static std::wstring image_data(int id) {
+    HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(id), RT_RCDATA);
+    if (!res) return {};
+    HGLOBAL data = LoadResource(NULL, res);
+    const unsigned char *p = (const unsigned char *)LockResource(data);
+    DWORD size = SizeofResource(NULL, res);
+    if (!p || !size) return {};
+    const wchar_t alphabet[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::wstring out = L"data:image/png;base64,";
+    for (DWORD i = 0; i < size; i += 3) {
+        unsigned value = (unsigned)p[i] << 16;
+        if (i + 1 < size) value |= (unsigned)p[i + 1] << 8;
+        if (i + 2 < size) value |= p[i + 2];
+        out += alphabet[(value >> 18) & 63]; out += alphabet[(value >> 12) & 63];
+        out += i + 1 < size ? alphabet[(value >> 6) & 63] : L'=';
+        out += i + 2 < size ? alphabet[value & 63] : L'=';
+    }
+    return out;
 }
 static std::wstring resource_html() {
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(101), RT_RCDATA);
@@ -56,6 +139,11 @@ static std::wstring resource_html() {
     if (!length) return {};
     std::wstring out(length, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, bytes, size, &out[0], length);
+    const wchar_t *tokens[] = {L"__GTA_VI_ART__", L"__JASON_ART__", L"__LUCIA_ART__"};
+    for (int i = 0; i < 3; ++i) {
+        size_t pos = out.find(tokens[i]);
+        if (pos != std::wstring::npos) out.replace(pos, wcslen(tokens[i]), image_data(102 + i));
+    }
     return out;
 }
 static void start_web() {
@@ -83,6 +171,11 @@ static void start_web() {
                     if (FAILED(args->TryGetWebMessageAsString(&raw)) || !raw) return S_OK;
                     std::wstring msg(raw); CoTaskMemFree(raw);
                     if (msg == L"preview") { bridge_preview(); publish(); }
+                    else if (msg == L"update") { run_updater(true); }
+                    else if (msg.rfind(L"language:", 0) == 0) {
+                        int ok = bridge_set_language(msg.c_str()+9);
+                        publish(ok ? L"Langue enregistrée / Language saved." : L"Échec / Could not save language.");
+                    }
                     else if (msg == L"refresh") { bridge_tick(); publish(); }
                     else if (msg == L"check") {
                         int result = bridge_check_discord();
@@ -94,6 +187,26 @@ static void start_web() {
                     else if (msg.rfind(L"save:", 0) == 0) {
                         int ok = bridge_save(msg.c_str() + 5);
                         publish(ok ? L"Configuration enregistrée." : L"Identifiant Discord invalide.");
+                    }
+                    else if (msg.rfind(L"prefs:", 0) == 0) {
+                        const wchar_t *p = msg.c_str() + 6; wchar_t *end = nullptr;
+                        unsigned long flags = wcstoul(p, &end, 10);
+                        if (end != p && *end == L':' && flags <= 4095) {
+                            p = end + 1; unsigned long compact = wcstoul(p, &end, 10);
+                            if (end != p && *end == L':' && compact <= 1) {
+                                std::wstring values = end + 1;
+                                size_t a = values.find(L'\x1f'), b = a == std::wstring::npos ? a : values.find(L'\x1f', a + 1);
+                                if (a != std::wstring::npos && b != std::wstring::npos) {
+                                    std::wstring prefix = values.substr(0, a), l2 = values.substr(a + 1, b - a - 1), l3 = values.substr(b + 1);
+                                    if (prefix.size() <= 48 && l2.size() <= 120 && l3.size() <= 120) {
+                                        int ok = bridge_update_preferences((unsigned)flags, (int)compact, prefix.c_str(), l2.c_str(), l3.c_str());
+                                        publish(ok ? L"Préférences enregistrées." : L"Impossible d’enregistrer les préférences.");
+                                        return S_OK;
+                                    }
+                                }
+                            }
+                        }
+                        publish(L"Préférences invalides.");
                     }
                     return S_OK;
                   }).Get(), &token);
@@ -111,7 +224,7 @@ static void start_web() {
 }
 static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
-    case WM_CREATE: host = w; start_web(); SetTimer(w, 1, 5000, NULL); return 0;
+    case WM_CREATE: host = w; start_web(); run_updater(false); SetTimer(w, 1, 1000, NULL); return 0;
     case WM_SIZE: resize_web(); return 0;
     case WM_TIMER: bridge_tick(); publish(); return 0;
     case WM_DESTROY:
@@ -121,19 +234,30 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(w, msg, wp, lp);
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
-    if (wcsstr(args, L"--self-test")) return resource_html().empty() ? 1 : 0;
+    if (wcsstr(args, L"--self-test")) return resource_html().empty() || !FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA) ? 1 : 0;
     if (wcsstr(args, L"--check-discord")) return bridge_check_discord();
-    if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) return 1;
-    if (!bridge_initialize()) { CoUninitialize(); return 1; }
+    HANDLE instance_lock = CreateMutexW(NULL, FALSE, L"Local\\DiscordPresenceDesktopInstance");
+    if (!instance_lock) return 1;
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        HWND existing = NULL;
+        for (int i = 0; i < 20 && !existing; ++i) {
+            existing = FindWindowW(L"DiscordPresenceWebHost", NULL);
+            if (!existing) Sleep(100);
+        }
+        if (existing) { ShowWindow(existing, SW_RESTORE); SetForegroundWindow(existing); }
+        CloseHandle(instance_lock); return 0;
+    }
+    if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) { CloseHandle(instance_lock); return 1; }
+    if (!bridge_initialize()) { CoUninitialize(); CloseHandle(instance_lock); return 1; }
     WNDCLASSW cls = {};
     cls.lpfnWndProc = host_proc; cls.hInstance = instance;
     cls.lpszClassName = L"DiscordPresenceWebHost"; cls.hCursor = LoadCursorW(NULL, IDC_ARROW);
     RegisterClassW(&cls);
     host = CreateWindowW(cls.lpszClassName, L"Discord Presence", WS_OVERLAPPEDWINDOW,
                          CW_USEDEFAULT, CW_USEDEFAULT, 880, 750, NULL, NULL, instance, NULL);
-    if (!host) { bridge_shutdown(); CoUninitialize(); return 1; }
-    ShowWindow(host, show); UpdateWindow(host);
+    if (!host) { bridge_shutdown(); CoUninitialize(); CloseHandle(instance_lock); return 1; }
+    ShowWindow(host, wcsstr(args, L"--background") ? SW_HIDE : show); UpdateWindow(host);
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
-    CoUninitialize(); return (int)msg.wParam;
+    CoUninitialize(); CloseHandle(instance_lock); return (int)msg.wParam;
 }

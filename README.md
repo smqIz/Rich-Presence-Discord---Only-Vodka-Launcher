@@ -1,55 +1,73 @@
 <div align="center">
 
-# Discord Presence pour GTA VI
+<img src="art/gta-vi.png" width="116" alt="VI emblem">
 
-**Présence Windows autonome avec suivi automatique et carte intégrée**
+# GTA VI Discord Presence
 
-[⬇ Télécharger DiscordPresence pour Windows x64](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/raw/main/downloads/DiscordPresence-win64.zip)
+**Your journey through Leonida, on your Discord profile.**
 
-![Aperçu illustré](docs/presence-preview.svg)
-
-[Présentation](docs/PRESENTATION.md) · [Données cartographiques](docs/MAP-DATA.md) · [Licence](LICENSE-desktop.txt)
+[English](README.md) · [Français](README.fr.md) · [Downloads](https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases) · [Features](#features)
 
 </div>
 
-## Utilisation
+## Presence preview
 
-1. Télécharge l’archive Windows avec le bouton ci-dessus et extrais-la.
-2. Ouvre Discord de bureau et lance **DiscordPresence.exe**.
-3. Lance le jeu. L’application reconnaît les exécutables compatibles et met à jour la présence.
+| Jason | Lucia |
+|:---:|:---:|
+| <img src="art/jason.png" width="72" alt="Jason portrait"> | <img src="art/lucia.png" width="72" alt="Lucia portrait"> |
+| Exploring on foot · Vice City | Driving · Vice City |
+| Playing as Jason | Playing as Lucia · ★★★ |
 
-L’identifiant public Discord du projet est intégré. Les utilisateurs n’ont pas à créer d’application Discord. Active le partage de l’activité dans les paramètres Discord.
+Illustrative layouts. Actual fields depend on the data supplied by the game module and Discord’s display.
 
-## Fonctionnalités
+## Get started
 
-- Interface Windows avec présentation HTML et CSS intégrée.
-- Détection des exécutables GTA VI et de plusieurs lanceurs compatibles.
-- Base intégrée de 1 623 lieux communautaires, avec coordonnées de jeu.
-- Affichage du lieu proche lorsque des coordonnées récentes sont disponibles.
-- Présentation des activités, personnages, véhicules, missions, heure et niveau de recherche transmis par une source compatible.
-- Affichage des étoiles et sélection des images de personnage lorsque les données et les ressources Discord correspondantes existent.
-- Effacement de la présence à la fermeture du jeu ou de l’application.
+1. Download `DiscordPresence-Setup.exe` from the latest release.
+2. Close the game and run the setup. Choose your presence language or leave it on automatic.
+3. Keep Discord desktop running with activity sharing enabled. Start the game using your usual launcher.
 
-## Données automatiques
+The setup installs the desktop app for your Windows account and offers to install the game-data module in the detected launcher’s `mods` folder. If the launcher is not detected, select its `mods` folder. Optional additional mods can be selected during setup. Existing unrelated files are preserved. No Discord developer account or personal application ID is required.
 
-Le programme recherche un fichier de position récent auprès des installations compatibles, notamment dans le dossier `mods` de VODKA. Aucun fichier `gta6_zones.txt` n’est nécessaire à l’application autonome.
+The app starts in the background at Windows sign-in. Open **Discord Presence** from the Start menu to view its status or change preferences.
 
-La détection de l’exécutable indique que le jeu est ouvert. Les lieux précis et les interactions nécessitent une source qui transmet ces informations. L’application ne déduit pas la position du seul nom de l’exécutable et ne couvre pas tous les bâtiments ou intérieurs.
+## Features
 
-## Compiler
+- Automatic detection of recognized game executables and Windows game titles, independent of the launcher.
+- Nearby places and sectors from 2,458 community map points. Coordinates appear when no nearby place is known.
+- Character portraits for Jason and Lucia, wanted stars, activity, vehicle, mission and clock when supplied by a compatible game-data source.
+- Menu, map, loading and pause labels when the source reports those states.
+- 24 presence languages, with Windows language detection by default and a selection in setup or the desktop app. Changes are applied automatically to the next presence update.
+- Optional card settings and custom text templates, plus an automatic GitHub release check and an update button.
 
-Sur Windows, installe les outils Visual Studio C++ x64 et lance
+## Compatibility
 
-    .\scripts\build-windows.ps1
+The desktop app recognizes multiple executable names and GTA VI product metadata. Recognition alone cannot supply game state. The included game-data module uses ViceHook 0.9 and is validated for Xbox Series build **1.0.2.1** running on PC. Other builds need a compatible data provider. There is currently no verified universal provider for every build. Map-tab detection, mission names, vehicle names and other details depend on the provider; the included module does not supply all of them.
 
-La compilation télécharge le SDK officiel WebView2, vérifie son empreinte et exécute les tests. Le résultat se trouve dans `.build\DiscordPresence.exe`. Le runtime Microsoft Edge WebView2 est nécessaire pour l’interface.
+The map uses proximity estimates, not building boundaries. A point nearby does not prove the player entered a building. The included hook is for offline story mode. Close the game before installing or updating its module. Compatibility and live behaviour can vary with the game and launcher.
 
-Le workflow GitHub Actions produit une archive Windows. Les images facultatives des personnages peuvent être générées avec `scripts/make-assets.ps1`. Le propriétaire de l’application Discord peut les enregistrer dans Art Assets sous les clés `jason` et `lucia`.
+## Updates
 
-## Crédits
+The app checks the latest public GitHub release on startup, at most once every six hours. **Update** checks again and asks before installing. The downloaded setup is checked against the SHA-256 digest provided by GitHub. This is a checksum, not a publisher signature. A release must have a version tag such as `v2.2.0` and an asset named `DiscordPresence-Setup.exe`.
 
-Les idées de présentation ont été étudiées à partir de [VI-Presence](https://github.com/IkBrian/VI-Presence) et [Leonida Presence](https://github.com/erdemcisse/leonida-presence). Aucun code de ces projets n’a été repris.
+## Customization
 
-Les données de lieux proviennent de [GTA VI Landmarks Data](https://map.gtadb.org) et [GTA6Help](https://gta6help.com/map/data/), sous CC BY 4.0. Voir [les attributions et limites](docs/MAP-DATA.md).
+The default card is automatic. In the app, choose the complete or essential profile and optionally edit the two text lines. Available placeholders are `{activity}`, `{location}`, `{coordinates}`, `{character}`, `{stars}`, `{vehicle}`, `{mission}`, `{time}`, `{weather}`, `{session}`, `{details}` and `{state}`.
 
-Le code de l’application autonome est sous licence MIT. Projet non officiel, sans affiliation avec Rockstar Games, Take-Two, Discord ou VODKA.
+## Build from source
+
+Install Visual Studio C++ x64 Build Tools and .NET Framework 4.8. The desktop build downloads and verifies the WebView2 SDK. WebView2 Runtime is required to run the interface.
+
+```powershell
+.\scripts\build-windows.ps1
+.\scripts\build-game-module.ps1 -Sdk <path-to-ViceHook-0.9.0-SDK>
+# Copy DiscordPresenceData.asi from .build into your desktop build directory
+.\scripts\build-setup.ps1 -ViceHookRelease <path-to-extracted-ViceHook-0.9.0-release>
+```
+
+See [data and attribution](docs/MAP-DATA.md), [artwork](docs/ARTWORK.md) and [third-party notices](docs/THIRD-PARTY.md).
+
+## Credits
+
+Map data comes from [GTA VI Landmarks Data](https://map.gtadb.org), [GTA6Help](https://gta6help.com/map/data/) and [GTAVIMap](https://jeanropke.github.io/GTAVIMap/). [ViceHook](https://github.com/0x000NULL/vicehook) provides the game scripting SDK. [VI-Presence](https://github.com/IkBrian/VI-Presence) and [Leonida Presence](https://github.com/erdemcisse/leonida-presence) informed the feature review. See notices for attribution and rights.
+
+Community project, independent of Rockstar Games and Discord. GTA and associated artwork belong to their respective owners. Original project code is provided under the [MIT license](LICENSE-desktop.txt).
