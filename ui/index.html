@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Discord Presence</title>
+<style>
+:root{color-scheme:dark;--bg:#10151e;--panel:#19222e;--line:#2b3846;--text:#eef4f7;--muted:#a5b4c3;--accent:#69e0c3;--warm:#f6b978}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 90% 0%,#22433f 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 "Segoe UI",system-ui,sans-serif;min-height:100vh}
+main{max-width:980px;margin:auto;padding:34px 38px 28px}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.18em;color:var(--accent);text-transform:uppercase}
+header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:28px}.brand{display:flex;align-items:center;gap:15px}.logo{width:53px;height:53px;border-radius:17px;background:linear-gradient(145deg,#69e0c3,#378d9c);display:grid;place-items:center;box-shadow:0 6px 26px #3ab89c30}.logo svg{width:30px;fill:#10252c}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,34px);line-height:1.15;letter-spacing:-.045em}h2{font-size:19px;letter-spacing:-.025em}.sub{color:var(--muted);font-size:13px;margin-top:3px}
+.badge{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:100px;padding:8px 13px;background:#17232a;color:var(--muted);font-size:12px;white-space:nowrap}.dot{width:9px;height:9px;border-radius:50%;background:#8693a3}.badge.active{color:var(--accent);border-color:#397769}.badge.active .dot{background:var(--accent);box-shadow:0 0 12px #69e0c377}
+.hero{border:1px solid var(--line);border-radius:22px;overflow:hidden;background:var(--panel);box-shadow:0 18px 50px #0003}.cover{height:128px;position:relative;background:linear-gradient(120deg,#1d514d,#265c68 54%,#74604b);overflow:hidden}.cover svg{width:100%;height:100%;opacity:.6}.cover .eyebrow{position:absolute;left:22px;top:17px;color:#d8fff2}
+.cardbody{padding:0 23px 23px}.avatar{width:68px;height:68px;margin-top:-30px;position:relative;border:4px solid var(--panel);border-radius:20px;background:#294b4e;display:grid;place-items:center}.avatar svg{width:36px;fill:#a1efd9}.cardtitle{margin-top:11px;font-weight:700;font-size:21px}.detail{font-size:17px;color:#e3efef;margin-top:7px;overflow-wrap:anywhere}.state{color:var(--muted);margin-top:3px;overflow-wrap:anywhere}.caption{font-size:11px;color:var(--muted);letter-spacing:.07em;text-transform:uppercase;margin-top:17px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:16px}.panel{padding:19px;border:1px solid var(--line);border-radius:17px;background:#19222edb}.panel p{font-size:13px;color:var(--muted);margin-top:6px}.label{display:flex;gap:8px;align-items:center;color:var(--accent);font-size:12px;font-weight:650;margin-bottom:8px}.label span{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+button,input{font:inherit}button{border:1px solid var(--line);background:#253342;color:var(--text);border-radius:10px;padding:9px 15px;cursor:pointer;font-weight:600}button:hover{background:#304456}button.primary{background:var(--accent);color:#102a26;border-color:transparent}button.primary:hover{background:#9df3de}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:19px}.settings{margin-top:16px;border:1px solid var(--line);border-radius:15px;padding:13px 17px;color:var(--muted)}summary{cursor:pointer;font-weight:600;color:var(--text)}input{display:block;width:100%;margin:8px 0 12px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:9px;padding:10px}footer{margin-top:18px;color:var(--muted);font-size:12px}.notice{color:var(--warm)}
+@media(max-width:620px){main{padding:21px 16px}.grid{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}.cover{height:100px}}
+@media(prefers-reduced-motion:no-preference){button,.badge{transition:background .16s,border-color .16s}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg></div><div><div class="eyebrow">GTA VI · Présence</div><h1>Discord Presence</h1></div></div>
+ <div class="badge" id="badge"><span class="dot"></span><span id="badgeText">En attente</span></div>
+</header>
+<section class="hero" aria-label="Aperçu de la présence">
+ <div class="cover"><div class="eyebrow">Aperçu en direct</div>
+ <svg viewBox="0 0 900 130" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#a2e8d5" stroke-width="1.2"><path d="M0 95L135 70 245 93 340 30 460 55 560 9 680 40 900 10M0 115L128 91 250 115 350 51 472 77 570 30 690 62 900 33M0 71L125 48 235 70 330 8 450 33 550 -13 670 18 900 -12M100 130L167 0M260 130L310 0M435 130L480 0M610 130L650 0M770 130L815 0"/></g><circle cx="680" cy="40" r="6" fill="#f6b978"/></svg>
+ </div>
+ <div class="cardbody">
+  <div class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg></div>
+  <div class="cardtitle">Grand Theft Auto VI</div><div class="detail" id="details">En attente de données</div><div class="state" id="state">En jeu</div>
+  <div class="caption">Présentation de l’activité</div>
+ </div>
+</section>
+<div class="grid">
+ <section class="panel"><div class="label"><span></span>Détection</div><h2>Suivi automatique</h2><p id="status" role="status">Recherche du jeu en cours.</p></section>
+ <section class="panel"><div class="label"><span></span>Carte</div><h2>Leonida</h2><p id="feed">Recherche de la source de position.</p><p>1 623 lieux communautaires intégrés.</p></section>
+</div>
+<div class="actions"><button class="primary" id="preview">Tester la présence</button><button id="check">Vérifier Discord</button><button id="refresh">Actualiser</button></div>
+<p class="sub" id="feedback" role="status"></p>
+<details class="settings" id="settings"><summary>Configuration du projet</summary>
+ <p class="sub">L’identifiant public de l’application est normalement intégré à la version distribuée.</p>
+ <label for="client">Application ID Discord</label><input id="client" inputmode="numeric" autocomplete="off" maxlength="20">
+ <button id="save">Enregistrer</button>
+</details>
+<footer>Projet communautaire non officiel · Données de lieux estimées · Aucune carte exhaustive garantie</footer>
+</main>
+<script>
+const send = m => window.chrome?.webview?.postMessage(m);
+const el = id => document.getElementById(id);
+el('preview').onclick=()=>send('preview');el('refresh').onclick=()=>send('refresh');
+el('check').onclick=()=>send('check');
+el('save').onclick=()=>send('save:'+el('client').value.trim());
+let initialized=false;
+window.chrome?.webview?.addEventListener('message',e=>{
+ const d=e.data;if(!d||typeof d!=='object')return;
+ el('details').textContent=d.details||'En attente de données';el('state').textContent=d.state||'En jeu';
+ el('status').textContent=d.status||'En attente';
+ el('feed').textContent=d.feed||'Source de position indisponible.';
+ const active=d.status?.includes('active')||false;
+ el('badge').classList.toggle('active',active);el('badgeText').textContent=active?'Connecté':'En attente';
+ if(!initialized){el('client').value=d.id||'';el('settings').open=!d.id;initialized=true;}
+ if(d.feedback)el('feedback').textContent=d.feedback;
+});
+send('refresh');
+</script>
+</body>
+</html>
