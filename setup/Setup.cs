@@ -543,6 +543,15 @@ internal static class Setup
         foreach (string path in targets.ToArray())
             if (!String.Equals(path, selected, StringComparison.OrdinalIgnoreCase)) targets.Remove(path);
     }
+    static void RememberFeedSource(string mods)
+    {
+        string path = Path.Combine(Folder, "feed-sources.txt");
+        var sources = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (File.Exists(path)) foreach (string line in File.ReadAllLines(path))
+            if (!String.IsNullOrWhiteSpace(line)) sources.Add(line);
+        sources.Add(mods);
+        File.WriteAllLines(path, sources.ToArray());
+    }
     static bool InstallModule(bool update, bool quiet = false, string only = null)
     {
         if (GameIsRunning()) { Log("Game started during installation; module not updated."); return false; }
@@ -590,6 +599,7 @@ internal static class Setup
                     complete = false; Log("Existing ViceHook preserved: " + mods); continue;
                 }
                 bool replace = false;
+                if (File.Exists(modulePath)) RememberFeedSource(mods);
                 if (File.Exists(modulePath) && !SameFile(modulePath, module))
                 {
                     string digest;
@@ -611,6 +621,7 @@ internal static class Setup
                 }
                 else if (!File.Exists(modulePath)) using (var file = new FileStream(modulePath, FileMode.CreateNew)) file.Write(module, 0, module.Length);
                 installed[mods] = Digest(module);
+                RememberFeedSource(mods);
                 InstallOptionalLoader(mods, quiet);
                 Log("Module installed: " + mods);
             }
@@ -700,7 +711,7 @@ internal static class Setup
                 foreach (string name in new string[] {
                     "DiscordPresence.exe", "DiscordPresence.exe.previous", "DiscordPresence.exe.new",
                     "presence-desktop.ini", "presence-data.ini", "presence-position.ini", "language.txt",
-                    "module-install.txt", "custom-locations.txt", "selected-launcher.txt", "update-status.txt",
+            "module-install.txt", "custom-locations.txt", "selected-launcher.txt", "feed-sources.txt", "update-status.txt",
                     "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md", "Desinstaller.exe" })
                 {
                     string file = Path.Combine(Folder, name);

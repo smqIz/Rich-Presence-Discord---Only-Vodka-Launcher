@@ -368,7 +368,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE:
         host = w; add_tray(); start_web(); run_updater(false);
-        SetTimer(w, 1, 250, NULL); SetTimer(w, 2, 10000, NULL); return 0;
+    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); return 0;
     case WM_SIZE: resize_web(); return 0;
     case WM_ERASEBKGND: {
         RECT r; GetClientRect(w, &r);
@@ -396,7 +396,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             ULONGLONG now = GetTickCount64();
             if (IsWindowVisible(w)) {
-                if (!last_ui || now - last_ui >= 500) { publish(); last_ui = now; }
+                if (!last_ui || now - last_ui >= 250) { publish(); last_ui = now; }
             } else last_ui = 0;
             if (!tray_added && ++timer_ticks % 10 == 0) add_tray();
         } else if (wp == 2 && !web_ready && !web_pending && web_attempts < 3) {

@@ -198,6 +198,35 @@ static void consider_installed_feed(void) {
     }
     fclose(f);
 }
+/* Launcher selections are discovery hints, separate from ownership records.
+   An existing module may be preserved by setup and still provide live data. */
+static void consider_selected_feeds(void) {
+    if (feed_priority >= 4) return;
+    wchar_t base[MAX_PATH], path[MAX_PATH], mods[MAX_PATH], candidate[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+    if (!n || n >= MAX_PATH || wcslen(base) + 48 >= MAX_PATH) return;
+    const wchar_t *names[] = {L"selected-launcher.txt", L"custom-locations.txt", L"feed-sources.txt"};
+    ULONGLONG newest = 0;
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i) {
+        swprintf_s(path, MAX_PATH, L"%ls\\DiscordPresence\\%ls", base, names[i]);
+        FILE *f = NULL; char line[1024];
+        if (_wfopen_s(&f, path, L"rb") || !f) continue;
+        while (fgets(line, sizeof line, f)) {
+            line[strcspn(line, "\r\n")] = 0;
+            if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, line, -1, mods, MAX_PATH) ||
+                !mods[0] || wcslen(mods) + 24 >= MAX_PATH) continue;
+            swprintf_s(candidate, MAX_PATH, L"%ls\\discord_presence.json", mods);
+            WIN32_FILE_ATTRIBUTE_DATA a;
+            if (!fresh_feed(candidate) || !GetFileAttributesExW(candidate, GetFileExInfoStandard, &a)) continue;
+            ULARGE_INTEGER stamp; stamp.LowPart = a.ftLastWriteTime.dwLowDateTime;
+            stamp.HighPart = a.ftLastWriteTime.dwHighDateTime;
+            if (stamp.QuadPart > newest) {
+                newest = stamp.QuadPart; wcscpy_s(discovered_feed_path, MAX_PATH, candidate); feed_priority = 4;
+            }
+        }
+        fclose(f);
+    }
+}
 static int game_executable_running(void) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return 0;
@@ -207,6 +236,7 @@ static int game_executable_running(void) {
     discovered_feed_path[0] = 0;
     feed_priority = 0;
     consider_installed_feed();
+    consider_selected_feeds();
     if (Process32FirstW(snapshot, &entry)) do {
         const wchar_t *name = entry.szExeFile;
         int active = game_process_name(name);
@@ -324,10 +354,10 @@ static void disconnect(void) {
     last_location[0] = 0;
 }
 static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
-    return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 500)));
+    return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 300)));
 }
 static int presence_priority_due(ULONGLONG now, ULONGLONG last, int urgent) {
-    return urgent && last && now >= last && now - last >= 250;
+    return urgent && last && now >= last && now - last >= 150;
 }
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
@@ -754,15 +784,9 @@ static void tick(void) {
     ULONGLONG now = GetTickCount64();
     wchar_t details[256], state[256];
     GameFeed portrait_feed; load_game_feed(&portrait_feed);
-    if (portrait_feed.health == FEED_READY) {
-        compose_display(place, details, 256, state, 256);
-    } else {
-        /* A recognized build may not expose game data. Never retain details
-           from a previous build or claim a location we cannot verify. */
-        wcscpy_s(details, 256, L"Grand Theft Auto VI");
-        wcscpy_s(state, 256, translate(L"En jeu"));
-        presence_location[0] = 0;
-    }
+    /* Restore the startup and menu presentation used before the MSI migration.
+       The composer handles missing and stale feeds and clears old locations. */
+    compose_display(place, details, 256, state, 256);
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
     const wchar_t *menu_key = menu_page ? menu_page : L"";
