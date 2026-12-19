@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Security.Cryptography;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+
+internal static class PresenceUpdater
+{
+    const string Current = BuildVersion.Value;
+    const string Repo = "https://api.github.com/repos/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest";
+    static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscordPresence");
+    static readonly string Status = Path.Combine(Folder, "update-status.txt");
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp);
+    static WebClient Client()
+    {
+        var c = new WebClient();
+        c.Headers[HttpRequestHeader.UserAgent] = "DiscordPresence-Updater";
+        c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+        return c;
+    }
+    static Version VersionOf(string tag)
+    {
+        Version version;
+        if (!Version.TryParse(tag.TrimStart('v','V'), out version)) throw new InvalidDataException("Invalid release version.");
+        return version;
+    }
+    static string Hash(byte[] bytes)
+    {
+        using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+    }
+    sealed class Release
+    {
+        internal string Tag, Url, Digest;
+        internal bool Newer;
+    }
+    static Release ParseRelease(string body)
+    {
+        var json = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(body);
+        var release = new Release { Tag = (string)json["tag_name"] };
+        release.Newer = VersionOf(release.Tag) > VersionOf(Current);
+        foreach (object item in (System.Collections.IEnumerable)json["assets"])
+        {
+            var asset = (Dictionary<string, object>)item;
+            if ((string)asset["name"] != "DiscordPresence-Setup.exe") continue;
+            release.Url = (string)asset["browser_download_url"];
+            object d; if (asset.TryGetValue("digest", out d)) release.Digest = d as string;
+        }
+        return release;
+    }
+    static void ValidateAsset(Release release)
+    {
+        if (release.Url == null || release.Digest == null || !release.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) || release.Digest.Length != 71)
+            throw new InvalidDataException("The release must include DiscordPresence-Setup.exe with a GitHub SHA-256 digest.");
+        if (!release.Url.StartsWith("https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/download/", StringComparison.OrdinalIgnoreCase) &&
+            !release.Url.StartsWith("https://github.com/smqIz/GTA-VI-Discord-Presence/releases/download/", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Unexpected download location.");
+    }
+    static void SelfTest()
+    {
+        var bytes = new byte[] { 1, 2, 3 };
+        string digest = Hash(bytes);
+        string body = "{\"tag_name\":\"v999.0.0\",\"assets\":[{\"name\":\"DiscordPresence-Setup.exe\",\"browser_download_url\":\"https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/download/v999.0.0/DiscordPresence-Setup.exe\",\"digest\":\"sha256:" + digest + "\"}]}";
+        Release release = ParseRelease(body);
+        ValidateAsset(release);
+        if (!release.Newer || release.Digest.Substring(7) != Hash(bytes) ||
+            release.Digest.Substring(7) == Hash(new byte[] { 3, 2, 1 }) ||
+            ParseRelease(body.Replace("v999.0.0", "v" + Current)).Newer) throw new Exception("Update test failed.");
+        bool rejected = false;
+        try { release.Url = "https://example.com/setup.exe"; ValidateAsset(release); }
+        catch (InvalidDataException) { rejected = true; }
+        if (!rejected) throw new Exception("Invalid asset accepted.");
+    }
+    [STAThread] static void Main(string[] args)
+    {
+        if (Array.Exists(args, x => x == "--self-test"))
+        {
+            try { SelfTest(); } catch { Environment.ExitCode = 1; }
+            return;
+        }
+        bool interactive = Array.Exists(args, x => x == "--install");
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            if (!interactive && File.Exists(Status) && DateTime.UtcNow - File.GetLastWriteTimeUtc(Status) < TimeSpan.FromHours(6)) return;
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            using (var c = Client())
+            {
+                Release release = ParseRelease(c.DownloadString(Repo));
+                string tag = release.Tag;
+                bool newer = release.Newer;
+                File.WriteAllText(Status, newer ? "available:" + tag : "current:" + tag);
+                if (!interactive) return;
+                if (!newer) { MessageBox.Show("Discord Presence is up to date / est à jour.", "Discord Presence"); return; }
+                ValidateAsset(release);
+                if (MessageBox.Show("Install update / Installer la mise à jour " + tag + " ?", "Discord Presence", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                byte[] bytes = c.DownloadData(release.Url);
+                if (!String.Equals(Hash(bytes), release.Digest.Substring(7), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("SHA-256 mismatch.");
+                string dir = Path.Combine(Path.GetTempPath(), "DiscordPresence-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, "DiscordPresence-Setup.exe");
+                File.WriteAllBytes(file, bytes);
+                IntPtr window = FindWindow("DiscordPresenceWebHost", null);
+                if (window != IntPtr.Zero)
+                {
+                    PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    for (int i=0; i<100 && FindWindow("DiscordPresenceWebHost", null) != IntPtr.Zero; i++) System.Threading.Thread.Sleep(100);
+                    if (FindWindow("DiscordPresenceWebHost", null) != IntPtr.Zero) throw new IOException("Please close Discord Presence and retry.");
+                }
+                Process.Start(file, "--update");
+            }
+        }
+        catch (Exception e)
+        {
+            try { Directory.CreateDirectory(Folder); File.WriteAllText(Status, "error"); } catch { }
+            if (interactive) MessageBox.Show("Update failed / Mise à jour impossible.\n\n" + e.Message, "Discord Presence", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+}

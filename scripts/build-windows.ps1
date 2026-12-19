@@ -1,7 +1,7 @@
-param([string]$SdkPackage = "")
+param([string]$SdkPackage = "", [string]$BuildDirectory = "")
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$build = Join-Path $root '.build'
+$build = if ($BuildDirectory) { [IO.Path]::GetFullPath($BuildDirectory) } else { Join-Path $root '.build' }
 New-Item -ItemType Directory -Force $build | Out-Null
 $package = Join-Path $build 'webview2.nupkg'
 $sdk = Join-Path $build 'webview2'
@@ -22,18 +22,31 @@ if (-not $vs) { throw 'Visual C++ build tools not found.' }
 $vc = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
 $native = Join-Path $sdk 'build/native'
 $batch = Join-Path $build 'compile.cmd'
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$version = (Get-Content -Raw (Join-Path $root 'VERSION')).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION.' }
+$versionSource = Join-Path $build 'BuildVersion.cs'
+[IO.File]::WriteAllText($versionSource, "internal static class BuildVersion { internal const string Value = `"$version`"; }", [Text.Encoding]::ASCII)
+& $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll "/out:$build\PresenceUpdater.exe" (Join-Path $root 'setup\PresenceUpdater.cs') $versionSource
+if ($LASTEXITCODE -ne 0) { throw 'Updater compilation failed.' }
+$updaterTest = Start-Process -FilePath (Join-Path $build 'PresenceUpdater.exe') -ArgumentList '--self-test' -Wait -PassThru
+if ($updaterTest.ExitCode -ne 0) { throw 'Updater simulation failed.' }
+$resourceScript = Join-Path $build 'application.rc'
+$resourcePath = (Join-Path $build 'PresenceUpdater.exe').Replace('\','\\')
+$rc = [IO.File]::ReadAllText((Join-Path $root 'src\ui.rc')) + "`r`n105 RCDATA `"$resourcePath`"`r`n"
+[IO.File]::WriteAllText($resourceScript, $rc, [Text.Encoding]::ASCII)
 $commands = @"
 @echo off
 call "$vc" >nul
 if errorlevel 1 exit /b 1
 cd /d "$root"
-rc /nologo /fo "$build\ui.res" src\ui.rc
+rc /nologo /fo "$build\ui.res" "$resourceScript"
 if errorlevel 1 exit /b 1
 cl /nologo /c /MT /O2 /W3 /utf-8 src\web_bridge.c /Fo"$build\bridge.obj"
 if errorlevel 1 exit /b 1
 cl /nologo /EHsc /std:c++17 /MT /O2 /W3 /utf-8 /I"$native\include" src\web_host.cpp "$build\bridge.obj" "$build\ui.res" /Fo"$build\host.obj" /Fe"$build\DiscordPresence.exe" /link /SUBSYSTEM:WINDOWS "$native\x64\WebView2LoaderStatic.lib" ole32.lib oleaut32.lib user32.lib gdi32.lib shell32.lib shlwapi.lib version.lib advapi32.lib
 if errorlevel 1 exit /b 1
-cl /nologo /MT /O2 /utf-8 /D_CRT_SECURE_NO_WARNINGS src\tests.c /Fo"$build\tests.obj" /Fe"$build\presence-tests.exe" /link user32.lib gdi32.lib
+cl /nologo /MT /O2 /utf-8 /D_CRT_SECURE_NO_WARNINGS src\tests.c /Fo"$build\tests.obj" /Fe"$build\presence-tests.exe" /link user32.lib gdi32.lib version.lib
 if errorlevel 1 exit /b 1
 exit /b 0
 "@

@@ -17,7 +17,41 @@ int bridge_initialize(void) {
     tick();
     return 1;
 }
+void bridge_preferences(unsigned *flags, int *compact, wchar_t *prefix, wchar_t *line2, wchar_t *line3) {
+    *flags = prefs.flags; *compact = prefs.compact; wcscpy_s(prefix, 49, prefs.prefix);
+    wcscpy_s(line2, 121, prefs.line2); wcscpy_s(line3, 121, prefs.line3);
+}
+int bridge_update_preferences(unsigned flags, int compact, const wchar_t *prefix, const wchar_t *line2, const wchar_t *line3) {
+    PresencePreferences previous = prefs;
+    set_preferences(flags, compact, prefix);
+    set_templates(line2, line3);
+    if (!persist_preferences()) { prefs = previous; return 0; }
+    sent = 0; if (engine) tick();
+    return 1;
+}
 void bridge_tick(void) { if (engine) tick(); }
+const wchar_t *bridge_language(void) { return selected_language; }
+int bridge_set_language(const wchar_t *code) {
+    int valid = !_wcsicmp(code, L"auto");
+    for (size_t i=0; i<sizeof language_codes / sizeof language_codes[0]; ++i)
+        if (!_wcsicmp(code, language_codes[i])) valid = 1;
+    if (!valid || wcslen(code) >= 32) return 0;
+    wchar_t path[MAX_PATH];
+    wcscpy_s(path, MAX_PATH, config);
+    wchar_t *slash = wcsrchr(path, 92);
+    if (!slash) return 0;
+    wcscpy_s(slash+1, MAX_PATH-(slash+1-path), L"language.txt");
+    FILE *f = NULL; char utf8[64] = {};
+    if (!WideCharToMultiByte(CP_UTF8, 0, code, -1, utf8, sizeof utf8, NULL, NULL)) return 0;
+    if (_wfopen_s(&f, path, L"wb") || !f) return 0;
+    int ok = fputs(utf8, f) >= 0;
+    if (fclose(f)) ok = 0;
+    if (!ok) return 0;
+    wcscpy_s(selected_language, 32, code);
+    select_language(code); sent = 0;
+    if (engine) tick();
+    return 1;
+}
 void bridge_preview(void) {
     if (!engine) return;
     preview_until = GetTickCount64() + 60000; sent = 0; tick();
@@ -48,9 +82,56 @@ void bridge_snapshot(wchar_t *id, wchar_t *message, wchar_t *details, wchar_t *s
 const wchar_t *bridge_feed_status(void) {
     GameFeed feed;
     load_game_feed(&feed);
+    if (feed.health == FEED_STALE) return L"Source de jeu périmée · aucune mise à jour récente.";
+    if (feed.health == FEED_INVALID) return L"Source de jeu illisible ou format invalide.";
+    if (feed.health == FEED_MISSING) return L"Source de jeu introuvable.";
+    if (!feed.positioned && (feed.activity[0] || feed.menu_page[0])) return L"État de jeu reçu · position indisponible.";
     if (!feed.positioned) return L"Source de position indisponible.";
     if (!nearest_landmark(feed.x, feed.y, 60)) return L"Position reçue · aucun lieu proche répertorié.";
     return L"Position reçue · lieu proche identifié.";
+}
+void bridge_extras(wchar_t *clock, wchar_t *weather, wchar_t *session, wchar_t *menu) {
+    GameFeed feed; load_game_feed(&feed);
+    wcsncpy_s(clock, 100, feed.clock, _TRUNCATE);
+    wcsncpy_s(weather, 100, feed.weather, _TRUNCATE);
+    wcsncpy_s(session, 100, feed.session, _TRUNCATE);
+    wcsncpy_s(menu, 100, feed.menu_page, _TRUNCATE);
+}
+void bridge_coordinates(wchar_t *coordinates) {
+    GameFeed feed; load_game_feed(&feed);
+    display_coordinates(&feed, coordinates, 100);
+}
+void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
+                    wchar_t *mission, wchar_t *activity, wchar_t *location) {
+    GameFeed feed; load_game_feed(&feed);
+    const wchar_t *keys[] = {L"character", L"vehicle", L"wanted", L"mission", L"mode"};
+    const wchar_t *values[] = {feed.character, feed.vehicle, feed.wanted, feed.mission, feed.activity};
+    wchar_t *outputs[] = {character, vehicle, wanted, mission, activity};
+    for (int i = 0; i < 5; ++i) {
+        if (values[i][0]) wcsncpy_s(outputs[i], 100, values[i], _TRUNCATE);
+        else field(L"activity", keys[i], outputs[i], 100);
+    }
+    location[0] = 0;
+    const wchar_t *places[] = {feed.interior, feed.venue, feed.street, feed.district, feed.city, feed.region};
+    for (int i = 0; i < 6; ++i) {
+        int duplicate = 0;
+        for (int j = 0; j < i; ++j) if (!_wcsicmp(places[i], places[j])) duplicate = 1;
+        if (!duplicate) append_part(location, 256, places[i], L" · ");
+    }
+    if (!location[0] && feed.positioned) {
+        const Landmark *nearby = nearest_landmark(feed.x, feed.y, 60);
+        if (nearby) {
+            append_part(location, 256, L"Près de", L" ");
+            append_part(location, 256, nearby->name, L" ");
+            append_part(location, 256, nearby->area, L" · ");
+        } else {
+            nearby = nearest_area_landmark(feed.x, feed.y, 500);
+            if (nearby) {
+                append_part(location, 256, L"Secteur de", L" ");
+                append_part(location, 256, nearby->area, L" ");
+            }
+        }
+    }
 }
 void bridge_shutdown(void) {
     if (engine) { DestroyWindow(engine); engine = NULL; }

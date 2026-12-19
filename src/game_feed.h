@@ -1,9 +1,14 @@
 /* Read an optional, externally supplied UTF-8 game status document. */
 #include <wctype.h>
+typedef enum { FEED_MISSING, FEED_STALE, FEED_INVALID, FEED_READY } FeedHealth;
 typedef struct {
-    int positioned;
-    double x, y;
-    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100];
+    FeedHealth health;
+    int positioned, has_z;
+    double x, y, z;
+    ULONGLONG updated;
+    wchar_t source[MAX_PATH];
+    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100];
+    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
 
@@ -96,34 +101,76 @@ static void json_scalar(const wchar_t *root, const wchar_t *key, wchar_t *out, s
         out[n++] = *p++;
     out[n] = 0;
 }
-static int fresh_feed(const wchar_t *path) {
+static void json_named(const wchar_t *root, const wchar_t *key, wchar_t *out, size_t cap) {
+    const wchar_t *value = json_member(root, key);
+    if (value && *value == L'{') {
+        const wchar_t *labels[] = {L"name", L"label", L"title", L"model", L"level", L"mode", L"type", L"value"};
+        out[0] = 0;
+        for (size_t i = 0; i < sizeof labels / sizeof labels[0] && !out[0]; ++i)
+            json_scalar(value, labels[i], out, cap);
+    } else json_scalar(root, key, out, cap);
+}
+static void json_clock(const wchar_t *root, const wchar_t *key, wchar_t *out, size_t cap) {
+    json_named(root, key, out, cap);
+    const wchar_t *value = json_member(root, key);
+    if (!value || *value != L'{' || out[0]) return;
+    wchar_t hours[12], minutes[12];
+    json_scalar(value, L"hour", hours, 12); json_scalar(value, L"minute", minutes, 12);
+    if (!hours[0] || !minutes[0]) return;
+    wchar_t *he = NULL, *me = NULL;
+    long h = wcstol(hours, &he, 10), m = wcstol(minutes, &me, 10);
+    if (he == hours || *he || me == minutes || *me || h < 0 || h > 23 || m < 0 || m > 59) return;
+    swprintf_s(out, cap, L"%02ld:%02ld", h, m);
+}
+static FeedHealth feed_file_health(const wchar_t *path) {
     WIN32_FILE_ATTRIBUTE_DATA a; FILETIME t; ULARGE_INTEGER now, modified;
-    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &a) || a.nFileSizeHigh || a.nFileSizeLow > 65536) return 0;
+    if (!path || !path[0] || !GetFileAttributesExW(path, GetFileExInfoStandard, &a)) return FEED_MISSING;
+    if ((a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || a.nFileSizeHigh || !a.nFileSizeLow || a.nFileSizeLow > 65536) return FEED_INVALID;
     GetSystemTimeAsFileTime(&t);
     now.LowPart = t.dwLowDateTime; now.HighPart = t.dwHighDateTime;
     modified.LowPart = a.ftLastWriteTime.dwLowDateTime; modified.HighPart = a.ftLastWriteTime.dwHighDateTime;
-    return now.QuadPart >= modified.QuadPart && now.QuadPart - modified.QuadPart <= 1200000000ULL;
+    if (now.QuadPart < modified.QuadPart) return FEED_INVALID;
+    /* A stopped game feed must not leave the previous activity visible for minutes. */
+    return now.QuadPart - modified.QuadPart <= 50000000ULL ? FEED_READY : FEED_STALE;
+}
+static int fresh_feed(const wchar_t *path) { return feed_file_health(path) == FEED_READY; }
+static int select_feed(const wchar_t *candidate, wchar_t *path, FeedHealth *health) {
+    FeedHealth h = feed_file_health(candidate);
+    if (h == FEED_READY) { wcscpy_s(path, MAX_PATH, candidate); return 1; }
+    if (h == FEED_INVALID || (h == FEED_STALE && *health == FEED_MISSING)) *health = h;
+    return 0;
 }
 static void load_game_feed(GameFeed *feed) {
-    wchar_t path[MAX_PATH], xs[64], ys[64];
+    wchar_t path[MAX_PATH], xs[64], ys[64], zs[64];
     memset(feed, 0, sizeof *feed);
-    DWORD n = GetEnvironmentVariableW(L"GTA6_POSITION_FILE", path, MAX_PATH);
-    if (!n || n >= MAX_PATH || !fresh_feed(path)) {
-        if (discovered_feed_path[0] && fresh_feed(discovered_feed_path)) {
-            wcscpy_s(path, MAX_PATH, discovered_feed_path);
-        } else {
-        wcscpy_s(path, MAX_PATH, config);
-        wchar_t *slash = wcsrchr(path, L'\\');
-        if (!slash) return;
-        wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"position.json");
-        if (!fresh_feed(path)) {
-            wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"mods\\position.json");
-            if (!fresh_feed(path)) return;
-        }
+    wchar_t candidate[MAX_PATH] = L"";
+    DWORD n = GetEnvironmentVariableW(L"GTA6_POSITION_FILE", candidate, MAX_PATH);
+    int found = n && n < MAX_PATH && select_feed(candidate, path, &feed->health);
+    if (!found && discovered_feed_path[0]) found = select_feed(discovered_feed_path, path, &feed->health);
+    if (!found && config[0]) {
+        wcscpy_s(candidate, MAX_PATH, config);
+        wchar_t *slash = wcsrchr(candidate, L'\\');
+        if (slash && (size_t)(slash - candidate) + 22 < MAX_PATH) {
+            wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - candidate), L"position.json");
+            found = select_feed(candidate, path, &feed->health);
+            if (!found) {
+                wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - candidate), L"mods\\position.json");
+                found = select_feed(candidate, path, &feed->health);
+            }
         }
     }
+    if (!found) return;
+    feed->health = FEED_INVALID;
     FILE *f = NULL;
     if (_wfopen_s(&f, path, L"rb") || !f) return;
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    if (GetFileAttributesExW(path, GetFileExInfoStandard, &attributes)) {
+        ULARGE_INTEGER stamp;
+        stamp.LowPart = attributes.ftLastWriteTime.dwLowDateTime;
+        stamp.HighPart = attributes.ftLastWriteTime.dwHighDateTime;
+        feed->updated = stamp.QuadPart;
+        wcscpy_s(feed->source, MAX_PATH, path);
+    }
     char *bytes = (char *)malloc(65537);
     wchar_t *wide = (wchar_t *)malloc(65538 * sizeof(wchar_t));
     if (!bytes || !wide) { free(bytes); free(wide); fclose(f); return; }
@@ -135,18 +182,48 @@ static void load_game_feed(GameFeed *feed) {
     free(bytes);
     if (!length) { free(wide); return; }
     wide[length] = 0;
-    if (!json_skip(wide, 0)) { free(wide); return; }
+    const wchar_t *end = json_skip(wide, 0);
+    if (*json_space(wide) != L'{' || !end || *json_space(end)) { free(wide); return; }
+    feed->health = FEED_READY;
     const wchar_t *position = json_member(wide, L"position");
     if (!position || *position != L'{') position = wide;
     json_scalar(position, L"x", xs, 64); json_scalar(position, L"y", ys, 64);
     feed->positioned = parse_coordinate(xs, &feed->x) && parse_coordinate(ys, &feed->y);
-    json_scalar(wide, L"activity", feed->activity, 100);
+    json_scalar(position, L"z", zs, 64);
+    feed->has_z = feed->positioned && parse_coordinate(zs, &feed->z);
+    json_named(wide, L"activity", feed->activity, 100);
+    const wchar_t *activity = json_member(wide, L"activity");
+    if (activity && *activity == L'{') {
+        if (!feed->activity[0]) json_named(activity, L"mode", feed->activity, 100);
+        json_named(activity, L"character", feed->character, 100);
+        json_named(activity, L"vehicle", feed->vehicle, 100);
+        json_named(activity, L"mission", feed->mission, 100);
+        json_clock(activity, L"clock", feed->clock, 100);
+        json_named(activity, L"wanted", feed->wanted, 100);
+        json_named(activity, L"weather", feed->weather, 100);
+        json_named(activity, L"session", feed->session, 100);
+        json_named(activity, L"menu_page", feed->menu_page, 100);
+    }
     if (!feed->activity[0]) json_scalar(wide, L"mode", feed->activity, 100);
-    json_scalar(wide, L"character", feed->character, 100);
-    json_scalar(wide, L"vehicle", feed->vehicle, 100);
-    json_scalar(wide, L"mission", feed->mission, 100);
-    json_scalar(wide, L"clock", feed->clock, 100);
-    if (!feed->clock[0]) json_scalar(wide, L"time", feed->clock, 100);
-    json_scalar(wide, L"wanted", feed->wanted, 100);
+    if (!feed->character[0]) json_named(wide, L"character", feed->character, 100);
+    if (!feed->vehicle[0]) json_named(wide, L"vehicle", feed->vehicle, 100);
+    if (!feed->mission[0]) json_named(wide, L"mission", feed->mission, 100);
+    if (!feed->clock[0]) json_clock(wide, L"clock", feed->clock, 100);
+    if (!feed->clock[0]) json_clock(wide, L"time", feed->clock, 100);
+    if (!feed->wanted[0]) json_named(wide, L"wanted", feed->wanted, 100);
+    if (!feed->weather[0]) json_named(wide, L"weather", feed->weather, 100);
+    if (!feed->session[0]) json_named(wide, L"session", feed->session, 100);
+    if (!feed->menu_page[0]) json_named(wide, L"menu_page", feed->menu_page, 100);
+    const wchar_t *menu = json_member(wide, L"menu");
+    if (!feed->menu_page[0] && menu && *menu == L'{') json_named(menu, L"page", feed->menu_page, 100);
+    if (!feed->menu_page[0] && menu && *menu == L'"') json_scalar(wide, L"menu", feed->menu_page, 100);
+    const wchar_t *location = json_member(wide, L"location");
+    if (!location || *location != L'{') location = wide;
+    json_scalar(location, L"region", feed->region, 100);
+    json_scalar(location, L"city", feed->city, 100);
+    json_scalar(location, L"district", feed->district, 100);
+    json_scalar(location, L"street", feed->street, 100);
+    json_scalar(location, L"venue", feed->venue, 100);
+    json_scalar(location, L"interior", feed->interior, 100);
     free(wide);
 }

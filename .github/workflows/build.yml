@@ -1,10 +1,9 @@
-name: Build Discord Presence
+name: Build and test GTA VI Discord Presence
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - feature/discord-presence-profiles
+    branches: [main, gta-vi-presence-2.2-candidate]
+    tags: ['v*']
   pull_request:
 permissions:
   contents: read
@@ -13,21 +12,63 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build and test
-        shell: pwsh
-        run: .\scripts\build-windows.ps1
-      - name: Generate optional Discord artwork
-        shell: pwsh
-        run: .\scripts\make-assets.ps1
-      - name: Package
+      - name: Fetch and verify ViceHook SDK
         shell: pwsh
         run: |
-          New-Item -ItemType Directory package | Out-Null
-          Copy-Item .build\DiscordPresence.exe,README.md,LICENSE-desktop.txt package
-          Copy-Item docs package -Recurse
-          Copy-Item .build\assets package -Recurse
-          Compress-Archive -Path package\* -DestinationPath DiscordPresence-win64.zip
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'vicehook'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir 'release.zip'
+          Invoke-WebRequest 'https://github.com/0x000NULL/vicehook/releases/download/v0.9.0/ViceHook-0.9.0-windows-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '3816DA41E86A65F8E4149C56A2B759E54FF674DAE5B39995FD063743F2FD771F') { throw 'ViceHook checksum mismatch' }
+          Expand-Archive $zip (Join-Path $dir 'unpacked')
+      - name: Build and test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Join-Path $env:RUNNER_TEMP 'vicehook/unpacked'
+          .\scripts\build-windows.ps1
+          .\scripts\build-game-module.ps1 -Sdk (Join-Path $release 'SDK')
+          .\scripts\build-setup.ps1 -ViceHookRelease $release
+          $hash = (Get-FileHash .build/DiscordPresence-Setup.exe -Algorithm SHA256).Hash
+          Set-Content .build/DiscordPresence-Setup.exe.sha256 $hash -Encoding ascii
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content VERSION -Raw).Trim())) { throw 'Tag does not match VERSION' }
       - uses: actions/upload-artifact@v4
         with:
-          name: DiscordPresence-win64
-          path: DiscordPresence-win64.zip
+          name: windows-setup
+          include-hidden-files: true
+          path: |
+            .build/DiscordPresence-Setup.exe
+            .build/DiscordPresence-Setup.exe.sha256
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.2-candidate' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.2.0 RC1')
+    needs: windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-setup
+          path: package
+      - name: Publish tagged release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            gh release create "$env:GITHUB_REF_NAME" package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --verify-tag --title "GTA VI Discord Presence $env:GITHUB_REF_NAME" --generate-notes
+          } else {
+            $notes = @'
+          GTA VI Discord Rich Presence 2.2.0 RC1
+
+          Windows setup, 24 selectable presence languages, automatic update checks, portraits and nearby map locations.
+
+          This public candidate targets game-data build 1.0.2.1 through ViceHook. Universal build support, mission names and map-tab detection remain unverified. Close the game before installing the module. Discord desktop and activity sharing are required.
+
+          Verify the setup with the attached SHA-256 file.
+          '@
+            gh release create 'v2.2.0-rc.1' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --prerelease --title "GTA VI Discord Rich Presence 2.2.0 RC1 — Leonida on Discord" --notes "$notes"
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }

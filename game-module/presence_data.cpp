@@ -1,0 +1,126 @@
+// Game scripting module for the ViceHook 0.9 SDK. No zone calibration or hotkeys.
+#include "natives.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+
+static wchar_t destination[MAX_PATH];
+
+// Match only explicitly recognized model names. Unknown models stay unnamed.
+static uint32_t model_hash(const char *s) {
+    uint32_t h = 0;
+    while (*s) {
+        unsigned char c = (unsigned char)*s++;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        h += c; h += h << 10; h ^= h >> 6;
+    }
+    h += h << 3; h ^= h >> 11; h += h << 15;
+    return h;
+}
+// Character identifiers documented by VI-Presence and VISE for build 1.0.2.1.
+static const char *character_name() {
+    uint32_t character = (uint32_t)PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX());
+    if (character == 0x072B3FF4u) return "Jason";
+    if (character == 0xD058819Fu) return "Lucia";
+    return nullptr;
+}
+static const char *vehicle_mode(Hash model) {
+    if (VEHICLE::IS_THIS_MODEL_A_BOAT(model)) return "boat";
+    if (model == model_hash("maverick") || model == model_hash("buzzard")) return "helicopter";
+    if (model == model_hash("bati")) return "motorcycle";
+    if (model == model_hash("sultan") || model == model_hash("adder") ||
+        model == model_hash("banshee") || model == model_hash("comet")) return "driving";
+    return "vehicle";
+}
+static const char *vehicle_name(Hash model) {
+    struct Name { const char *model; const char *label; };
+    static const Name known[] = {{"sultan", "Sultan"}, {"adder", "Adder"},
+        {"banshee", "Banshee"}, {"comet", "Comet"}, {"bati", "Bati"},
+        {"buzzard", "Buzzard"}, {"dinghy", "Dinghy"}, {"maverick", "Maverick"}};
+    for (const Name &n : known) if (model == model_hash(n.model)) return n.label;
+    return nullptr;
+}
+// The standard pause native is optional. Only call it when the running build
+// exposes the handler; an absent handler leaves the activity unknown.
+static bool pause_open() {
+    constexpr uint64_t id = 0xB0034A223497FFCBull;
+    return nativeExists(id) && vh::invoke<BOOL>(id);
+}
+static void publish_pause() {
+    wchar_t tmp[MAX_PATH + 8];
+    if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, tmp, L"wb") || !f) return;
+    fputs("{\"activity\":{\"mode\":\"pause_menu\"}}\n", f);
+    if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
+}
+static void publish_loading() {
+    wchar_t tmp[MAX_PATH + 8];
+    if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, tmp, L"wb") || !f) return;
+    fputs("{\"activity\":{\"mode\":\"loading\"}}\n", f);
+    if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
+}
+static void publish() {
+    if (pause_open()) { publish_pause(); return; }
+    Ped player = PLAYER::PLAYER_PED_ID();
+    if (!player.valid()) {
+        if (CAM::IS_SCREEN_FADED_OUT()) publish_loading();
+        return;
+    }
+    Vector3 pos = ENTITY::GET_ENTITY_COORDS(player, FALSE);
+    if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z) ||
+        (pos.x == 0 && pos.y == 0 && pos.z == 0)) return;
+    const char *character = character_name();
+    const char *mode = nullptr;
+    const char *vehicle = nullptr;
+    Vehicle car = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
+    if (car.valid()) {
+        Hash model = ENTITY::GET_ENTITY_MODEL(car);
+        vehicle = vehicle_name(model);
+        mode = vehicle_mode(model);
+    } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
+        mode = "swimming";
+    } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
+    int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
+    int wanted = PLAYER::GET_PLAYER_WANTED_LEVEL(player);
+    wchar_t tmp[MAX_PATH + 8];
+    if (swprintf_s(tmp, L"%ls.tmp", destination) < 0) return;
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, tmp, L"wb") || !f) return;
+    fprintf(f, "{\"position\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f},\"activity\":{", pos.x, pos.y, pos.z);
+    bool comma = false;
+    if (mode) { fprintf(f, "\"mode\":\"%s\"", mode); comma = true; }
+    if (character) { fprintf(f, "%s\"character\":\"%s\"", comma ? "," : "", character); comma = true; }
+    if (vehicle) { fprintf(f, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle); comma = true; }
+    if (wanted >= 0 && wanted <= 5) { fprintf(f, "%s\"wanted\":%d", comma ? "," : "", wanted); comma = true; }
+    if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
+        fprintf(f, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute);
+    fputs("}}\n", f);
+    if (fclose(f) == 0) MoveFileExW(tmp, destination, MOVEFILE_REPLACE_EXISTING);
+}
+static void script_main() {
+    bool warned = false;
+    for (;;) {
+        // The native module is validated for this build only. Other builds
+        // continue to use the desktop application's general presence.
+        if (getGameVersion() == 1794606036u) { publish(); WAIT(1000); }
+        else {
+            if (!warned) { logLine("DiscordPresenceData: unsupported game build"); warned = true; }
+            WAIT(5000);
+        }
+    }
+}
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        DWORD n = GetModuleFileNameW(module, destination, MAX_PATH);
+        if (!n || n >= MAX_PATH) return FALSE;
+        wchar_t *slash = wcsrchr(destination, L'\\');
+        if (!slash || (size_t)(slash + 1 - destination) + 22 >= MAX_PATH) return FALSE;
+        wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - destination), L"discord_presence.json");
+        scriptRegister(module, script_main);
+    } else if (reason == DLL_PROCESS_DETACH) scriptUnregister(module);
+    return TRUE;
+}
