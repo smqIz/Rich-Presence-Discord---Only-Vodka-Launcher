@@ -147,6 +147,22 @@ int main(void) {
     assert(!wcscmp(details, L"Harbor Visitor Center East Wing") && wcsstr(state, L"Vice City"));
     assert(wcsstr(presence_location, L"Harbor Visitor Center East Wing"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *layout = "{\"location\":{\"venue\":\"Near Riverbank\",\"city\":\"Little Cuba, Vice City\"},"
+        "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3,\"clock\":\"12:12\"}}";
+    fwrite(layout, 1, strlen(layout), f); fclose(f);
+    select_language(L"en");
+    compose_display(L"", details, 256, state, 256);
+    assert(!wcscmp(details, L"Near Riverbank"));
+    const wchar_t *area_text = wcsstr(state, L"Little Cuba, Vice City");
+    const wchar_t *activity_text = wcsstr(state, L"Exploring on foot");
+    const wchar_t *character_text = wcsstr(state, L"Playing as Jason");
+    const wchar_t *stars_text = wcsstr(state, L"★★★");
+    const wchar_t *clock_text = wcsstr(state, L"12:12");
+    assert(area_text && activity_text && character_text && stars_text && clock_text);
+    assert(area_text < activity_text && activity_text < character_text &&
+           character_text < stars_text && stars_text < clock_text);
+    select_language(L"fr");
+    assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *map = "{\"location\":{\"interior\":\"Test interior\"},"
         "\"activity\":{\"mode\":\"pause_menu\",\"menu_page\":\"map\",\"character\":\"Jason\",\"wanted\":3}}";
     fwrite(map, 1, strlen(map), f); fclose(f);
