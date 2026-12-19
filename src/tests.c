@@ -123,6 +123,16 @@ int main(void) {
     wchar_t details[256], state[256];
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Harbor Cafe") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(!wcscmp(details, L"Harbor Cafe"));
+    assert(wcsstr(state, L"Vice City") && wcsstr(presence_location, L"Harbor Cafe") &&
+           wcsstr(presence_location, L"Vice City"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *long_place = "{\"location\":{\"venue\":\"Harbor Visitor Center East Wing\",\"city\":\"Vice City\"},"
+        "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\"}}";
+    fwrite(long_place, 1, strlen(long_place), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"Harbor Visitor Center") && wcsstr(state, L"East Wing"));
+    assert(wcsstr(presence_location, L"Harbor Visitor Center East Wing"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *map = "{\"location\":{\"interior\":\"Test interior\"},"
         "\"activity\":{\"mode\":\"pause_menu\",\"menu_page\":\"map\",\"character\":\"Jason\",\"wanted\":3}}";

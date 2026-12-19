@@ -19,9 +19,13 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'vicehook'
           New-Item -ItemType Directory -Force $dir | Out-Null
           $zip = Join-Path $dir 'release.zip'
-          Invoke-WebRequest 'https://github.com/0x000NULL/vicehook/releases/download/v0.9.0/ViceHook-0.9.0-windows-x64.zip' -OutFile $zip
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '3816DA41E86A65F8E4149C56A2B759E54FF674DAE5B39995FD063743F2FD771F') { throw 'ViceHook checksum mismatch' }
+          Invoke-WebRequest 'https://github.com/0x000NULL/vicehook/releases/download/v0.19.0/ViceHook-0.19.0-windows-x64.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '37493D61D3EF9B5B9C15F8D40140DA1C1E6BC9D5ED7D80E8D1BB5E2074A13DB9') { throw 'ViceHook checksum mismatch' }
           Expand-Archive $zip (Join-Path $dir 'unpacked')
+          $loader = Join-Path $dir 'loader.zip'
+          Invoke-WebRequest 'https://github.com/0x000NULL/vicehook/releases/download/v0.19.0/ViceHook-loader-0.19.0-x64.zip' -OutFile $loader
+          if ((Get-FileHash $loader -Algorithm SHA256).Hash -ne '7161CFC53563B5232B22D851C470C43879B42A5719674388A4B999EC0FAF8491') { throw 'ViceHook loader checksum mismatch' }
+          Expand-Archive $loader (Join-Path $dir 'loader')
       - name: Build and test
         shell: pwsh
         run: |
@@ -29,7 +33,7 @@ jobs:
           $release = Join-Path $env:RUNNER_TEMP 'vicehook/unpacked'
           .\scripts\build-windows.ps1
           .\scripts\build-game-module.ps1 -Sdk (Join-Path $release 'SDK')
-          .\scripts\build-setup.ps1 -ViceHookRelease $release
+          .\scripts\build-setup.ps1 -ViceHookRelease $release -ViceHookLoader (Join-Path $env:RUNNER_TEMP 'vicehook/loader')
           $hash = (Get-FileHash .build/DiscordPresence-Setup.exe -Algorithm SHA256).Hash
           Set-Content .build/DiscordPresence-Setup.exe.sha256 $hash -Encoding ascii
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content VERSION -Raw).Trim())) { throw 'Tag does not match VERSION' }
@@ -41,7 +45,7 @@ jobs:
             .build/DiscordPresence-Setup.exe
             .build/DiscordPresence-Setup.exe.sha256
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && (github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.0' || github.event.head_commit.message == 'Update GTA VI Discord Rich Presence 2.4.0 presentation'))
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && (github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.1' || github.event.head_commit.message == 'Update GTA VI Discord Rich Presence 2.4.1 presentation'))
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -61,23 +65,23 @@ jobs:
             gh release create "$env:GITHUB_REF_NAME" package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --verify-tag --title "GTA VI Discord Presence $env:GITHUB_REF_NAME" --generate-notes
           } else {
             $notes = @'
-          GTA VI Discord Rich Presence 2.4.0
+          GTA VI Discord Rich Presence 2.4.1
 
-          Adds estimated street names from OpenGTAMap, using 908 named road features and 2,925 line segments. Nearby landmarks and game-provided locations take priority. Most road geometry is model-derived, and coverage is incomplete.
+          Prioritizes the location on the first Discord line, moves the area to the second line, and adds the full location to the image tooltip. Installs the game-data module into all detected compatible launcher folders. Switching between registered launchers selects the most recently updated game feed. Existing single-launcher installations remain supported.
 
-          Includes 25 languages, 3,059 community landmarks, 10 estimated districts, character portraits, automatic presence, tray operation and localized refresh.
+          Includes ViceHook 0.19.0 and its optional loader for detected GIMZZY installations that need it. Checks standard launcher folders and environment variables, preserving existing unknown loaders. The bundled module targets Xbox Series build 1.0.2.1. Other builds need a compatible provider; universal compatibility has not been verified.
 
-          The included game module targets Xbox Series build 1.0.2.1 on PC. Other builds require a compatible data provider. Discord may delay remote profile updates.
+          Includes 25 languages, 3,059 community landmarks, 908 named road features, 10 estimated districts and automatic Discord presence.
 
-          Road database © OpenGTAMap contributors, ODbL 1.0. See docs/OPENGTAMAP.md in the repository.
+          Road database © OpenGTAMap contributors, ODbL 1.0. See docs/OPENGTAMAP.md.
 
           Verify the setup with the attached SHA-256 file.
           '@
-            gh release view 'v2.4.0' *> $null
+            gh release view 'v2.4.1' *> $null
             if ($LASTEXITCODE -eq 0) {
-              gh release edit 'v2.4.0' --title "GTA VI Discord Rich Presence 2.4.0" --notes "$notes"
+              gh release edit 'v2.4.1' --title "GTA VI Discord Rich Presence 2.4.1" --notes "$notes"
             } else {
-              gh release create 'v2.4.0' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "GTA VI Discord Rich Presence 2.4.0" --notes "$notes"
+              gh release create 'v2.4.1' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "GTA VI Discord Rich Presence 2.4.1" --notes "$notes"
             }
           }
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
