@@ -16,10 +16,12 @@ extern "C" {
 int bridge_initialize(void);
 int bridge_self_test(void);
 void bridge_tick(void);
+void bridge_refresh(void);
 int bridge_save(const wchar_t *);
 int bridge_check_discord(void);
 const wchar_t *bridge_language(void);
 const wchar_t *bridge_effective_language(void);
+const wchar_t *bridge_startup_text(void);
 const wchar_t *bridge_language_source(void);
 int bridge_set_language(const wchar_t *);
 void bridge_snapshot(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
@@ -32,6 +34,58 @@ void bridge_extras(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_shutdown(void);
 }
 static HWND host;
+static const COLORREF background_color = RGB(22, 24, 39);
+static bool web_ready = false, tray_added = false, web_pending = false;
+static unsigned web_attempts = 0, timer_ticks = 0;
+static UINT taskbar_created = 0;
+static const UINT tray_message = WM_APP + 1, quit_message = WM_APP + 2;
+static const UINT_PTR tray_id = 1;
+static NOTIFYICONDATAW tray = {};
+
+static bool add_tray() {
+    tray = {}; tray.cbSize = sizeof tray; tray.hWnd = host; tray.uID = (UINT)tray_id;
+    tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    tray.uCallbackMessage = tray_message;
+    tray.hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1));
+    wcscpy_s(tray.szTip, L"Discord Presence");
+    tray_added = Shell_NotifyIconW(NIM_ADD, &tray) != FALSE;
+    return tray_added;
+}
+static void show_host() {
+    ShowWindow(host, SW_RESTORE); SetForegroundWindow(host);
+}
+static const wchar_t *tray_label(bool quit) {
+    const wchar_t *code = bridge_effective_language();
+    struct Entry { const wchar_t *code, *open, *quit; };
+    static const Entry labels[] = {
+        {L"fr",L"Ouvrir",L"Quitter"},{L"en",L"Open",L"Quit"},
+        {L"de",L"Öffnen",L"Beenden"},{L"es",L"Abrir",L"Salir"},
+        {L"it",L"Apri",L"Esci"},{L"pt",L"Abrir",L"Sair"},
+        {L"pl",L"Otwórz",L"Zakończ"},{L"ru",L"Открыть",L"Выход"},
+        {L"uk",L"Відкрити",L"Вийти"},{L"ja",L"開く",L"終了"},
+        {L"ko",L"열기",L"종료"},{L"zh-CN",L"打开",L"退出"},
+        {L"zh-TW",L"開啟",L"結束"},{L"tr",L"Aç",L"Çık"},
+        {L"nl",L"Openen",L"Afsluiten"},{L"sv",L"Öppna",L"Avsluta"},
+        {L"da",L"Åbn",L"Afslut"},{L"fi",L"Avaa",L"Lopeta"},
+        {L"cs",L"Otevřít",L"Ukončit"},{L"hu",L"Megnyitás",L"Kilépés"},
+        {L"ro",L"Deschide",L"Închide"},{L"vi",L"Mở",L"Thoát"},
+        {L"ar",L"فتح",L"خروج"},{L"hi",L"खोलें",L"बाहर निकलें"},
+        {L"es-MX",L"Abrir",L"Salir"}
+    };
+    for (const auto &item : labels) if (!_wcsicmp(code, item.code)) return quit ? item.quit : item.open;
+    return quit ? L"Quit" : L"Open";
+}
+static void tray_menu() {
+    HMENU menu = CreatePopupMenu(); if (!menu) return;
+    AppendMenuW(menu, MF_STRING, 1, tray_label(false));
+    AppendMenuW(menu, MF_STRING, 2, tray_label(true));
+    POINT p; GetCursorPos(&p); SetForegroundWindow(host);
+    UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                                  p.x, p.y, 0, host, NULL);
+    DestroyMenu(menu); PostMessageW(host, WM_NULL, 0, 0);
+    if (command == 1) show_host();
+    else if (command == 2) PostMessageW(host, quit_message, 0, 0);
+}
 
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
@@ -41,7 +95,7 @@ static void run_updater(bool interactive) {
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.6.exe", dir) < 0) return;
+    if (swprintf_s(path, L"%s\\PresenceUpdater-2.3.7.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -162,7 +216,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.3.6", parent) < 0) return false;
+        swprintf_s(directory, capacity, L"%s\\ui-2.3.7", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -181,26 +235,41 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     return true;
 }
 static void ui_error() {
-    MessageBoxW(host, L"Impossible de charger l’interface. Vérifiez Microsoft Edge WebView2 Runtime et l’accès au dossier de données de l’application.",
-                L"Discord Presence", MB_OK | MB_ICONERROR);
+    web_pending = false;
+    if (host) InvalidateRect(host, NULL, TRUE);
+}
+static bool navigate_ui() {
+    wchar_t directory[MAX_PATH] = {};
+    ComPtr<ICoreWebView2_3> web3;
+    return prepare_ui(directory, MAX_PATH) && SUCCEEDED(web.As(&web3)) &&
+        SUCCEEDED(web3->SetVirtualHostNameToFolderMapping(L"presence.local", directory, COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS)) &&
+        SUCCEEDED(web->Navigate(L"https://presence.local/index.html"));
 }
 static void start_web() {
+    ++web_attempts; web_pending = true;
     wchar_t base[MAX_PATH] = {}, folder[MAX_PATH] = {};
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) {
-        MessageBoxW(host, L"Impossible de trouver le dossier de données Windows.", L"Discord Presence", MB_ICONERROR); return;
+        ui_error(); return;
     }
     swprintf_s(folder, MAX_PATH, L"%s\\DiscordPresenceWeb", base);
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(NULL, folder, NULL,
       Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
         [](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
           if (FAILED(result) || !env) {
-              MessageBoxW(host, L"Microsoft Edge WebView2 Runtime est nécessaire.", L"Discord Presence", MB_ICONERROR); return S_OK;
+              ui_error(); return S_OK;
           }
-          env->CreateCoreWebView2Controller(host,
+          HRESULT create_result = env->CreateCoreWebView2Controller(host,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
               [](HRESULT result, ICoreWebView2Controller *created) -> HRESULT {
                 if (FAILED(result) || !created) { ui_error(); return S_OK; }
-                controller = created; controller->get_CoreWebView2(&web); resize_web();
+                controller = created;
+                controller->put_IsVisible(FALSE);
+                ComPtr<ICoreWebView2Controller2> controller2;
+                if (SUCCEEDED(controller.As(&controller2))) {
+                    COREWEBVIEW2_COLOR color = {255, 22, 24, 39};
+                    controller2->put_DefaultBackgroundColor(color);
+                }
+                controller->get_CoreWebView2(&web); resize_web();
                 if (!web) { ui_error(); return S_OK; }
                 EventRegistrationToken token;
                 web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -219,7 +288,7 @@ static void start_web() {
                         if (ok) { restart_requested = true; PostMessageW(host, WM_CLOSE, 0, 0); }
                         else publish(L"Échec / Could not save language.");
                     }
-                    else if (msg == L"refresh") { bridge_tick(); publish(); }
+                    else if (msg == L"refresh") { bridge_refresh(); publish(); }
                     else if (msg == L"check") {
                         int result = bridge_check_discord();
                         publish(result == 0 ? L"Connexion Discord vérifiée." :
@@ -257,27 +326,66 @@ static void start_web() {
                   [](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
                     BOOL success = FALSE;
                     if (FAILED(args->get_IsSuccess(&success)) || !success) ui_error();
-                    else publish();
+                    else {
+                        web_pending = false; web_ready = true;
+                        if (controller) controller->put_IsVisible(TRUE);
+                        KillTimer(host, 2); publish();
+                    }
                     return S_OK;
                   }).Get(), &token);
-                wchar_t directory[MAX_PATH] = {};
-                ComPtr<ICoreWebView2_3> web3;
-                if (!prepare_ui(directory, MAX_PATH) || FAILED(web.As(&web3)) ||
-                    FAILED(web3->SetVirtualHostNameToFolderMapping(L"presence.local", directory, COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS)) ||
-                    FAILED(web->Navigate(L"https://presence.local/index.html"))) ui_error();
+                if (!navigate_ui()) ui_error();
                 return S_OK;
               }).Get());
+          if (FAILED(create_result)) ui_error();
           return S_OK;
         }).Get());
-    if (FAILED(hr)) MessageBoxW(host, L"Impossible de démarrer WebView2.", L"Discord Presence", MB_ICONERROR);
+    if (FAILED(hr)) ui_error();
 }
 static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (taskbar_created && msg == taskbar_created) { tray_added = false; add_tray(); return 0; }
+    if (msg == tray_message) {
+        if (lp == WM_LBUTTONDBLCLK) show_host();
+        else if (lp == WM_RBUTTONUP) tray_menu();
+        return 0;
+    }
+    if (msg == quit_message) { DestroyWindow(w); return 0; }
     switch (msg) {
-    case WM_CREATE: host = w; start_web(); run_updater(false); SetTimer(w, 1, 1000, NULL); return 0;
+    case WM_CREATE:
+        host = w; add_tray(); start_web(); run_updater(false);
+        SetTimer(w, 1, 1000, NULL); SetTimer(w, 2, 10000, NULL); return 0;
     case WM_SIZE: resize_web(); return 0;
-    case WM_TIMER: bridge_tick(); publish(); return 0;
+    case WM_ERASEBKGND: {
+        RECT r; GetClientRect(w, &r);
+        HBRUSH brush = CreateSolidBrush(background_color);
+        FillRect((HDC)wp, &r, brush); DeleteObject(brush); return 1;
+    }
+    case WM_PAINT: {
+        PAINTSTRUCT ps; HDC dc = BeginPaint(w, &ps);
+        if (!web_ready) {
+            RECT r; GetClientRect(w, &r);
+            SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(225, 222, 245));
+            const wchar_t *label = web_attempts >= 3 && !web_pending ? L"WebView2" : bridge_startup_text();
+            DrawTextW(dc, label, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
+        EndPaint(w, &ps); return 0;
+    }
+    case WM_TIMER:
+        if (wp == 1) {
+            bridge_tick(); publish();
+            if (!tray_added && ++timer_ticks % 10 == 0) add_tray();
+        } else if (wp == 2 && !web_ready && !web_pending && web_attempts < 3) {
+            if (web) { ++web_attempts; web_pending = true; if (!navigate_ui()) ui_error(); }
+            else start_web();
+        }
+        return 0;
+    case WM_CLOSE:
+        if (!restart_requested && (tray_added || add_tray())) { ShowWindow(w, SW_HIDE); return 0; }
+        DestroyWindow(w); return 0;
+    case WM_ENDSESSION: if (wp) DestroyWindow(w); return 0;
     case WM_DESTROY:
-        KillTimer(w, 1); bridge_shutdown(); web.Reset(); controller.Reset();
+        KillTimer(w, 1); KillTimer(w, 2);
+        if (tray_added) { Shell_NotifyIconW(NIM_DELETE, &tray); tray_added = false; }
+        bridge_shutdown(); web.Reset(); controller.Reset();
         PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(w, msg, wp, lp);
@@ -300,13 +408,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) { CloseHandle(instance_lock); return 1; }
     if (!bridge_initialize()) { MessageBoxW(NULL, L"Impossible de démarrer le moteur de présence.", L"Discord Presence", MB_OK | MB_ICONERROR); CoUninitialize(); CloseHandle(instance_lock); return 1; }
     WNDCLASSW cls = {};
+    taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     cls.lpfnWndProc = host_proc; cls.hInstance = instance;
     cls.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1)); cls.lpszClassName = L"DiscordPresenceWebHost"; cls.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    cls.hbrBackground = CreateSolidBrush(background_color);
     RegisterClassW(&cls);
     host = CreateWindowW(cls.lpszClassName, L"Discord Presence", WS_OVERLAPPEDWINDOW,
                          CW_USEDEFAULT, CW_USEDEFAULT, 880, 750, NULL, NULL, instance, NULL);
     if (!host) { bridge_shutdown(); CoUninitialize(); CloseHandle(instance_lock); return 1; }
-    ShowWindow(host, wcsstr(args, L"--background") ? SW_HIDE : show); UpdateWindow(host);
+    ShowWindow(host, wcsstr(args, L"--background") && tray_added ? SW_HIDE : show); UpdateWindow(host);
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     CoUninitialize(); CloseHandle(instance_lock);

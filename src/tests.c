@@ -4,6 +4,23 @@
 #include "rpc_tests.h"
 int main(void) {
     test_rpc_frames();
+    assert(district_at(-4497, -417) && !wcscmp(district_at(-4497, -417), L"Vice City"));
+    assert(district_at(258, 2661) && !wcscmp(district_at(258, 2661), L"Vice Beach"));
+    assert(district_at(9, -2085) && !wcscmp(district_at(9, -2085), L"Gloriana Key"));
+    assert(district_at(-3681, -2789) && !wcscmp(district_at(-3681, -2789), L"Hamlet"));
+    assert(district_at(-7508, 372) && !wcscmp(district_at(-7508, 372), L"Capri"));
+    assert(district_at(-3515, -6797) && !wcscmp(district_at(-3515, -6797), L"Key Lento"));
+    assert(district_at(-6471, -2519) && !wcscmp(district_at(-6471, -2519), L"Watson Bay"));
+    assert(district_at(-8503, 4671) && !wcscmp(district_at(-8503, 4671), L"Port Gellhorn"));
+    assert(district_at(-4798, 4037) && !wcscmp(district_at(-4798, 4037), L"Ambrosia"));
+    assert(district_at(-1377, 4316) && !wcscmp(district_at(-1377, 4316), L"Waning Sands"));
+    assert(!district_at(16000, 16000));
+    for (size_t i = 0; i < sizeof district_rings / sizeof district_rings[0]; ++i) {
+        const DistrictRing *ring = &district_rings[i];
+        assert(ring->offset + ring->count <= sizeof district_points / sizeof district_points[0]);
+        const DistrictPoint *p = &district_points[ring->offset];
+        assert(district_ring_contains(ring, p->x, p->y));
+    }
     assert(game_process_name(L"game_scarlett_master.exe"));
     assert(game_process_name(L"GTA6.EXE"));
     assert(!game_process_name(L"larp.exe"));
@@ -43,8 +60,10 @@ int main(void) {
     language_feed.health = FEED_READY;
     wcscpy_s(language_feed.language, 32, L"ja");
     wcscpy_s(selected_language, 32, L"auto");
+    sent = 123;
     update_presence_language(&language_feed, 1);
     assert(language_index == 9);
+    assert(sent == 0);
     wcscpy_s(selected_language, 32, L"fr"); select_language(L"fr");
     update_presence_language(&language_feed, 1);
     assert(language_index == 0);
@@ -75,6 +94,11 @@ int main(void) {
         if (i) assert(community_landmarks[i-1].x <= community_landmarks[i].x);
         const Landmark *p = nearest_landmark(community_landmarks[i].x, community_landmarks[i].y, 1);
         assert(p && p->x == community_landmarks[i].x && p->y == community_landmarks[i].y);
+    }
+    for (size_t i = 0; i < sizeof expanded_landmarks / sizeof expanded_landmarks[0]; ++i) {
+        if (i) assert(expanded_landmarks[i-1].x <= expanded_landmarks[i].x);
+        const Landmark *p = nearest_landmark(expanded_landmarks[i].x, expanded_landmarks[i].y, 1);
+        assert(p && p->x == expanded_landmarks[i].x && p->y == expanded_landmarks[i].y);
     }
     assert(!nearest_landmark(50000, 50000, 60));
     wchar_t path[MAX_PATH];

@@ -498,10 +498,16 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         wcscpy_s(details, dc, translate(L"Près de"));
         wcscat_s(details, dc, L" ");
         wcscat_s(details, dc, landmark->name);
-        append_part(details, dc, landmark->area, L" · ");
+        const wchar_t *area = landmark->area[0] ? landmark->area :
+            (feed.positioned ? district_at(feed.x, feed.y) : NULL);
+        if (area) append_part(details, dc, area, L" · ");
     } else {
+        const wchar_t *district_area = feed.positioned ? district_at(feed.x, feed.y) : NULL;
         const Landmark *sector = feed.positioned ? nearest_area_landmark(feed.x, feed.y, 500) : NULL;
-        if (!street[0] && !district[0] && !city[0] && !region[0] && sector) {
+        if (!street[0] && !district[0] && !city[0] && !region[0] && district_area) {
+            append_part(details, dc, translate(L"Secteur de"), L" · ");
+            append_part(details, dc, district_area, L" ");
+        } else if (!street[0] && !district[0] && !city[0] && !region[0] && sector && sector->area[0]) {
             append_part(details, dc, translate(L"Secteur de"), L" · ");
             append_part(details, dc, sector->area, L" ");
         } else if (feed.positioned && !street[0] && !district[0] && !city[0] && !region[0]) {
@@ -646,7 +652,9 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
         for (size_t i=0; i<sizeof language_codes / sizeof language_codes[0]; ++i)
             if (!_wcsicmp(feed->language, language_codes[i])) { code = language_codes[i]; language_source = L"game"; break; }
     }
+    int previous_language = language_index;
     select_language(code);
+    if (previous_language != language_index) sent = 0;
 }
 static void tick(void) {
     wchar_t id[64], place[128];

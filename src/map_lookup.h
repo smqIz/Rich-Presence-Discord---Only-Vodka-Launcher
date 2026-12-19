@@ -3,6 +3,32 @@
 #include "landmarks.h"
 #include "extra_landmarks.h"
 #include "community_landmarks.h"
+#include "expanded_landmarks.h"
+#include "district_boundaries.h"
+
+/* The source outlines are approximate. Test only their land polygons so an
+   offshore position is never assigned to the nearest district by distance. */
+static int district_ring_contains(const DistrictRing *ring, double x, double y) {
+    if (!(x >= ring->minx && x <= ring->maxx && y >= ring->miny && y <= ring->maxy) ||
+        ring->count < 3) return 0;
+    const DistrictPoint *p = district_points + ring->offset;
+    int inside = 0;
+    for (size_t i = 0, j = ring->count - 1; i < ring->count; j = i++) {
+        double ax = p[j].x, ay = p[j].y, bx = p[i].x, by = p[i].y;
+        double cross = (x - ax) * (by - ay) - (y - ay) * (bx - ax);
+        if (cross > -0.000001 && cross < 0.000001 &&
+            x >= (ax < bx ? ax : bx) && x <= (ax > bx ? ax : bx) &&
+            y >= (ay < by ? ay : by) && y <= (ay > by ? ay : by)) return 1;
+        if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax)
+            inside = !inside;
+    }
+    return inside;
+}
+static const wchar_t *district_at(double x, double y) {
+    for (size_t i = 0; i < sizeof district_rings / sizeof district_rings[0]; ++i)
+        if (district_ring_contains(&district_rings[i], x, y)) return district_rings[i].name;
+    return NULL;
+}
 
 static wchar_t position_file[MAX_PATH];
 static int parse_coordinate(const wchar_t *text, double *value) {
@@ -41,9 +67,11 @@ static const Landmark *nearest_landmark(double x, double y, double radius) {
         sizeof extra_landmarks / sizeof extra_landmarks[0], x, y, radius);
     const Landmark *c = nearest_in_landmarks(community_landmarks,
         sizeof community_landmarks / sizeof community_landmarks[0], x, y, radius);
+    const Landmark *d = nearest_in_landmarks(expanded_landmarks,
+        sizeof expanded_landmarks / sizeof expanded_landmarks[0], x, y, radius);
     const Landmark *best = a;
-    const Landmark *others[] = {b, c};
-    for (size_t i = 0; i < 2; ++i) {
+    const Landmark *others[] = {b, c, d};
+    for (size_t i = 0; i < 3; ++i) {
         const Landmark *p = others[i];
         if (!p) continue;
         if (!best) { best = p; continue; }

@@ -41,7 +41,7 @@ jobs:
             .build/DiscordPresence-Setup.exe
             .build/DiscordPresence-Setup.exe.sha256
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.3.6')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.3.7')
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -61,14 +61,14 @@ jobs:
             gh release create "$env:GITHUB_REF_NAME" package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --verify-tag --title "GTA VI Discord Presence $env:GITHUB_REF_NAME" --generate-notes
           } else {
             $notes = @'
-          ⚠ Faites la nouvelle mise à jour / Please update to 2.3.6
+          ⚠ Faites la nouvelle mise à jour / Please update to 2.3.7
 
-          Fixes detection of launcher-rendered game windows and waits for matching Discord RPC acknowledgements. Presence runs while the game is detected and clears on exit. Removes manual preview controls.
+          Adds a dark startup screen and retries WebView initialization. Closing the window keeps presence running in the Windows notification area. Use the tray menu to open or quit. Refresh now forces a Discord presence update.
 
-          The desktop interface follows the selected language across 25 languages and restarts after a manual language change. Adds nine attributed community landmarks. Translations and community map data may contain inaccuracies. Detailed game data still requires a compatible module and build.
+          Expands the community location index to 3,059 points and adds 10 estimated district outlines for positions between landmarks. These data do not cover every interior or street. Game data requires a compatible build and source.
 
           Verify the setup with the attached SHA-256 file.
           '@
-            gh release create 'v2.3.6' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "⚠ Please update / Faites la nouvelle mise à jour — 2.3.6" --notes "$notes"
+            gh release create 'v2.3.7' package/DiscordPresence-Setup.exe package/DiscordPresence-Setup.exe.sha256 --target "$env:GITHUB_SHA" --latest --title "⚠ Please update / Faites la nouvelle mise à jour — 2.3.7" --notes "$notes"
           }
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }

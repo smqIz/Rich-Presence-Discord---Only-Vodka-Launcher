@@ -70,6 +70,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <section class="panel"><div class="section-head"><div class="icon"><svg><use href="#pulse"/></svg></div><span class="eyebrow">Connexion</span></div><h2>Suivi automatique</h2><p class="muted" id="status" role="status">Recherche du jeu en cours.</p></section>
 <section class="panel"><div class="section-head"><div class="icon"><svg><use href="#pin"/></svg></div><span class="eyebrow">Localisation</span></div><h2 id="location">Leonida</h2><p class="muted" id="feed">Recherche de la position.</p><p class="muted" id="coordinates" hidden></p></section>
 </div>
+<div class="actions"><button id="refresh" type="button">Actualiser</button></div>
 <p class="feedback" id="feedback" role="status"></p>
 <section class="panel preferences">
 <div class="eyebrow">Facultatif</div><h2>Personnaliser la carte Discord</h2>
@@ -116,7 +117,8 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <script>
 const uiLocales=__UI_LOCALES__;
 let uiLanguage='fr';
-const tr=s=>uiLocales[uiLanguage]?.[s]||s;
+const refreshLabels={fr:'Actualiser',en:'Refresh',de:'Aktualisieren',es:'Actualizar',it:'Aggiorna',pt:'Atualizar',pl:'Odśwież',ru:'Обновить',uk:'Оновити',ja:'更新',ko:'새로 고침','zh-CN':'刷新','zh-TW':'重新整理',tr:'Yenile',nl:'Vernieuwen',sv:'Uppdatera',da:'Opdater',fi:'Päivitä',cs:'Obnovit',hu:'Frissítés',ro:'Reîmprospătează',vi:'Làm mới',ar:'تحديث',hi:'ताज़ा करें','es-MX':'Actualizar'};
+const tr=s=>s==='Actualiser'?(refreshLabels[uiLanguage]||s):(uiLocales[uiLanguage]?.[s]||s);
 const staticTexts=[];
 const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
 while(walker.nextNode()){
@@ -157,6 +159,7 @@ el('savePrefs').onclick=()=>{
  send('prefs:'+flags+':'+Number(el('compact').checked)+':'+[el('prefix').value,el('line2').value,el('line3').value].join('\x1f'));
 };
 el('update').onclick=()=>send('update');
+el('refresh').onclick=()=>send('refresh');
 el('support').onclick=()=>send('support');
 const examples={
 loading:['Chargement du jeu','Grand Theft Auto VI'],
@@ -204,7 +207,6 @@ window.chrome?.webview?.addEventListener('message',e=>{
  }
  if(d.feedback)el('feedback').textContent=tr(d.feedback);
 });
-send('refresh');
 </script>
 </body>
 </html>
