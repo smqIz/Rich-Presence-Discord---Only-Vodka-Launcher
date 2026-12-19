@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-labelledby="title desc">
+  <title id="title">Discord Presence pour GTA VI</title>
+  <desc id="desc">Illustration de deux exemples de présence, exploration et conduite.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#122438"/><stop offset="1" stop-color="#173d42"/></linearGradient>
+    <linearGradient id="line" x2="1"><stop stop-color="#56e1c2"/><stop offset="1" stop-color="#f8b96c"/></linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#fff" stroke-opacity=".06"/></pattern>
+  </defs>
+  <rect width="960" height="360" rx="18" fill="url(#bg)"/>
+  <rect width="960" height="360" rx="18" fill="url(#grid)"/>
+  <path d="M32 88H928" stroke="url(#line)" stroke-width="2"/>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="34" y="46" fill="#effbf8" font-size="26" font-weight="700">Discord Presence</text>
+    <text x="35" y="72" fill="#a9c5c6" font-size="14">GTA VI · Application Windows</text>
+    <g transform="translate(34 111)">
+      <rect width="429" height="206" rx="14" fill="#202c39" stroke="#42616a"/>
+      <text x="20" y="28" fill="#91acae" font-size="12" font-weight="700" letter-spacing="2">ACTIVITÉ</text>
+      <rect x="20" y="48" width="62" height="62" rx="12" fill="#27605e"/>
+      <path d="M51 58c-9 0-16 7-16 16 0 12 16 27 16 27s16-15 16-27c0-9-7-16-16-16z" fill="#78e4c9"/>
+      <circle cx="51" cy="74" r="6" fill="#27605e"/>
+      <text x="96" y="66" fill="#f3f8f6" font-size="19" font-weight="700">Grand Theft Auto VI</text>
+      <text x="96" y="91" fill="#d2e3e1" font-size="16">Vice City · Leonida</text>
+      <text x="96" y="114" fill="#a8bfbe" font-size="15">Exploration · Jason</text>
+      <path d="M20 138H409" stroke="#3b505b"/>
+      <text x="20" y="169" fill="#83d8c1" font-size="14">Exemple de lieu</text>
+    </g>
+    <g transform="translate(485 111)">
+      <rect width="441" height="206" rx="14" fill="#202c39" stroke="#42616a"/>
+      <text x="20" y="28" fill="#91acae" font-size="12" font-weight="700" letter-spacing="2">ACTIVITÉ</text>
+      <rect x="20" y="48" width="62" height="62" rx="12" fill="#664b33"/>
+      <path d="M32 84l5-12h28l6 12v13H32zm7-10-4 10h33l-5-10z" fill="#ffc47e"/>
+      <circle cx="40" cy="95" r="4" fill="#202c39"/><circle cx="64" cy="95" r="4" fill="#202c39"/>
+      <text x="96" y="66" fill="#f3f8f6" font-size="19" font-weight="700">Grand Theft Auto VI</text>
+      <text x="96" y="91" fill="#d2e3e1" font-size="16">Leonida Keys</text>
+      <text x="96" y="114" fill="#a8bfbe" font-size="15">Conduite · Lucia</text>
+      <path d="M20 138H421" stroke="#3b505b"/>
+      <text x="20" y="169" fill="#f5ba77" font-size="14">Exemple d’activité</text>
+    </g>
+    <text x="35" y="343" fill="#9bb6b8" font-size="12">Illustrations de présentation · données fournies par configuration</text>
+  </g>
+</svg>
