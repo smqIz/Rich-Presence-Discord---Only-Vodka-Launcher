@@ -202,13 +202,13 @@ int main(void) {
     const char *unnamed_mission = "{\"activity\":{\"mode\":\"mission\"}}";
     fwrite(unnamed_mission, 1, strlen(unnamed_mission), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, translate(L"En mission")) || wcsstr(state, translate(L"En mission")));
+    assert(!wcsstr(details, translate(L"En mission")) && !wcsstr(state, translate(L"En mission")));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *named_mission = "{\"location\":{\"city\":\"Vice City\",\"state\":\"Leonida\"},"
         "\"activity\":{\"mission\":\"South Leonida Real Estate\"}}";
     fwrite(named_mission, 1, strlen(named_mission), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"South Leonida Real Estate") && wcsstr(state, L"Vice City"));
+    assert(wcsstr(details, L"🎯 South Leonida Real Estate") && wcsstr(state, L"Vice City"));
     assert(!wcsstr(state, L"Leonida"));
     for (int level = 0; level <= 6; ++level) {
         assert(!_wfopen_s(&f, path, L"wb") && f);
