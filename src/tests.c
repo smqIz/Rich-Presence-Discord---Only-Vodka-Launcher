@@ -135,7 +135,7 @@ int main(void) {
     assert(!wcscmp(feed.venue, L"Harbor Cafe") && !wcscmp(feed.city, L"Vice City"));
     wchar_t details[256], state[256];
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Harbor Cafe") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(wcsstr(details, L"Harbor Cafe") && !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     assert(!wcscmp(details, L"Harbor Cafe"));
     assert(wcsstr(state, L"Vice City") && wcsstr(presence_location, L"Harbor Cafe") &&
            wcsstr(presence_location, L"Vice City"));
@@ -152,16 +152,16 @@ int main(void) {
     fwrite(layout, 1, strlen(layout), f); fclose(f);
     select_language(L"en");
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Near Riverbank"));
+    assert(!wcscmp(details, L"Riverbank"));
     const wchar_t *area_text = wcsstr(state, L"Little Cuba, Vice City");
     const wchar_t *activity_text = wcsstr(state, L"On foot");
-    const wchar_t *character_text = wcsstr(state, L"Jason");
+
     const wchar_t *stars_text = wcsstr(state, L"★★★");
     const wchar_t *clock_text = wcsstr(state, L"12:12");
-    assert(area_text && activity_text && character_text && stars_text && clock_text);
+    assert(area_text && activity_text && stars_text && clock_text);
     assert(!wcsstr(state, L"Playing as"));
-    assert(area_text < activity_text && activity_text < character_text &&
-           character_text < stars_text && stars_text < clock_text);
+    assert(!wcsstr(state, L"Jason"));
+    assert(area_text < activity_text && activity_text < stars_text && stars_text < clock_text);
     for (int level = 0; level <= 6; ++level) {
         assert(!_wfopen_s(&f, path, L"wb") && f);
         char wanted_feed[256];
@@ -205,7 +205,7 @@ int main(void) {
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3}}";
     fwrite(resumed, 1, strlen(resumed), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Test interior") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(wcsstr(details, L"Test interior") && !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *menu = "{\"activity\":\"main_menu\"}";
     fwrite(menu, 1, strlen(menu), f); fclose(f);
@@ -221,7 +221,7 @@ int main(void) {
     assert(!wcscmp(feed.mission, L"Harbor Run") && !wcscmp(feed.clock, L"19:05"));
     assert(!wcscmp(feed.wanted, L"4"));
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Harbor Run") && wcsstr(state, L"Lucia") && wcsstr(state, L"★★★★"));
+    assert(wcsstr(details, L"Harbor Run") && !wcsstr(state, L"Lucia") && wcsstr(state, L"★★★★"));
     assert(wcsstr(state, L"19:05") && wcsstr(state, L"Dinghy"));
     set_preferences(PREF_CHARACTER | PREF_STARS, 1, L"Test");
     set_templates(L"{character} · {stars}", L"{vehicle}");

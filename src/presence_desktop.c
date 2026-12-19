@@ -588,6 +588,19 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     const wchar_t *received[] = {feed.region, feed.city, feed.district, feed.street, feed.venue, feed.interior};
     for (int i = 0; i < 6; ++i)
         if (received[i][0]) wcsncpy_s(places[i], 100, received[i], _TRUNCATE);
+    /* Providers may include a localized proximity prefix in a place name. */
+    for (int i = 0; i < 6; ++i) {
+        for (int lang = 0; lang < 25; ++lang) {
+            const wchar_t *prefix = activity_translations[lang][28];
+            size_t n = wcslen(prefix);
+            if (n && !_wcsnicmp(places[i], prefix, n) && places[i][n] == L' ') {
+                size_t skip = n + 1;
+                while (places[i][skip] == L' ') ++skip;
+                memmove(places[i], places[i] + skip, (wcslen(places[i] + skip) + 1) * sizeof(wchar_t));
+                break;
+            }
+        }
+    }
     const wchar_t *place = interior[0] ? interior : venue[0] ? venue : street[0] ? street :
         district[0] ? district : city[0] ? city : region[0] ? region : manual;
     details[0] = 0; state[0] = 0;
@@ -601,17 +614,13 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         if (district[0] && _wcsicmp(district, place)) append_part(details, dc, district, L" · ");
         else if (city[0]) append_part(details, dc, city, L" · ");
     } else if (landmark) {
-        wcscpy_s(details, dc, translate(L"Près de"));
-        wcscat_s(details, dc, L" ");
-        wcscat_s(details, dc, landmark->name);
+        wcscpy_s(details, dc, landmark->name);
         const wchar_t *area = landmark->area[0] ? landmark->area :
             (feed.positioned ? district_at(feed.x, feed.y) : NULL);
         if (area) append_part(details, dc, area, L" · ");
     } else if (feed.positioned && !district[0] && !city[0] && !region[0] &&
                near_street) {
-        wcscpy_s(details, dc, translate(L"Près de"));
-        wcscat_s(details, dc, L" ");
-        wcscat_s(details, dc, near_street);
+        wcscpy_s(details, dc, near_street);
         const wchar_t *area = district_at(feed.x, feed.y);
         if (area) append_part(details, dc, area, L" · ");
     } else {
@@ -637,7 +646,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
-    const wchar_t *ch = (prefs.flags & PREF_CHARACTER) ? (feed.character[0] ? feed.character : character) : L"";
+
     const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
     /* A generic vehicle type adds no information beside the activity label. */
     if (generic_vehicle_name(v)) v = L"";
@@ -677,11 +686,6 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         append_part(details, dc, a, L" · ");
     }
     if (location_activity) append_part(state, sc, a, L" · ");
-    if (ch[0]) {
-        wchar_t character_label[200] = L"";
-        append_part(character_label, 200, ch, L" ");
-        append_part(state, sc, character_label, L" · ");
-    }
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
     wchar_t time_label[120];

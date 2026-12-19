@@ -159,12 +159,10 @@ void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
     if (!location[0] && feed.positioned) {
         const Landmark *nearby = nearest_landmark(feed.x, feed.y, 60);
         if (nearby) {
-            append_part(location, 256, translate(L"Près de"), L" ");
             append_part(location, 256, nearby->name, L" ");
             const wchar_t *area = nearby->area[0] ? nearby->area : district_at(feed.x, feed.y);
             if (area) append_part(location, 256, area, L" · ");
         } else if (street_near(feed.x, feed.y, 15)) {
-            append_part(location, 256, translate(L"Près de"), L" ");
             append_part(location, 256, street_near(feed.x, feed.y, 15), L" ");
             const wchar_t *area = district_at(feed.x, feed.y);
             if (area) append_part(location, 256, area, L" · ");
