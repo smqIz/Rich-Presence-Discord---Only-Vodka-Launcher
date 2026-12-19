@@ -51,7 +51,7 @@ internal static class PresenceUpdater
     }
     sealed class Release
     {
-        internal string Tag, Url, Digest;
+        internal string Tag, Url, Digest, AssetName;
         internal bool Newer;
     }
     static Release ParseRelease(string body)
@@ -62,7 +62,10 @@ internal static class PresenceUpdater
         foreach (object item in (System.Collections.IEnumerable)json["assets"])
         {
             var asset = (Dictionary<string, object>)item;
-            if ((string)asset["name"] != "DiscordPresence-Setup.exe") continue;
+            string name = (string)asset["name"];
+            if (name != "DiscordPresence-Setup.exe" && name != "DiscordPresence-Setup.msi") continue;
+            if (release.AssetName == "DiscordPresence-Setup.msi") continue;
+            release.AssetName = name;
             release.Url = (string)asset["browser_download_url"];
             object d; if (asset.TryGetValue("digest", out d)) release.Digest = d as string;
         }
@@ -92,7 +95,7 @@ internal static class PresenceUpdater
     static void ValidateAsset(Release release)
     {
         if (release.Url == null || release.Digest == null || !release.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) || release.Digest.Length != 71)
-            throw new InvalidDataException("The release must include DiscordPresence-Setup.exe with a GitHub SHA-256 digest.");
+            throw new InvalidDataException("The release must include a setup with a GitHub SHA-256 digest.");
         if (!release.Url.StartsWith("https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/download/", StringComparison.OrdinalIgnoreCase) &&
             !release.Url.StartsWith("https://github.com/smqIz/GTA-VI-Discord-Presence/releases/download/", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Unexpected download location.");
@@ -110,6 +113,9 @@ internal static class PresenceUpdater
         if (CompareTags("v2.3.0", "v2.3.0-rc.2") <= 0 ||
             CompareTags("v2.3.0-rc.10", "v2.3.0-rc.2") <= 0 ||
             !LatestRelease("[" + body + "]").Newer) throw new Exception("Release channel test failed.");
+        Release msi = ParseRelease(body.Replace("DiscordPresence-Setup.exe", "DiscordPresence-Setup.msi"));
+        ValidateAsset(msi);
+        if (msi.AssetName != "DiscordPresence-Setup.msi") throw new Exception("MSI test failed.");
         bool rejected = false;
         try { release.Url = "https://example.com/setup.exe"; ValidateAsset(release); }
         catch (InvalidDataException) { rejected = true; }
@@ -142,16 +148,46 @@ internal static class PresenceUpdater
                 if (!String.Equals(Hash(bytes), release.Digest.Substring(7), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("SHA-256 mismatch.");
                 string dir = Path.Combine(Path.GetTempPath(), "DiscordPresence-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(dir);
-                string file = Path.Combine(dir, "DiscordPresence-Setup.exe");
+                string file = Path.Combine(dir, release.AssetName);
                 File.WriteAllBytes(file, bytes);
+                bool hostClosed = false;
                 IntPtr window = FindWindow("DiscordPresenceWebHost", null);
                 if (window != IntPtr.Zero)
                 {
                     PostMessage(window, 0x8002, IntPtr.Zero, IntPtr.Zero);
                     for (int i=0; i<100 && FindWindow("DiscordPresenceWebHost", null) != IntPtr.Zero; i++) System.Threading.Thread.Sleep(100);
                     if (FindWindow("DiscordPresenceWebHost", null) != IntPtr.Zero) throw new IOException("Please close Discord Presence and retry.");
+                    hostClosed = true;
                 }
-                Process.Start(file, "--update");
+                try
+                {
+                    bool isMsi = release.AssetName == "DiscordPresence-Setup.msi";
+                    using (Process setup = isMsi
+                        ? Process.Start("msiexec.exe", "/i \"" + file + "\" /passive")
+                        : Process.Start(file, "--update"))
+                    {
+                        if (setup == null) throw new IOException("Could not start the installer.");
+                        setup.WaitForExit();
+                        if (isMsi && setup.ExitCode != 0 && setup.ExitCode != 3010)
+                            throw new IOException("Windows Installer returned " + setup.ExitCode);
+                    }
+                }
+                finally
+                {
+                    // Recover the visible window even if the installer exits early.
+                    if (hostClosed)
+                    {
+                        for (int i=0; i<50 && FindWindow("DiscordPresenceWebHost", null) == IntPtr.Zero; i++)
+                            System.Threading.Thread.Sleep(100);
+                        if (FindWindow("DiscordPresenceWebHost", null) == IntPtr.Zero)
+                        {
+                            string app = Path.Combine(Folder, "DiscordPresence.exe");
+                            if (File.Exists(app)) Process.Start(new ProcessStartInfo {
+                                FileName = app, WorkingDirectory = Folder, UseShellExecute = true
+                            });
+                        }
+                    }
+                }
             }
         }
         catch (Exception e)

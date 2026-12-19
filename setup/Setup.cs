@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows.Forms;
@@ -8,6 +9,7 @@ using Microsoft.Win32;
 using System.Globalization;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Linq;
 
 internal static class Setup
 {
@@ -18,52 +20,208 @@ internal static class Setup
     static readonly string Desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "GTA VI Discord Presence.lnk");
     static readonly string Startup = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Discord Presence.lnk");
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DiscordPresence";
+    static Form progress;
+    static Label progressText;
+    static bool French { get { return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr"; } }
+    static string L(string fr, string en) { return French ? fr : en; }
+    static void SetProgress(string text)
+    {
+        if (progressText == null) return;
+        progressText.Text = text;
+        progressText.Refresh();
+    }
+    static Form MakeWindow(string title)
+    {
+        var form = new Form {
+            Text = title, ClientSize = new Size(490, 250), StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            BackColor = Color.FromArgb(25, 28, 40), ForeColor = Color.White,
+            Font = new Font("Segoe UI", 10)
+        };
+        return form;
+    }
+    static readonly System.Collections.Generic.HashSet<string> Custom =
+        new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static string SelectedLauncher = "";
+    static string supportedHookHash;
+    static bool CanConfigure(string mods)
+    {
+        string hook = Path.Combine(mods, "ViceHook.dll");
+        if (!File.Exists(hook)) return LoaderDirectories.ContainsKey(mods);
+        try {
+            if (supportedHookHash == null) supportedHookHash = HexDigest(Resource("ViceHook.dll"));
+            string hash = HexDigest(File.ReadAllBytes(hook));
+            return hash == supportedHookHash || hash == "09A195F4CA558CF93AC284F2EFB161A5BD6958C11A4FDE89C2E689F049151541";
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+    static bool ConfirmInstall(bool configure = false)
+    {
+        ShowProgress(L("Recherche des lanceurs", "Searching for launchers"));
+        var candidates = FindMods();
+        CloseProgress();
+        using (var form = MakeWindow("Discord Presence"))
+        {
+            form.ClientSize = new Size(680, 420);
+            var title = new Label { Text = "Discord Presence", Font = new Font("Segoe UI", 22, FontStyle.Bold),
+                AutoSize = true, Left = 24, Top = 20 };
+            var description = new Label {
+                Text = configure
+                    ? L("Sélectionnez un autre lanceur à configurer. Les modules déjà installés seront conservés. Fermez GTA VI avant la configuration.",
+                        "Select another launcher to configure. Existing modules will be kept. Close GTA VI before configuring.")
+                    : L("Les lanceurs détectés apparaissent ci-dessous. Sélectionnez celui que vous utilisez. Fermez GTA VI avant l’installation.",
+                        "Detected launchers appear below. Select the one you use. Close GTA VI before installing."),
+                Left = 26, Top = 72, Width = 625, Height = 50, ForeColor = Color.FromArgb(215, 218, 234)
+            };
+            var list = new ListView { Left = 26, Top = 128, Width = 628, Height = 194,
+                View = View.Details, CheckBoxes = true, FullRowSelect = true };
+            list.Columns.Add(L("Dossier du lanceur", "Launcher folder"), 465);
+            list.Columns.Add(L("État", "Status"), 145);
+            string selectionFile = Path.Combine(Folder, "selected-launcher.txt");
+            string previousSelection = File.Exists(selectionFile) ? File.ReadAllText(selectionFile).Trim() : null;
+            Action<string> add = delegate(string path) {
+                if (list.Items.Cast<ListViewItem>().Any(item => String.Equals((string)item.Tag, path, StringComparison.OrdinalIgnoreCase))) return;
+                bool ready = CanConfigure(path);
+                bool selected = ready && (previousSelection == null
+                    ? !list.Items.Cast<ListViewItem>().Any(item => item.Checked)
+                    : String.Equals(previousSelection, path, StringComparison.OrdinalIgnoreCase));
+                var row = new ListViewItem(path) { Tag = path, Checked = selected };
+                row.SubItems.Add(ready ? L("Chargeur détecté", "Loader found") : L("Chargeur indisponible", "Loader unavailable"));
+                list.Items.Add(row);
+            };
+            foreach (string path in candidates.OrderBy(p => p, StringComparer.OrdinalIgnoreCase)) add(path);
+            bool changing = false;
+            list.ItemCheck += delegate(object sender, ItemCheckEventArgs e) {
+                if (changing) return;
+                if (!CanConfigure((string)list.Items[e.Index].Tag)) { e.NewValue = CheckState.Unchecked; return; }
+                if (e.NewValue == CheckState.Checked) {
+                    changing = true;
+                    try {
+                        foreach (ListViewItem item in list.Items)
+                            if (item.Index != e.Index && item.Checked) item.Checked = false;
+                    } finally { changing = false; }
+                }
+            };
+            var browse = new Button { Text = L("Ajouter un dossier…", "Add folder…"), Left = 26, Top = 336, Width = 170, Height = 34 };
+            browse.Click += delegate {
+                using (var picker = new FolderBrowserDialog()) {
+                    picker.Description = L("Sélectionnez le dossier du lanceur ou son dossier mods.", "Select the launcher folder or its mods folder.");
+                    if (picker.ShowDialog(form) != DialogResult.OK) return;
+                    string path = ResolveModsSelection(picker.SelectedPath);
+                    Custom.Add(path); add(path);
+                }
+            };
+            var install = new Button { Text = configure ? L("Configurer", "Configure") : L("Installer", "Install"), DialogResult = DialogResult.OK,
+                Left = 530, Top = 372, Width = 124, Height = 34, FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(93, 82, 205), ForeColor = Color.White };
+            var cancel = new Button { Text = L("Annuler", "Cancel"), DialogResult = DialogResult.Cancel,
+                Left = 422, Top = 372, Width = 98, Height = 34 };
+            form.Controls.AddRange(new Control[] { title, description, list, browse, install, cancel });
+            form.AcceptButton = install; form.CancelButton = cancel;
+            if (form.ShowDialog() != DialogResult.OK) return false;
+            SelectedLauncher = "";
+            foreach (ListViewItem row in list.Items)
+                if (row.Checked && CanConfigure((string)row.Tag)) { SelectedLauncher = (string)row.Tag; break; }
+            return true;
+        }
+    }
+    static void ShowProgress(string title)
+    {
+        progress = MakeWindow(title);
+        progress.ClientSize = new Size(490, 130);
+        progress.ControlBox = false;
+        progressText = new Label { Text = title, Left = 24, Top = 22, Width = 440, Height = 35 };
+        var bar = new ProgressBar { Left = 24, Top = 72, Width = 440, Height = 16, Style = ProgressBarStyle.Marquee };
+        progress.Controls.Add(progressText); progress.Controls.Add(bar);
+        progress.Show(); progress.Refresh();
+    }
+    static void CloseProgress()
+    {
+        if (progress != null) { progress.Close(); progress.Dispose(); progress = null; progressText = null; }
+    }
+    static void ShowInstalled(bool moduleReady)
+    {
+        using (var form = MakeWindow("Discord Presence"))
+        {
+            var title = new Label { Text = L("Application installée", "Application installed"),
+                Font = new Font("Segoe UI", 19, FontStyle.Bold), AutoSize = true, Left = 24, Top = 20 };
+            string message = moduleReady
+                ? L("Les modules compatibles ont été configurés.", "Compatible modules have been configured.")
+                : L("Aucun module compatible n’a pu être configuré pour tous les lanceurs. La présence générale reste disponible.",
+                    "A compatible module could not be configured for every launcher. General presence remains available.");
+            var text = new Label { Text = message + "\n\n" + L("Discord Presence va s’ouvrir.", "Discord Presence will open."),
+                Left = 26, Top = 76, Width = 440, Height = 105 };
+            var done = new Button { Text = L("Terminer", "Finish"), DialogResult = DialogResult.OK,
+                Left = 330, Top = 198, Width = 134, Height = 34, FlatStyle = FlatStyle.Flat };
+            form.Controls.AddRange(new Control[] { title, text, done }); form.AcceptButton = done;
+            form.ShowDialog();
+        }
+    }
+    static void Log(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.AppendAllText(Path.Combine(Folder, "install-log.txt"),
+                DateTime.Now.ToString("s") + " " + message + Environment.NewLine);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+    static bool WaitForGameExit()
+    {
+        if (!GameIsRunning()) return true;
+        using (var form = new Form())
+        using (var timer = new System.Windows.Forms.Timer())
+        {
+            form.Text = "Discord Presence · Mise à jour";
+            form.ClientSize = new Size(440, 125);
+            form.StartPosition = FormStartPosition.CenterScreen;
+            form.FormBorderStyle = FormBorderStyle.FixedDialog;
+            form.MaximizeBox = false;
+            var label = new Label { Text = "Fermez GTA VI pour continuer automatiquement.\nClose GTA VI to continue automatically.", AutoSize = true, Left = 16, Top = 18 };
+            var cancel = new Button { Text = "Annuler / Cancel", Left = 302, Top = 78, Width = 120, DialogResult = DialogResult.Cancel };
+            form.Controls.Add(label); form.Controls.Add(cancel); form.CancelButton = cancel;
+            timer.Interval = 1500;
+            timer.Tick += delegate { if (!GameIsRunning()) { timer.Stop(); form.DialogResult = DialogResult.OK; } };
+            timer.Start();
+            return form.ShowDialog() == DialogResult.OK;
+        }
+    }
+    static void OpenApp()
+    {
+        if (!File.Exists(App)) return;
+        Process.Start(new ProcessStartInfo { FileName = App, WorkingDirectory = Folder, UseShellExecute = true });
+    }
     static bool IsOurDesktopShortcut()
     {
-        if (!File.Exists(Desktop)) return false;
+        return IsOurShortcut(Desktop);
+    }
+    static bool IsOurShortcut(string path)
+    {
+        if (!File.Exists(path)) return false;
         try
         {
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType == null) return false;
             dynamic shell = Activator.CreateInstance(shellType);
-            dynamic shortcut = shell.CreateShortcut(Desktop);
+            dynamic shortcut = shell.CreateShortcut(path);
             return String.Equals((string)shortcut.TargetPath, App, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception) { return false; }
     }
-    static string ChooseLanguage()
-    {
-        string path = Path.Combine(Folder, "language.txt");
-        string current = File.Exists(path) ? File.ReadAllText(path).Trim() : "auto";
-        using (var form = new Form())
-        using (var combo = new ComboBox())
-        {
-            form.Text = "Discord Presence — Language / Langue";
-            form.ClientSize = new Size(390, 135);
-            form.FormBorderStyle = FormBorderStyle.FixedDialog;
-            form.StartPosition = FormStartPosition.CenterScreen;
-            form.MaximizeBox = false; form.MinimizeBox = false;
-            combo.DropDownStyle = ComboBoxStyle.DropDownList;
-            combo.SetBounds(18, 20, 354, 28);
-            combo.Items.Add("Auto — Windows");
-            combo.Items.AddRange(Languages.Names);
-            int index = Array.IndexOf(Languages.Codes, current);
-            combo.SelectedIndex = index < 0 ? 0 : index + 1;
-            var ok = new Button { Text = "OK", DialogResult = DialogResult.OK };
-            ok.SetBounds(272, 75, 100, 30);
-            form.Controls.Add(combo); form.Controls.Add(ok); form.AcceptButton = ok;
-            return form.ShowDialog() == DialogResult.OK
-                ? (combo.SelectedIndex == 0 ? "auto" : Languages.Codes[combo.SelectedIndex - 1]) : null;
-        }
-    }
-
     static byte[] Resource(string name)
     {
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".gz"))
         using (var buffer = new MemoryStream())
         {
-            if (stream == null) throw new InvalidOperationException("Ressource absente : " + name);
-            stream.CopyTo(buffer);
+            if (stream == null) {
+                string payload = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "payload", name);
+                if (!File.Exists(payload)) throw new InvalidOperationException("Ressource absente : " + name);
+                return File.ReadAllBytes(payload);
+            }
+            using (var compressed = new GZipStream(stream, CompressionMode.Decompress)) compressed.CopyTo(buffer);
             return buffer.ToArray();
         }
     }
@@ -161,6 +319,63 @@ internal static class Setup
         catch (Exception) { }
         finally { if (shell != null && Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell); }
     }
+    // Search only launcher executables in known installation locations.
+    // Never install into a game directory merely because it contains the game.
+    static void InspectLauncherDirectory(string directory, System.Collections.Generic.HashSet<string> candidates)
+    {
+        if (String.IsNullOrEmpty(directory) || !Directory.Exists(directory)) return;
+        try
+        {
+            foreach (string sub in new string[] { "", "bin", "launcher" })
+            {
+                string path = Path.Combine(directory, sub);
+                if (!Directory.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+                foreach (string exe in Directory.GetFiles(path, "*.exe"))
+                    if (KnownLauncher(Path.GetFileNameWithoutExtension(exe))) AddLauncherCandidate(candidates, exe);
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (ArgumentException) { }
+    }
+    static void FindInstalledLaunchers(System.Collections.Generic.HashSet<string> candidates)
+    {
+        foreach (RegistryHive hive in new RegistryHive[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        foreach (RegistryView view in new RegistryView[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using (var root = RegistryKey.OpenBaseKey(hive, view))
+                using (var uninstall = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall"))
+                {
+                    if (uninstall == null) continue;
+                    foreach (string name in uninstall.GetSubKeyNames())
+                        using (var entry = uninstall.OpenSubKey(name))
+                            if (entry != null) InspectLauncherDirectory(entry.GetValue("InstallLocation") as string, candidates);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        foreach (Environment.SpecialFolder folder in new Environment.SpecialFolder[] {
+            Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.DesktopDirectory })
+        {
+            string root = Environment.GetFolderPath(folder);
+            if (String.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+            try
+            {
+                foreach (string directory in Directory.GetDirectories(root))
+                {
+                    string name = Path.GetFileName(directory).ToLowerInvariant();
+                    if (KnownLauncher(name) || name.StartsWith("vodka") || name.StartsWith("gimzzy"))
+                        InspectLauncherDirectory(directory, candidates);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
     static System.Collections.Generic.HashSet<string> FindMods()
     {
         var candidates = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -173,6 +388,12 @@ internal static class Setup
             }
         }
         FindShortcutCandidates(candidates);
+        FindInstalledLaunchers(candidates);
+        string customFile = Path.Combine(Folder, "custom-locations.txt");
+        if (File.Exists(customFile))
+            foreach (string custom in File.ReadAllLines(customFile))
+                if (Path.IsPathRooted(custom) && Directory.Exists(custom))
+                    candidates.Add(ResolveModsSelection(custom));
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!String.IsNullOrEmpty(local))
         {
@@ -211,7 +432,7 @@ internal static class Setup
     {
         using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(bytes)).Replace("-", "");
     }
-    static void InstallOptionalLoader(string mods)
+    static void InstallOptionalLoader(string mods, bool quiet)
     {
         string program;
         if (!LoaderDirectories.TryGetValue(mods, out program)) return;
@@ -220,33 +441,13 @@ internal static class Setup
         if (File.Exists(target))
         {
             if (!SameFile(target, loader))
-                MessageBox.Show("Chargeur existant conservé. Vérifiez la compatibilité dans " + program, "Discord Presence");
+            {
+                Log("Existing loader preserved: " + program);
+                if (!quiet) MessageBox.Show("Chargeur existant conservé. Vérifiez la compatibilité dans " + program, "Discord Presence");
+            }
             return;
         }
         using (var file = new FileStream(target, FileMode.CreateNew)) file.Write(loader, 0, loader.Length);
-    }
-    static void AddOptionalMods()
-    {
-        string record = Path.Combine(Folder, "module-install.txt");
-        if (!File.Exists(record)) return;
-        string mods = File.ReadAllLines(record)[0];
-        if (!Directory.Exists(mods)) return;
-        if (MessageBox.Show("Add optional .asi or .dll mods to the detected mods folder?\nAjouter des mods .asi ou .dll au dossier détecté ?", "Discord Presence", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        using (var picker = new OpenFileDialog())
-        {
-            picker.Title = "Select mods / Sélectionner des mods";
-            picker.Filter = "Mods (*.asi;*.dll)|*.asi;*.dll";
-            picker.Multiselect = true;
-            if (picker.ShowDialog() != DialogResult.OK) return;
-            foreach (string source in picker.FileNames)
-            {
-                string ext = Path.GetExtension(source).ToLowerInvariant();
-                if (ext != ".asi" && ext != ".dll") continue;
-                string target = Path.Combine(mods, Path.GetFileName(source));
-                if (File.Exists(target)) { MessageBox.Show("Existing mod kept / Mod existant conservé : " + Path.GetFileName(source), "Discord Presence"); continue; }
-                File.Copy(source, target, false);
-            }
-        }
     }
     static string ResolveLauncherMods(string directory, string name)
     {
@@ -293,41 +494,76 @@ internal static class Setup
             return Path.Combine(full, "engine", "mods");
         return Path.Combine(full, "mods");
     }
-    static void InstallModule(bool update)
+    static readonly System.Collections.Generic.Dictionary<int, string> GameProductCache =
+        new System.Collections.Generic.Dictionary<int, string>();
+    static bool GameIsRunning()
     {
+        var seen = new System.Collections.Generic.HashSet<int>();
         foreach (Process p in Process.GetProcesses())
         {
             using (p)
             {
                 try
                 {
+                    seen.Add(p.Id);
                     string name = p.ProcessName.ToLowerInvariant();
-                    string product = p.MainModule.FileVersionInfo.ProductName ?? "";
-                    if (name.StartsWith("game_scarlett_master") || name == "gta6" || name == "gtavi" || name.StartsWith("larp-image") ||
+                    if (name.StartsWith("game_scarlett_master") || name == "gta6" || name == "gtavi" ||
+                        name.StartsWith("gta6_") || name.StartsWith("gtavi_") || name.StartsWith("larp-image"))
+                        return true;
+                    string product;
+                    string cached;
+                    if (!GameProductCache.TryGetValue(p.Id, out cached) || !cached.StartsWith(name + ":", StringComparison.Ordinal))
+                    {
+                        product = p.MainModule.FileVersionInfo.ProductName ?? "";
+                        GameProductCache[p.Id] = name + ":" + product;
+                    }
+                    else product = cached.Substring(name.Length + 1);
+                    if (
                         product.IndexOf("Grand Theft Auto VI", StringComparison.OrdinalIgnoreCase) >= 0 ||
                         product.IndexOf("Grand Theft Auto 6", StringComparison.OrdinalIgnoreCase) >= 0)
-                    { MessageBox.Show("Fermez le jeu puis relancez le setup pour installer le module. L’application reste installée.", "Discord Presence"); return; }
+                    return true;
                 }
                 catch { }
             }
         }
+        foreach (int id in new System.Collections.Generic.List<int>(GameProductCache.Keys))
+            if (!seen.Contains(id)) GameProductCache.Remove(id);
+        return false;
+    }
+    static System.Collections.Generic.HashSet<string> UpdateTargets(
+        System.Collections.Generic.Dictionary<string,string> previous,
+        System.Collections.Generic.HashSet<string> detected)
+    {
+        var targets = new System.Collections.Generic.HashSet<string>(detected, StringComparer.OrdinalIgnoreCase);
+        foreach (string path in previous.Keys) targets.Add(path);
+        return targets;
+    }
+    static void KeepSelected(System.Collections.Generic.HashSet<string> targets, string selected)
+    {
+        foreach (string path in targets.ToArray())
+            if (!String.Equals(path, selected, StringComparison.OrdinalIgnoreCase)) targets.Remove(path);
+    }
+    static bool InstallModule(bool update, bool quiet = false, string only = null)
+    {
+        if (GameIsRunning()) { Log("Game started during installation; module not updated."); return false; }
         string record = Path.Combine(Folder, "module-install.txt");
         var previous = ReadModuleRecords(record);
-        if (update) FindMods(); // Refresh loader-directory discovery for registered installations.
-        var targets = update
-            ? new System.Collections.Generic.HashSet<string>(previous.Keys, StringComparer.OrdinalIgnoreCase)
+        var targets = only != null
+            ? new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase) { only }
+            : update
+            ? UpdateTargets(previous, FindMods())
             : FindMods();
         if (!update) foreach (string known in previous.Keys) if (Directory.Exists(known)) targets.Add(known);
-        if (targets.Count == 0 && !update)
-        {
-            using (var picker = new FolderBrowserDialog())
-            {
-                picker.Description = "Choose the launcher folder or its mods folder / Choisissez le dossier du lanceur ou son dossier mods.";
-                if (picker.ShowDialog() != DialogResult.OK) return;
-                targets.Add(ResolveModsSelection(picker.SelectedPath));
-            }
+        string selection = Path.Combine(Folder, "selected-launcher.txt");
+        if (only == null && File.Exists(selection)) {
+            string selected = File.ReadAllText(selection).Trim();
+            KeepSelected(targets, selected);
+            if (update)
+                foreach (string existingPath in previous.Keys)
+                    if (Directory.Exists(existingPath)) targets.Add(existingPath);
         }
-        if (targets.Count == 0) return;
+        if (targets.Count == 0) { Log("No launcher folder found."); return false; }
+        bool complete = true;
         var installed = new System.Collections.Generic.Dictionary<string,string>(previous, StringComparer.OrdinalIgnoreCase);
         byte[] hook = Resource("ViceHook.dll"), module = Resource("DiscordPresenceData.asi");
         foreach (string mods in targets)
@@ -338,21 +574,27 @@ internal static class Setup
                 bool customMods = !String.IsNullOrEmpty(custom) && Path.IsPathRooted(custom) &&
                     String.Equals(Path.GetFullPath(custom).TrimEnd('\\'), mods.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
                 if (!customMods && !String.Equals(Path.GetFileName(mods.TrimEnd(Path.DirectorySeparatorChar)), "mods", StringComparison.OrdinalIgnoreCase)) continue;
-                Directory.CreateDirectory(mods);
                 string hookPath = Path.Combine(mods, "ViceHook.dll"), modulePath = Path.Combine(mods, "DiscordPresenceData.asi");
+                if (!File.Exists(hookPath) && !LoaderDirectories.ContainsKey(mods))
+                {
+                    Log("Compatible provider not found; shared files left unchanged: " + mods);
+                    complete = false;
+                    continue;
+                }
+                Directory.CreateDirectory(mods);
                 bool upgradeHook = File.Exists(hookPath) && !SameFile(hookPath, hook) &&
                     HexDigest(File.ReadAllBytes(hookPath)) == "09A195F4CA558CF93AC284F2EFB161A5BD6958C11A4FDE89C2E689F049151541";
                 if (File.Exists(hookPath) && !SameFile(hookPath, hook) && !upgradeHook)
                 {
-                    MessageBox.Show("ViceHook incompatible conservÃ© : " + mods, "Discord Presence");
-                    continue;
+                    if (!quiet) MessageBox.Show("ViceHook incompatible conservé : " + mods, "Discord Presence");
+                    complete = false; Log("Existing ViceHook preserved: " + mods); continue;
                 }
                 bool replace = false;
                 if (File.Exists(modulePath) && !SameFile(modulePath, module))
                 {
                     string digest;
                     replace = previous.TryGetValue(mods, out digest) && digest == Digest(File.ReadAllBytes(modulePath));
-                    if (!replace) { MessageBox.Show("Module existant conservÃ© : " + mods, "Discord Presence"); continue; }
+                    if (!replace) { if (!quiet) MessageBox.Show("Module existant conservé : " + mods, "Discord Presence"); complete = false; Log("Existing module preserved: " + mods); continue; }
                 }
                 if (upgradeHook)
                 {
@@ -369,16 +611,153 @@ internal static class Setup
                 }
                 else if (!File.Exists(modulePath)) using (var file = new FileStream(modulePath, FileMode.CreateNew)) file.Write(module, 0, module.Length);
                 installed[mods] = Digest(module);
-                InstallOptionalLoader(mods);
+                InstallOptionalLoader(mods, quiet);
+                Log("Module installed: " + mods);
             }
-            catch (IOException e) { MessageBox.Show(mods + "\n" + e.Message, "Discord Presence"); }
-            catch (UnauthorizedAccessException e) { MessageBox.Show(mods + "\n" + e.Message, "Discord Presence"); }
+            catch (IOException e) { complete = false; Log(e.Message); if (!quiet) MessageBox.Show(mods + "\n" + e.Message, "Discord Presence"); }
+            catch (UnauthorizedAccessException e) { complete = false; Log(e.Message); if (!quiet) MessageBox.Show(mods + "\n" + e.Message, "Discord Presence"); }
         }
         var lines = new System.Collections.Generic.List<string>();
         foreach (var item in installed) { lines.Add(item.Key); lines.Add(item.Value); }
         File.WriteAllLines(record, lines.ToArray());
         File.WriteAllBytes(Path.Combine(Folder, "ViceHook-LICENSE.txt"), Resource("ViceHook-LICENSE.txt"));
         File.WriteAllBytes(Path.Combine(Folder, "ViceHook-NOTICE.md"), Resource("ViceHook-NOTICE.md"));
+        return complete;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindow(string className, string title);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+    static void StopPresence()
+    {
+        IntPtr window = FindWindow("DiscordPresenceWebHost", null);
+        if (window == IntPtr.Zero) return;
+        uint pid;
+        GetWindowThreadProcessId(window, out pid);
+        using (var process = Process.GetProcessById((int)pid))
+        {
+            if (!String.Equals(process.MainModule.FileName, App, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Une autre application utilise cette fenêtre.");
+            // DiscordPresenceWebHost handles WM_APP + 2 as its explicit quit command.
+            if (!PostMessage(window, 0x8002, IntPtr.Zero, IntPtr.Zero) || !process.WaitForExit(10000))
+                throw new IOException("Fermez Discord Presence avant de désinstaller.");
+        }
+    }
+    static void StartUninstallWorker()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "DiscordPresence-Uninstall-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string worker = Path.Combine(dir, "Desinstaller.exe");
+        File.Copy(Assembly.GetExecutingAssembly().Location, worker);
+        Process.Start(new ProcessStartInfo {
+            FileName = worker, Arguments = "--uninstall-worker " + Process.GetCurrentProcess().Id,
+            UseShellExecute = false, CreateNoWindow = true
+        });
+    }
+    static void UninstallWorker(string[] args)
+    {
+        int parent;
+        if (args.Length != 2 || !Int32.TryParse(args[1], out parent)) return;
+        try { using (var p = Process.GetProcessById(parent)) if (!p.WaitForExit(15000)) return; }
+        catch (ArgumentException) { }
+        using (var form = MakeWindow("Désinstaller Discord Presence"))
+        {
+            var title = new Label { Text = L("Désinstaller Discord Presence", "Uninstall Discord Presence"), Font = new Font("Segoe UI", 18, FontStyle.Bold),
+                AutoSize = true, Left = 24, Top = 20 };
+            var text = new Label { Text = L("L’application, ses raccourcis et son module seront retirés.\n\nVos autres mods et les chargeurs partagés seront conservés.",
+                "The app, shortcuts and its module will be removed.\n\nOther mods and shared loaders will be kept."),
+                Left = 26, Top = 72, Width = 440, Height = 95 };
+            var ok = new Button { Text = L("Désinstaller", "Uninstall"), DialogResult = DialogResult.OK,
+                Left = 324, Top = 198, Width = 140, Height = 34, FlatStyle = FlatStyle.Flat };
+            var cancel = new Button { Text = L("Annuler", "Cancel"), DialogResult = DialogResult.Cancel,
+                Left = 214, Top = 198, Width = 100, Height = 34 };
+            form.Controls.AddRange(new Control[] { title, text, ok, cancel });
+            form.CancelButton = cancel;
+            if (form.ShowDialog() != DialogResult.OK) return;
+        }
+        if (!WaitForGameExit()) return;
+        using (var mutex = new System.Threading.Mutex(false, @"Local\DiscordPresenceModuleSync"))
+        {
+            if (!mutex.WaitOne(15000)) throw new IOException("Synchronisation en cours. Réessayez.");
+            try
+            {
+                StopPresence();
+                ShowProgress("Désinstallation");
+                string record = Path.Combine(Folder, "module-install.txt");
+                var records = ReadModuleRecords(record);
+                foreach (var item in records)
+                {
+                    if (!Path.IsPathRooted(item.Key) ||
+                        !String.Equals(Path.GetFileName(item.Key.TrimEnd('\\')), "mods", StringComparison.OrdinalIgnoreCase)) continue;
+                    string module = Path.Combine(item.Key, "DiscordPresenceData.asi");
+                    if (File.Exists(module) && Digest(File.ReadAllBytes(module)) == item.Value) File.Delete(module);
+                }
+                foreach (string link in new string[] { Menu, Desktop, Startup })
+                    if (IsOurShortcut(link)) File.Delete(link);
+                foreach (string name in new string[] {
+                    "DiscordPresence.exe", "DiscordPresence.exe.previous", "DiscordPresence.exe.new",
+                    "presence-desktop.ini", "presence-data.ini", "presence-position.ini", "language.txt",
+                    "module-install.txt", "custom-locations.txt", "selected-launcher.txt", "update-status.txt",
+                    "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md", "Desinstaller.exe" })
+                {
+                    string file = Path.Combine(Folder, name);
+                    if (File.Exists(file)) File.Delete(file);
+                }
+                using (var root = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall", true))
+                    if (root != null) root.DeleteSubKeyTree("DiscordPresence", false);
+            }
+            finally { mutex.ReleaseMutex(); }
+        }
+        CloseProgress();
+        MessageBox.Show("Discord Presence a été désinstallé. Les autres mods et chargeurs ont été conservés.", "Discord Presence");
+    }
+    static void SaveLauncherSelection()
+    {
+        Directory.CreateDirectory(Folder);
+        string customFile = Path.Combine(Folder, "custom-locations.txt");
+        if (File.Exists(customFile))
+            foreach (string path in File.ReadAllLines(customFile)) Custom.Add(path);
+        File.WriteAllLines(customFile, Custom.ToArray());
+        File.WriteAllText(Path.Combine(Folder, "selected-launcher.txt"), SelectedLauncher);
+    }
+    static void ConfigureAnotherLauncher(bool firstRun = false)
+    {
+        if (!ConfirmInstall(!firstRun) || String.IsNullOrEmpty(SelectedLauncher)) return;
+        if (!WaitForGameExit()) return;
+        using (var mutex = new System.Threading.Mutex(false, @"Local\DiscordPresenceModuleSync")) {
+            if (!mutex.WaitOne(15000)) throw new IOException(L("Synchronisation en cours. Réessayez.", "Sync in progress. Try again."));
+            try {
+                ShowProgress(L("Configuration du lanceur", "Configuring launcher"));
+                bool ok = InstallModule(true, true, SelectedLauncher);
+                if (ok) SaveLauncherSelection();
+                CloseProgress();
+                if (!firstRun) MessageBox.Show(ok
+                    ? L("Le lanceur a été configuré. Les autres installations sont conservées.", "Launcher configured. Other installations were kept.")
+                    : L("Configuration impossible. Vérifiez le chargeur et le journal d’installation.", "Configuration failed. Check the loader and installation log."),
+                    "Discord Presence");
+            } finally { mutex.ReleaseMutex(); }
+        }
+    }
+    static void MsiCleanModules()
+    {
+        if (!WaitForGameExit()) { Environment.ExitCode = 1; return; }
+        StopPresence();
+        using (var mutex = new System.Threading.Mutex(false, @"Local\DiscordPresenceModuleSync")) {
+            if (!mutex.WaitOne(15000)) throw new IOException("Module synchronization is running.");
+            try {
+                string record = Path.Combine(Folder, "module-install.txt");
+                foreach (var item in ReadModuleRecords(record)) {
+                    if (!Path.IsPathRooted(item.Key) ||
+                        !String.Equals(Path.GetFileName(item.Key.TrimEnd('\\')), "mods", StringComparison.OrdinalIgnoreCase)) continue;
+                    string module = Path.Combine(item.Key, "DiscordPresenceData.asi");
+                    if (File.Exists(module) && Digest(File.ReadAllBytes(module)) == item.Value) File.Delete(module);
+                }
+                if (File.Exists(record)) File.Delete(record);
+            } finally { mutex.ReleaseMutex(); }
+        }
     }
 
     [STAThread]
@@ -396,6 +775,14 @@ internal static class Setup
                 var records = ParseModuleRecords(new string[] { "first", "hash1", "second", "hash2", "incomplete" });
                 if (records.Count != 2 || records["FIRST"] != "hash1" || records["second"] != "hash2")
                     throw new InvalidDataException("Multiple launcher records");
+                var targets = UpdateTargets(records, new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase) { "FIRST", "third" });
+                if (targets.Count != 3 || !targets.Contains("second") || !targets.Contains("third"))
+                    throw new InvalidDataException("Update launcher discovery");
+                KeepSelected(targets, "THIRD");
+                if (targets.Count != 1 || !targets.Contains("third"))
+                    throw new InvalidDataException("Launcher selection persistence");
+                KeepSelected(targets, "");
+                if (targets.Count != 0) throw new InvalidDataException("No launcher selected");
                 string launcher = Path.Combine(Path.GetTempPath(), "ExampleLauncher");
                 string expectedMods = Path.Combine(launcher, "mods");
                 if (!String.Equals(ResolveModsSelection(launcher), expectedMods, StringComparison.OrdinalIgnoreCase) ||
@@ -406,29 +793,55 @@ internal static class Setup
             return;
         }
         Application.EnableVisualStyles();
+        if (Array.Exists(args, a => a == "--sync-modules"))
+        {
+            using (var mutex = new System.Threading.Mutex(false, @"Local\DiscordPresenceModuleSync"))
+            {
+                if (!mutex.WaitOne(0)) return;
+                try { if (!GameIsRunning()) InstallModule(true, true); }
+                catch (Exception e) { Log("Module synchronization failed: " + e.Message); }
+                finally { mutex.ReleaseMutex(); }
+            }
+            return;
+        }
         bool remove = Array.Exists(args, a => a == "--uninstall");
+        bool update = Array.Exists(args, a => a == "--update");
+        bool worker = Array.Exists(args, a => a == "--uninstall-worker");
         try
         {
+            if (Array.Exists(args, a => a == "--msi-clean")) { MsiCleanModules(); return; }
+            if (Array.Exists(args, a => a == "--msi-first-run")) {
+                ConfigureAnotherLauncher(true);
+                Directory.CreateDirectory(Folder);
+                string selection = Path.Combine(Folder, "selected-launcher.txt");
+                if (!File.Exists(selection)) File.WriteAllText(selection, "");
+                OpenApp(); return;
+            }
+            if (Array.Exists(args, a => a == "--configure-launchers")) { ConfigureAnotherLauncher(); return; }
+            if (worker) { UninstallWorker(args); return; }
             if (remove)
             {
-                if (MessageBox.Show("Supprimer Discord Presence et ses raccourcis ? Les fichiers du jeu et vos mods seront conservés.", "Désinstallation", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-                if (File.Exists(App)) File.Delete(App);
-                if (File.Exists(Menu)) File.Delete(Menu);
-                if (IsOurDesktopShortcut()) File.Delete(Desktop);
-                if (File.Exists(Startup)) File.Delete(Startup);
-                using (var root = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall", true))
-                    if (root != null) root.DeleteSubKeyTree("DiscordPresence", false);
-                MessageBox.Show("Application désinstallée. Vos mods sont conservés.", "Discord Presence");
+                StartUninstallWorker();
                 return;
             }
-            bool update = Array.Exists(args, a => a == "--update");
-            string language = update ? "auto" : ChooseLanguage();
+            Log(update ? "Update started." : "Installation started.");
+            if (update && !WaitForGameExit()) { Log("Update cancelled while waiting for game."); return; }
+            if (!update && GameIsRunning())
+            {
+                MessageBox.Show("Fermez GTA VI avant de lancer ou poursuivre l’installation. Aucun fichier n’a été modifié.\n\nClose GTA VI before installing. No files have been changed.",
+                    "Discord Presence", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (!update && !ConfirmInstall()) return;
+            ShowProgress(update ? "Mise à jour de Discord Presence" : "Installation de Discord Presence");
+            string language = "auto";
             if (language == null) return;
-            if (!update && MessageBox.Show("Install Discord Presence for this account and add the module to all detected compatible launcher mods folders? Close the game first.\n\nInstaller Discord Presence et ajouter le module aux dossiers mods des lanceurs compatibles détectés ? Fermez le jeu avant l’installation.", "Discord Presence", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
             Directory.CreateDirectory(Folder);
+            if (!update) SaveLauncherSelection();
+            SetProgress("Installation de l’application et des raccourcis…");
             if (!update) File.WriteAllText(Path.Combine(Folder, "language.txt"), language);
             if (File.Exists(App)) File.Copy(App, App + ".previous", true);
-            using (Stream input = Assembly.GetExecutingAssembly().GetManifestResourceStream("DiscordPresence.exe"))
+            using (Stream input = new MemoryStream(Resource("DiscordPresence.exe")))
             {
                 if (input == null) throw new InvalidOperationException("Application absente du programme d’installation.");
                 string temp = App + ".new";
@@ -463,15 +876,29 @@ internal static class Setup
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
-            InstallModule(update);
-            if (!update) AddOptionalMods();
-            if (update) Process.Start(App, "--background");
-            else if (MessageBox.Show("Installation terminée. Ouvrir Discord Presence ?", "Discord Presence", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                Process.Start(App);
+            SetProgress("Recherche des lanceurs compatibles…");
+            bool moduleReady = InstallModule(update);
+            File.WriteAllText(Path.Combine(Folder, "update-status.txt"), "current:v" + BuildVersion.Value);
+            Log(moduleReady ? "Application and module updated." : "Application installed; module setup incomplete.");
+            if (update && !moduleReady)
+                MessageBox.Show("Application mise à jour. Certains modules restent à vérifier. Consultez install-log.txt.",
+                    "Discord Presence", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!update) { CloseProgress(); ShowInstalled(moduleReady); OpenApp(); }
         }
         catch (Exception e)
         {
+            if (Array.Exists(args, a => a == "--msi-clean")) Environment.ExitCode = 1;
+            Log("Installation failed: " + e.Message);
             MessageBox.Show("L’opération n’a pas pu être terminée. Fermez Discord Presence puis réessayez.\n\n" + e.Message, "Discord Presence", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            CloseProgress();
+            if (update)
+            {
+                try { OpenApp(); Log("Application restart requested."); }
+                catch (Exception e) { Log("Restart failed: " + e.Message); }
+            }
         }
     }
 }

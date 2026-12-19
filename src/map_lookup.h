@@ -8,7 +8,7 @@
 #include "street_segments.h"
 
 /* Community road geometry is approximate. Return only nearby named roads. */
-static const wchar_t *street_near(double x, double y, double radius) {
+static const wchar_t *street_near_uncached(double x, double y, double radius) {
     if (!(x >= -16384 && x <= 16384 && y >= -16384 && y <= 16384 &&
           radius > 0 && radius <= 100)) return NULL;
     const wchar_t *best = NULL;
@@ -31,6 +31,17 @@ static const wchar_t *street_near(double x, double y, double radius) {
         }
     }
     return best;
+}
+/* Several views request the same coordinates on each UI tick. Keep exact
+   coordinates so a nearby road boundary is never rounded away. */
+static const wchar_t *street_near(double x, double y, double radius) {
+    static int valid;
+    static double last_x, last_y, last_radius;
+    static const wchar_t *result;
+    if (valid && x == last_x && y == last_y && radius == last_radius) return result;
+    result = street_near_uncached(x, y, radius);
+    last_x = x; last_y = y; last_radius = radius; valid = 1;
+    return result;
 }
 
 /* The source outlines are approximate. Test only their land polygons so an
@@ -98,7 +109,7 @@ static const Landmark *nearest_landmark(double x, double y, double radius) {
         sizeof expanded_landmarks / sizeof expanded_landmarks[0], x, y, radius);
     const Landmark *best = a;
     const Landmark *others[] = {b, c, d};
-    for (size_t i = 0; i < 3; ++i) {
+    for (size_t i = 0; i < sizeof others / sizeof others[0]; ++i) {
         const Landmark *p = others[i];
         if (!p) continue;
         if (!best) { best = p; continue; }

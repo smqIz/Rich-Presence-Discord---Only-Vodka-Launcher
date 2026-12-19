@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Discord Presence" Language="1033" Version="$(var.Version)"
+           Manufacturer="Discord Presence" UpgradeCode="9B75DF26-87ED-4C4F-BD57-39F4DE5D2F32">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Discord Presence is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPPRODUCTICON" Value="PresenceIcon" />
+    <Icon Id="PresenceIcon" SourceFile="$(var.IconFile)" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="INSTALLFOLDER" Name="DiscordPresence">
+          <Component Id="AppComponent" Guid="A53C6477-93C0-49CA-8AAB-50F62B608E48" Win64="yes">
+            <File Id="AppFile" Source="$(var.StageDir)\DiscordPresence.exe" />
+          <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="App" Type="integer" Value="1" KeyPath="yes" /><RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" /></Component>
+          <Component Id="ManagerComponent" Guid="B453E2DA-62CF-45B4-8AA1-7B7B733FA7B2" Win64="yes">
+            <File Id="ManagerFile" Source="$(var.StageDir)\LauncherManager.exe" />
+          <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Manager" Type="integer" Value="1" KeyPath="yes" /></Component>
+          <Directory Id="PAYLOADFOLDER" Name="payload">
+            <Component Id="ModuleComponent" Guid="FEC3AD62-1501-4B05-BEE4-24BC68487745" Win64="yes">
+              <File Id="ModuleFile" Source="$(var.StageDir)\payload\DiscordPresenceData.asi" />
+            <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Module" Type="integer" Value="1" KeyPath="yes" /><RemoveFolder Id="RemovePayloadFolder" Directory="PAYLOADFOLDER" On="uninstall" /></Component>
+            <Component Id="HookComponent" Guid="DD3A6BDF-A9F8-45E9-B60A-C2E13909F7B1" Win64="yes">
+              <File Id="HookFile" Source="$(var.StageDir)\payload\ViceHook.dll" />
+            <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Hook" Type="integer" Value="1" KeyPath="yes" /></Component>
+            <Component Id="LoaderComponent" Guid="D42EE3C7-45CE-4230-B7CE-6191E5DD7C87" Win64="yes">
+              <File Id="LoaderFile" Source="$(var.StageDir)\payload\ViceHookLoader.dll" />
+            <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Loader" Type="integer" Value="1" KeyPath="yes" /></Component>
+            <Component Id="LicenseComponent" Guid="9723A9BE-06D9-4783-AD68-024E28F1DD60" Win64="yes">
+              <File Id="LicenseFile" Source="$(var.StageDir)\payload\ViceHook-LICENSE.txt" />
+            <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="License" Type="integer" Value="1" KeyPath="yes" /></Component>
+            <Component Id="NoticeComponent" Guid="0F5FCA8A-53D2-4E14-BF2F-92551FAE3AE2" Win64="yes">
+              <File Id="NoticeFile" Source="$(var.StageDir)\payload\ViceHook-NOTICE.md" />
+            <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Notice" Type="integer" Value="1" KeyPath="yes" /></Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder" />
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="StartupFolder" />
+    </Directory>
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="DF51D4B5-C496-4859-9848-02E86A99725A" Win64="yes">
+        <Shortcut Id="DesktopLink" Name="GTA VI Discord Presence" Target="[AppFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
+        <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="MenuShortcut" Guid="7C2C5E85-116B-482D-B639-DB44EA7D7317" Win64="yes">
+        <Shortcut Id="MenuLink" Name="Discord Presence" Target="[AppFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
+        <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="StartupFolder">
+      <Component Id="StartupShortcut" Guid="8230806B-9B9D-41B4-8FC0-27029A88FC68" Win64="yes">
+        <Shortcut Id="StartupLink" Name="Discord Presence" Target="[AppFile]" Arguments="--background" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Startup" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Main" Title="Discord Presence" Level="1">
+      <ComponentRef Id="AppComponent" /><ComponentRef Id="ManagerComponent" />
+      <ComponentRef Id="ModuleComponent" /><ComponentRef Id="HookComponent" /><ComponentRef Id="LoaderComponent" />
+      <ComponentRef Id="LicenseComponent" /><ComponentRef Id="NoticeComponent" />
+      <ComponentRef Id="DesktopShortcut" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="StartupShortcut" />
+    </Feature>
+    <CustomAction Id="FirstRun" FileKey="ManagerFile" ExeCommand="--msi-first-run" Execute="immediate" Return="asyncNoWait" />
+    <CustomAction Id="CleanModules" FileKey="ManagerFile" ExeCommand="--msi-clean" Execute="immediate" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="CleanModules" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="FirstRun" After="InstallFinalize">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND UILevel &gt;= 3</Custom>
+    </InstallExecuteSequence>
+    <UIRef Id="WixUI_Minimal" />
+  </Product>
+</Wix>

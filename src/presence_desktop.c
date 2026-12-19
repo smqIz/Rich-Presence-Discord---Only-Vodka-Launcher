@@ -23,6 +23,7 @@ static ULONGLONG discord_retry_at;
 static unsigned discord_failures;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256];
+static int language_dirty;
 static wchar_t last_character[100];
 static wchar_t last_menu[100];
 static unsigned long last_flags;
@@ -52,10 +53,12 @@ static int contains_title(const wchar_t *s, const wchar_t *part) {
     return 0;
 }
 
+static int named_runner(const wchar_t *name, const wchar_t *prefix);
 static int game_process_name(const wchar_t *name) {
     return !_wcsicmp(name, L"gta6.exe") || !_wcsicmp(name, L"gtavi.exe") ||
            !_wcsicmp(name, L"gta vi.exe") || !_wcsicmp(name, L"gta 6.exe") ||
-           !_wcsicmp(name, L"game_scarlett_master.exe");
+           named_runner(name, L"game_scarlett_master") ||
+           named_runner(name, L"gta6_") || named_runner(name, L"gtavi_");
 }
 static int launcher_process_name(const wchar_t *name) {
     return contains_title(name, L"launcher") || contains_title(name, L"larp") ||
@@ -123,21 +126,20 @@ static int game_product(const wchar_t *path) {
 }
 static int detect_product(DWORD pid, const wchar_t *name) {
     static struct { DWORD pid; wchar_t name[MAX_PATH], path[MAX_PATH]; int result; } cache[1024];
-    static unsigned cursor;
-    for (unsigned i=0; i<1024; ++i)
-        if (cache[i].pid == pid && !_wcsicmp(cache[i].name, name)) {
-            if (cache[i].result && game_window_owned_by(pid)) {
-                consider_runner_feeds(cache[i].path); return 1;
-            }
-            return 0;
+    unsigned slot = (pid >> 2) % 1024;
+    if (cache[slot].pid == pid && !_wcsicmp(cache[slot].name, name)) {
+        if (cache[slot].result && game_window_owned_by(pid)) {
+            consider_runner_feeds(cache[slot].path); return 1;
         }
+        return 0;
+    }
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!process) return 0;
     wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
     int result = QueryFullProcessImageNameW(process, 0, path, &size) && game_product(path);
     if (result && game_window_owned_by(pid)) consider_runner_feeds(path);
     CloseHandle(process);
-    unsigned slot = cursor++ % 1024; cache[slot].pid = pid; cache[slot].result = result;
+    cache[slot].pid = pid; cache[slot].result = result;
     wcsncpy_s(cache[slot].name, MAX_PATH, name, _TRUNCATE);
     if (result) wcsncpy_s(cache[slot].path, MAX_PATH, path, _TRUNCATE);
     return result && game_window_owned_by(pid);
@@ -207,11 +209,14 @@ static int game_executable_running(void) {
     consider_installed_feed();
     if (Process32FirstW(snapshot, &entry)) do {
         const wchar_t *name = entry.szExeFile;
-        if (!_wcsicmp(name, L"vodka-launcher.exe") || !_wcsicmp(name, L"vodka.exe") ||
-            !_wcsicmp(name, L"gta6.exe") || !_wcsicmp(name, L"gtavi.exe") ||
-            named_runner(name, L"game_scarlett_master") || named_runner(name, L"gta6") || named_runner(name, L"gtavi") ||
-            !_wcsicmp(name, L"victory.exe") || named_runner(name, L"larp") ||
-            named_runner(name, L"gimzzy") || named_runner(name, L"oceandrive") || named_runner(name, L"darner")) {
+        int active = game_process_name(name);
+        if (!active && launcher_process_name(name))
+            active = game_window_owned_by(entry.th32ProcessID);
+        if (!active && !launcher_process_name(name)) {
+            if (detect_product(entry.th32ProcessID, name)) { found = 1; continue; }
+        }
+        if (active) {
+            found = 1;
             HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
             if (process) {
                 wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
@@ -221,9 +226,6 @@ static int game_executable_running(void) {
                 CloseHandle(process);
             }
         }
-        if (game_process_name(name)) found = 1;
-        else if (launcher_process_name(name) && game_window_owned_by(entry.th32ProcessID)) found = 1;
-        else if (!launcher_process_name(name) && detect_product(entry.th32ProcessID, name)) found = 1;
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
     return found;
@@ -324,6 +326,9 @@ static void disconnect(void) {
 static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
     return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 500)));
 }
+static int presence_priority_due(ULONGLONG now, ULONGLONG last, int urgent) {
+    return urgent && last && now >= last && now - last >= 250;
+}
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
     char json[128], reply[8192];
@@ -379,7 +384,8 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
     if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
-        !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam")) return translate(L"🚶 Exploration à pied");
+          !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam") ||
+          !_wcsicmp(value, L"Exploring on foot") || !_wcsicmp(value, L"Exploration à pied")) return translate(L"🚶 Exploration à pied");
     if (!_wcsicmp(value, L"driving") || !_wcsicmp(value, L"car")) return translate(L"🚗 Conduite");
     if (!_wcsicmp(value, L"bike") || !_wcsicmp(value, L"motorcycle")) return translate(L"🏍️ Moto");
     if (!_wcsicmp(value, L"quad")) return translate(L"🚗 Quad");
@@ -420,7 +426,10 @@ static int is_map_page(const wchar_t *page) {
 }
 static const wchar_t *active_menu_page(const GameFeed *feed) {
     if (feed->health != FEED_READY) return NULL;
-    if (feed->menu_page[0]) return feed->menu_page;
+    if (feed->menu_page[0] && _wcsicmp(feed->menu_page, L"none") &&
+        _wcsicmp(feed->menu_page, L"closed") && _wcsicmp(feed->menu_page, L"off") &&
+        _wcsicmp(feed->menu_page, L"gameplay") && wcscmp(feed->menu_page, L"0"))
+        return feed->menu_page;
     const wchar_t *mode = feed->activity;
     if (!_wcsicmp(mode, L"menu") || !_wcsicmp(mode, L"main_menu") ||
         !_wcsicmp(mode, L"pause_menu") || is_map_page(mode)) return mode;
@@ -599,29 +608,23 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
             *area = 0;
             area += 3;
         }
-        /* Wrap long place names at a word boundary. The full value remains
-           available in the large-image tooltip. */
-        if (!(location[0] == L'X' && location[1] == L' ') && wcslen(location) > 30) {
-            size_t split = 24;
-            while (split > 14 && location[split] != L' ') --split;
-            if (location[split] == L' ') {
-                location[split] = 0;
-                append_part(state, sc, location + split + 1, L" · ");
-            }
-        }
+        /* Keep place names intact. Discord can truncate a line visually;
+           the full location remains available on the image tooltip. */
         append_part(details, dc, location, L" · ");
         if (area) append_part(state, sc, area, L" · ");
-        if (prefs.compact) location_activity = 1;
-        else append_part(state, sc, a, L" · ");
+        location_activity = 1;
     } else {
         append_part(details, dc, a, L" · ");
     }
+    if (location_activity && prefs.compact) append_part(state, sc, a, L" · ");
     if (ch[0]) {
-        append_part(state, sc, translate(L"Incarne"), L" ");
-        append_part(state, sc, ch, L" ");
+        wchar_t character_label[200] = L"";
+        append_part(character_label, 200, translate(L"Incarne"), L" ");
+        append_part(character_label, 200, ch, L" ");
+        append_part(state, sc, character_label, L" · ");
     }
     append_part(state, sc, w, L" · ");
-    if (location_activity) append_part(state, sc, a, L" · ");
+    if (location_activity && !prefs.compact) append_part(state, sc, a, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
     append_part(state, sc, v, L" · ");
     wchar_t time_label[120];
@@ -721,7 +724,7 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
     }
     int previous_language = language_index;
     select_language(code);
-    if (previous_language != language_index) sent = 0;
+    if (previous_language != language_index) language_dirty = 1;
 }
 static void tick(void) {
     wchar_t id[64], place[128];
@@ -750,8 +753,16 @@ static void tick(void) {
     }
     ULONGLONG now = GetTickCount64();
     wchar_t details[256], state[256];
-    compose_display(place, details, 256, state, 256);
     GameFeed portrait_feed; load_game_feed(&portrait_feed);
+    if (portrait_feed.health == FEED_READY) {
+        compose_display(place, details, 256, state, 256);
+    } else {
+        /* A recognized build may not expose game data. Never retain details
+           from a previous build or claim a location we cannot verify. */
+        wcscpy_s(details, 256, L"Grand Theft Auto VI");
+        wcscpy_s(state, 256, translate(L"En jeu"));
+        presence_location[0] = 0;
+    }
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
     const wchar_t *menu_key = menu_page ? menu_page : L"";
@@ -762,14 +773,14 @@ static void tick(void) {
     }
     int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
                   wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
-                  prefs.flags != last_flags;
+                  prefs.flags != last_flags || language_dirty;
     if (now < discord_retry_at) {
         SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
     }
     /* Prioritize menu entry and exit, while coalescing rapid toggles. */
     int menu_changed = wcscmp(menu_key, last_menu) != 0;
-    int priority_menu = menu_changed && sent && now >= sent && now - sent >= 250;
-    if (priority_menu || presence_due(now, sent, changed)) {
+    int priority_update = presence_priority_due(now, sent, menu_changed || language_dirty);
+    if (priority_update || presence_due(now, sent, changed)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -812,7 +823,7 @@ static void tick(void) {
             disconnect(); SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
         }
         discord_failures = 0; discord_retry_at = 0;
-        sent = now;
+        sent = now; language_dirty = 0;
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcscpy_s(last_location, 256, presence_location);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;

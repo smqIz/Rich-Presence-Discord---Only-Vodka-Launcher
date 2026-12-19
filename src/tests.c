@@ -9,6 +9,9 @@ int main(void) {
     assert(presence_due(1500, 1000, 1));
     assert(!presence_due(1500, 1000, 0));
     assert(presence_due(16000, 1000, 0));
+    assert(!presence_priority_due(1249, 1000, 1));
+    assert(presence_priority_due(1250, 1000, 1));
+    assert(!presence_priority_due(1250, 1000, 0));
     assert(district_at(-4497, -417) && !wcscmp(district_at(-4497, -417), L"Vice City"));
     assert(district_at(258, 2661) && !wcscmp(district_at(258, 2661), L"Vice Beach"));
     assert(district_at(9, -2085) && !wcscmp(district_at(9, -2085), L"Gloriana Key"));
@@ -27,6 +30,9 @@ int main(void) {
         assert(district_ring_contains(ring, p->x, p->y));
     }
     assert(game_process_name(L"game_scarlett_master.exe"));
+    assert(game_process_name(L"game_scarlett_master_build2.exe"));
+    assert(game_process_name(L"gta6_build2.exe"));
+    assert(!game_process_name(L"gta6_launcher.exe"));
     assert(game_process_name(L"GTA6.EXE"));
     assert(!game_process_name(L"larp.exe"));
     assert(!game_process_name(L"vodka-launcher.exe"));
@@ -56,7 +62,7 @@ int main(void) {
             const wchar_t *value = translate(activity_keys[j]);
             assert(value && *value && value == activity_translations[i][j]);
         }
-        assert(activity_label(L"on_foot") == translate(L"🚶 Exploration à pied"));
+        assert(!wcscmp(activity_label(L"on_foot"), translate(L"🚶 Exploration à pied")));
         assert(!wcscmp(menu_label(L"map"), i == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte")));
         assert(!wcscmp(menu_label(L"world_map"), menu_label(L"map")));
         assert(menu_label(L"settings") == translate(L"Dans les paramètres"));
@@ -68,7 +74,9 @@ int main(void) {
     sent = 123;
     update_presence_language(&language_feed, 1);
     assert(language_index == 9);
-    assert(sent == 0);
+    assert(sent == 123 && language_dirty);
+    assert(!presence_due(499, 123, language_dirty));
+    assert(presence_due(623, 123, language_dirty));
     wcscpy_s(selected_language, 32, L"fr"); select_language(L"fr");
     update_presence_language(&language_feed, 1);
     assert(language_index == 0);
@@ -131,7 +139,7 @@ int main(void) {
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\"}}";
     fwrite(long_place, 1, strlen(long_place), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Harbor Visitor Center") && wcsstr(state, L"East Wing"));
+    assert(!wcscmp(details, L"Harbor Visitor Center East Wing") && wcsstr(state, L"Vice City"));
     assert(wcsstr(presence_location, L"Harbor Visitor Center East Wing"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *map = "{\"location\":{\"interior\":\"Test interior\"},"

@@ -30,11 +30,11 @@ Illustrative layouts. Actual fields depend on the data supplied by the game modu
 
 ## Get started
 
-1. Download `DiscordPresence-Setup.exe` from the latest release.
+1. Download `DiscordPresence-Setup.msi` from the latest release.
 2. Close the game and run the setup. Choose your presence language or leave it on automatic.
 3. Keep Discord desktop running with activity sharing enabled. Start the game using your usual launcher.
 
-The setup installs the desktop app and includes ViceHook and the game-data module. It searches running applications and Windows shortcuts for recognized launchers and creates their `mods` folder when needed. The setup installs into all detected compatible folders. If none is found, select the launcher folder or its `mods` folder manually. Existing unrelated files are preserved. Optional additional mods can be selected during setup. No Discord developer account or personal application ID is required.
+Setup searches running applications and Windows shortcuts for recognized launchers. Choose a detected launcher or locate its folder if needed. The setup creates the `mods` folder when needed and preserves unrelated files. Use the launcher configuration button in the app to add another launcher later. No Discord developer account or personal application ID is required.
 
 The installer accounts for documented layouts such as Nerr's `runtime\mods`, SHADDER's `engine\mods` and Darner's `DARNER_HOME` when available. A compatible loader and game build are still required for detailed activity. See [launcher notes](docs/LAUNCHERS.md).
 
@@ -67,7 +67,7 @@ The map uses proximity estimates, not building boundaries. A point nearby does n
 
 ## Updates
 
-The app checks the latest public GitHub release on startup, at most once every six hours. **Update** checks again and asks before installing. The downloaded setup is checked against the SHA-256 digest provided by GitHub. This is a checksum, not a publisher signature. A release must have a version tag such as `v2.2.0` and an asset named `DiscordPresence-Setup.exe`.
+The app checks the latest public GitHub release on startup, at most once every six hours. **Update** checks again and asks before installing. The downloaded setup is checked against the SHA-256 digest provided by GitHub. This is a checksum, not a publisher signature. A release must have a version tag such as `v2.2.0` and an asset named `DiscordPresence-Setup.msi`.
 
 ## Customization
 

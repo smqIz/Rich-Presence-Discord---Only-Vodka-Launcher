@@ -1,4 +1,4 @@
-/* GTA VI Landmarks Data, https://map.gtadb.org, CC BY 4.0.
+﻿/* GTA VI Landmarks Data, https://map.gtadb.org, CC BY 4.0.
  * GTA6Help, https://gta6help.com/map/data/, CC BY 4.0.
  * Adapted from clientswebynite-blip/gta6-leonida-data, 2026-12-07.
  * Selected named landmarks; sorted by x. Areas normalized. See docs/MAP-DATA.md. */
