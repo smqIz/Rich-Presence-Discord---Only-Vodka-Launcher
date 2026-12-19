@@ -447,6 +447,27 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"helicopter")) return L"Vol en hélicoptère";
     return value;
 }
+static const wchar_t *short_foot_label(void) {
+    static const wchar_t *labels[25] = {L"🚶 À pied",L"🚶 On foot",L"🚶 Zu Fuß",L"🚶 A pie",L"🚶 A piedi",L"🚶 A pé",L"🚶 Pieszo",L"🚶 Пешком",L"🚶 Пішки",L"🚶 徒歩",L"🚶 도보",L"🚶 步行",L"🚶 步行",L"🚶 Yaya",L"🚶 Te voet",L"🚶 Till fots",L"🚶 Til fods",L"🚶 Jalan",L"🚶 Pěšky",L"🚶 Gyalog",L"🚶 Pe jos",L"🚶 Đi bộ",L"🚶 سيرًا على الأقدام",L"🚶 पैदल",L"🚶 A pie"};
+    return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+}
+static const wchar_t *localized_short_label(const wchar_t *const labels[25]) {
+    return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+}
+static const wchar_t *character_prefix(void) {
+    static const wchar_t *labels[25] = {L"Avec",L"As",L"Mit",L"Con",L"Con",L"Com",L"Z",L"С",L"З",L"操作中",L"플레이 중",L"扮演",L"扮演",L"ile",L"Met",L"Som",L"Med",L"Hahmona",L"Közben",L"Cu",L"Với",L"مع",L"के रूप में",L"Con"};
+    return localized_short_label(labels);
+}
+static const wchar_t *car_short_label(void) {
+    static const wchar_t *labels[25] = {L"En voiture",L"In car",L"Im Auto",L"En coche",L"In auto",L"De carro",L"Samochodem",L"В машине",L"У машині",L"車で移動",L"자동차로 이동",L"开车",L"開車",L"Arabada",L"In de auto",L"I bil",L"I bil",L"Autolla",L"Autóval",L"Cu mașina",L"Đi ô tô",L"بالسيارة",L"गाड़ी में",L"En auto"};
+    static wchar_t result[100];
+    swprintf_s(result, 100, L"🚗 %s", localized_short_label(labels));
+    return result;
+}
+static const wchar_t *vehicle_short_label(void) {
+    static const wchar_t *labels[25] = {L"En véhicule",L"In vehicle",L"Im Fahrzeug",L"En vehículo",L"Su un veicolo",L"Em veículo",L"W pojeździe",L"В транспорте",L"У транспорті",L"乗り物で移動",L"차량으로 이동",L"乘车",L"乘車",L"Araçta",L"In voertuig",L"I fordon",L"I køretøj",L"Ajoneuvossa",L"Ve vozidle",L"Járműben",L"În vehicul",L"Trong xe",L"في مركبة",L"वाहन में",L"En vehículo"};
+    return localized_short_label(labels);
+}
 static const wchar_t *menu_label(const wchar_t *page) {
     if (!_wcsicmp(page, L"map") || !_wcsicmp(page, L"world_map") || !_wcsicmp(page, L"map_menu")) return language_index == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte");
     if (!_wcsicmp(page, L"settings") || !_wcsicmp(page, L"options")) return translate(L"Dans les paramètres");
@@ -613,6 +634,9 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
+    if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
+    if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
+    else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
     const wchar_t *ch = (prefs.flags & PREF_CHARACTER) ? (feed.character[0] ? feed.character : character) : L"";
     const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
     /* A generic vehicle type adds no information beside the activity label. */
@@ -654,20 +678,19 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     } else {
         append_part(details, dc, a, L" · ");
     }
-    if (location_activity && prefs.compact) append_part(state, sc, a, L" · ");
+    if (location_activity) append_part(state, sc, a, L" · ");
     if (ch[0]) {
         wchar_t character_label[200] = L"";
-        append_part(character_label, 200, translate(L"Incarne"), L" ");
+        append_part(character_label, 200, character_prefix(), L" ");
         append_part(character_label, 200, ch, L" ");
         append_part(state, sc, character_label, L" · ");
     }
     append_part(state, sc, w, L" · ");
-    if (location_activity && !prefs.compact) append_part(state, sc, a, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
-    append_part(state, sc, v, L" · ");
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
+    append_part(state, sc, v, L" · ");
     if (prefs.flags & PREF_WEATHER) append_part(state, sc, feed.weather, L" · ");
     if (prefs.flags & PREF_SESSION) append_part(state, sc, feed.session, L" · ");
     if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion) {
