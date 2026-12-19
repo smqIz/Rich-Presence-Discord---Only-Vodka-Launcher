@@ -2,6 +2,17 @@
 #include "game_language.h"
 #include <assert.h>
 int main(void) {
+    assert(game_process_name(L"game_scarlett_master.exe"));
+    assert(game_process_name(L"GTA6.EXE"));
+    assert(!game_process_name(L"larp.exe"));
+    assert(!game_process_name(L"vodka-launcher.exe"));
+    assert(launcher_process_name(L"darner.exe"));
+    assert(launcher_process_name(L"gimzzy.exe"));
+    assert(!launcher_process_name(L"game_scarlett_master.exe"));
+    assert(game_exit_detected(1, 0));
+    assert(!game_exit_detected(1, 1));
+    assert(!game_exit_detected(0, 0));
+    assert(!game_exit_detected(0, 1));
     assert(!strcmp(game_language_code(0), "en"));
     assert(!strcmp(game_language_code(1), "fr"));
     assert(!strcmp(game_language_code(9), "zh-TW"));
