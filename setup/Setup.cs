@@ -217,7 +217,7 @@ internal static class Setup
         using (var buffer = new MemoryStream())
         {
             if (stream == null) {
-                string payload = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "payload", name);
+                string payload = name == "DiscordPresence.exe" ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name) : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "payload", name);
                 if (!File.Exists(payload)) throw new InvalidOperationException("Ressource absente : " + name);
                 return File.ReadAllBytes(payload);
             }
@@ -567,6 +567,9 @@ internal static class Setup
         if (only == null && File.Exists(selection)) {
             string selected = File.ReadAllText(selection).Trim();
             KeepSelected(targets, selected);
+            if (Path.IsPathRooted(selected) && Directory.Exists(selected) &&
+                String.Equals(Path.GetFileName(selected), "mods", StringComparison.OrdinalIgnoreCase) &&
+                CanConfigure(selected)) targets.Add(selected);
             if (update)
                 foreach (string existingPath in previous.Keys)
                     if (Directory.Exists(existingPath)) targets.Add(existingPath);
@@ -809,8 +812,8 @@ internal static class Setup
             using (var mutex = new System.Threading.Mutex(false, @"Local\DiscordPresenceModuleSync"))
             {
                 if (!mutex.WaitOne(0)) return;
-                try { if (!GameIsRunning()) InstallModule(true, true); }
-                catch (Exception e) { Log("Module synchronization failed: " + e.Message); }
+                try { if (GameIsRunning() || !InstallModule(true, true)) Environment.ExitCode = 1; }
+                catch (Exception e) { Environment.ExitCode = 1; Log("Module synchronization failed: " + e.Message); }
                 finally { mutex.ReleaseMutex(); }
             }
             return;
