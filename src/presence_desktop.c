@@ -389,6 +389,7 @@ static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
 }
 static int presence_update_due(ULONGLONG now, ULONGLONG last, int changed,
                                int menu_changed, int language_changed) {
+    if (menu_changed && now >= last && now - last >= 500) return 1;
     return presence_due(now, last, changed || menu_changed || language_changed);
 }
 static int connect_discord(const wchar_t *id) {
@@ -554,6 +555,7 @@ static const wchar_t *active_menu_page(const GameFeed *feed) {
         _wcsicmp(feed->menu_page, L"gameplay") && wcscmp(feed->menu_page, L"0"))
         return feed->menu_page;
     const wchar_t *mode = feed->activity;
+    if (!_wcsicmp(mode, L"loading") || !_wcsicmp(mode, L"paused") || !_wcsicmp(mode, L"pause")) return L"pause_menu";
     if (!_wcsicmp(mode, L"menu") || !_wcsicmp(mode, L"main_menu") ||
         !_wcsicmp(mode, L"pause_menu") || is_map_page(mode)) return mode;
     return NULL;
@@ -624,11 +626,10 @@ static void first_area_part(wchar_t *name) {
     if (comma) *comma = 0;
     trim_area_name(name);
 }
-static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc,
+static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc, wchar_t *place_out) {
     presence_location[0] = 0;
-    GameFeed feed;
-    load_game_feed(&feed);
+    const GameFeed feed = *snapshot;
     if (game_found && started && feed.health != FEED_READY &&
         (feed.health == FEED_STALE || feed.health == FEED_MISSING ||
          (ULONGLONG)time(NULL) - started < 90)) {
@@ -642,12 +643,9 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         place_out[0] = 0;
         /* A generic pause/menu signal does not identify a specific page.
            Keep the original combined loading/main-menu wording. */
-        if (!_wcsicmp(open_page, L"menu") || !_wcsicmp(open_page, L"pause_menu")) {
+        if (!_wcsicmp(open_page, L"main_menu") || !_wcsicmp(open_page, L"loading") || !_wcsicmp(open_page, L"menu") || !_wcsicmp(open_page, L"pause_menu")) {
             wcscpy_s(details, dc, translate(L"Chargement ou menu principal"));
             wcscpy_s(state, sc, translate(L"En attente du jeu"));
-        } else if (!_wcsicmp(open_page, L"main_menu")) {
-            wcscpy_s(details, dc, translate(L"Dans le menu principal"));
-            wcscpy_s(state, sc, translate(L"Menu principal"));
         } else {
             wcscpy_s(details, dc, menu_title(is_map_page(open_page)));
             wcscpy_s(state, sc, menu_label(open_page));
@@ -688,12 +686,13 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     /* Cache spatial lookups while the player remains at the same position. */
     static double last_x, last_y;
     static int have_position;
-    static const Landmark *last_landmark;
+    static const Landmark *last_landmark, *last_area_landmark;
     static const wchar_t *last_area;
     if (feed.positioned && (!have_position || feed.x != last_x || feed.y != last_y)) {
         last_x = feed.x; last_y = feed.y; have_position = 1;
         last_landmark = nearest_landmark(feed.x, feed.y, 60);
         last_area = district_at(feed.x, feed.y);
+        last_area_landmark = nearest_area_landmark(feed.x, feed.y, 100);
     }
     const Landmark *landmark = feed.positioned ? last_landmark : position_landmark();
     const wchar_t *broad_area = feed.positioned ? last_area : NULL;
@@ -708,7 +707,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
             wcsncpy_s(region, 100, broad_area, _TRUNCATE);
     }
     /* Area metadata may repeat the city in several comma-separated parts. */
-    const Landmark *area_landmark = feed.positioned ? nearest_area_landmark(feed.x, feed.y, 100) : landmark;
+    const Landmark *area_landmark = feed.positioned ? last_area_landmark : landmark;
     if (area_landmark && area_landmark->area[0]) {
         const wchar_t *first_comma = wcschr(area_landmark->area, L',');
         const wchar_t *last_comma = wcsrchr(area_landmark->area, L',');
@@ -774,13 +773,13 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         int count = w[0] - L'0';
         for (int i = 0; i < count; ++i) stars[i] = L'★';
         w = stars;
-    } else if (!wcscmp(w, L"0")) w = L"";
+    } else w = L"";
     if (!_wcsicmp(a, translate(L"Chargement"))) {
         wcscpy_s(details, dc, a); wcscpy_s(state, sc, translate(L"Chargement du jeu")); return;
     }
     wchar_t location[256];
     wcscpy_s(location, 256, details);
-    if (interior[0]) location[0] = 0;
+    if (interior[0] && (prefs.flags & PREF_ACTIVITY) && !m[0]) location[0] = 0;
     if (!(prefs.flags & PREF_LOCATION)) location[0] = 0;
     wcscpy_s(presence_location, 256, location);
     details[0] = 0;
@@ -798,7 +797,7 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         append_part(details, dc, a, L" · ");
     }
     if (location_activity) append_part(state, sc, a, L" · ");
-    if (m[0] && interior[0] && (prefs.flags & PREF_ACTIVITY))
+    if (m[0] && !location[0] && interior[0] && (prefs.flags & PREF_ACTIVITY))
         append_part(state, sc, a, L" · ");
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
@@ -845,14 +844,13 @@ static void render_template(const wchar_t *pattern, const TemplatePart *parts, s
     wchar_t cleaned[121]; clean_text(result, cleaned, 120);
     wcsncpy_s(out, cap, cleaned, _TRUNCATE);
 }
-static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
+static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc) {
-    wchar_t location[256];
-    compose_automatic(manual, details, dc, state, sc, location);
-    GameFeed menu_feed; load_game_feed(&menu_feed);
-    if (active_menu_page(&menu_feed)) return;
+    wchar_t location[256] = L"";
+    compose_automatic(snapshot, manual, details, dc, state, sc, location);
+    if (active_menu_page(snapshot) || (game_found && started && snapshot->health != FEED_READY)) return;
     if (prefs.line2[0] || prefs.line3[0]) {
-        GameFeed feed; load_game_feed(&feed);
+        const GameFeed feed = *snapshot;
         wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], stars[7] = L"", time_text[120], coordinates[100];
         field(L"activity", L"mode", activity, 100); field(L"activity", L"character", character, 100);
         field(L"activity", L"vehicle", vehicle, 100); field(L"activity", L"mission", mission, 100);
@@ -891,6 +889,11 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
     }
     if (!details[0]) wcscpy_s(details, dc, L"Grand Theft Auto VI");
 }
+static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc, wchar_t *state, size_t sc) {
+    GameFeed snapshot;
+    load_game_feed(&snapshot);
+    compose_snapshot(&snapshot, manual, details, dc, state, sc);
+}
 static void clear_presence(void) {
     char reply[8192], json[180];
     if (pipe != INVALID_HANDLE_VALUE) {
@@ -922,28 +925,30 @@ static void tick(void) {
     if (game_exit_detected(was_running, game_found)) {
         clear_presence();
     }
+    GameFeed portrait_feed = {0};
+    if (game_found) load_game_feed(&portrait_feed);
     /* Explicit choices take priority. Auto follows the game when a fresh
        supported feed supplies a recognized language; otherwise use Windows. */
     if (!_wcsicmp(selected_language, L"auto")) {
-        GameFeed language_feed; load_game_feed(&language_feed);
-        update_presence_language(&language_feed, game_found);
+        update_presence_language(&portrait_feed, game_found);
     } else language_source = L"manual";
     if (!game_found) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
-    if (!started) started = (ULONGLONG)time(NULL);
     if (pipe != INVALID_HANDLE_VALUE && wcscmp(id, connected_id)) clear_presence();
     if (pipe == INVALID_HANDLE_VALUE && !connect_discord(id)) {
         SetWindowTextW(status, L"Discord indisponible ou Application ID refusé."); return;
     }
+    if (!started) started = (ULONGLONG)time(NULL);
     ULONGLONG now = GetTickCount64();
     wchar_t details[256], state[256];
-    GameFeed portrait_feed; load_game_feed(&portrait_feed);
+
     /* Restore the startup and menu presentation used before the MSI migration.
        The composer handles missing and stale feeds and clears old locations. */
-    compose_display(place, details, 256, state, 256);
+    compose_snapshot(&portrait_feed, place, details, 256, state, 256);
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
+    if (portrait_feed.health != FEED_READY) menu_page = L"loading";
     const wchar_t *menu_key = menu_page ? menu_page : L"";
     const wchar_t *character = menu_page ? L"" : portrait_feed.character;
     if (!character[0] && !menu_page) {

@@ -176,18 +176,23 @@ static void load_game_feed(GameFeed *feed) {
         *feed = cached;
         return;
     }
+    if (attributes.nFileSizeHigh || !attributes.nFileSizeLow || attributes.nFileSizeLow > 65536) return;
     FILE *f = NULL;
     if (_wfopen_s(&f, path, L"rb") || !f) return;
     feed->updated = stamp.QuadPart;
     wcscpy_s(feed->source, MAX_PATH, path);
-    char *bytes = (char *)malloc(65537);
-    wchar_t *wide = (wchar_t *)malloc(65538 * sizeof(wchar_t));
+    size_t capacity = attributes.nFileSizeLow + 1;
+    char *bytes = (char *)malloc(capacity);
+    wchar_t *wide = (wchar_t *)malloc(capacity * sizeof(wchar_t));
     if (!bytes || !wide) { free(bytes); free(wide); fclose(f); return; }
-    size_t size = fread(bytes, 1, 65536, f); fclose(f);
+    size_t size = fread(bytes, 1, capacity, f);
+    int bad = ferror(f) || size != attributes.nFileSizeLow || memchr(bytes, 0, size) != NULL;
+    fclose(f);
+    if (bad) { free(bytes); free(wide); return; }
     int offset = size >= 3 && (unsigned char)bytes[0] == 0xef &&
         (unsigned char)bytes[1] == 0xbb && (unsigned char)bytes[2] == 0xbf ? 3 : 0;
     int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes + offset,
-                                     (int)size - offset, wide, 65537);
+                                     (int)size - offset, wide, (int)capacity);
     free(bytes);
     if (!length) { free(wide); return; }
     wide[length] = 0;

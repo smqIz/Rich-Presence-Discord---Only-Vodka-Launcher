@@ -2,7 +2,7 @@ name: Build and test GTA VI Discord Presence
 on:
   workflow_dispatch:
   push:
-    branches: [main, gta-vi-presence-2.3]
+    branches: [main, gta-vi-presence-2.3, fix/presence-stability]
     tags: ['v*']
   pull_request:
 permissions:
@@ -48,7 +48,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.45'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.0.0'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,15 +65,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.45
+          GTA VI Discord Rich Presence 3.0.0
 
-          Restores the early update cadence, keeps current activity fields, and restores the original generic loading/menu label. Discord controls public propagation timing.
+          Consistent activity snapshots, priority menu transitions and smaller telemetry allocations. See CHANGELOG.md for compatibility and validation details.
 
           Windows Installer package. Close the game before installing.
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.45 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.45 — Stable presence updates' --notes "$notes"
+          gh release create v3.0.0 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 3.0.0 — Stable presence updates' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
-
-

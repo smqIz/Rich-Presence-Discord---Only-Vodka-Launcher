@@ -261,7 +261,35 @@ int main(void) {
     const char *menu = "{\"activity\":\"main_menu\"}";
     fwrite(menu, 1, strlen(menu), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Dans le menu principal"));
+    assert(!wcscmp(details, L"Chargement ou menu principal"));
+    assert(!presence_update_due(1499, 1000, 1, 1, 0));
+    assert(presence_update_due(1500, 1000, 1, 1, 0));
+    {
+        GameFeed frame = {0};
+        frame.health = FEED_READY;
+        wcscpy_s(frame.city, 100, L"Vice City");
+        wcscpy_s(frame.district, 100, L"Vice City");
+        wcscpy_s(frame.character, 100, L"Lucia");
+        wcscpy_s(frame.wanted, 100, L"2");
+        wcscpy_s(frame.clock, 100, L"14:23");
+        const wchar_t *pages[] = {L"loading", L"pause_menu", L"paused", L"menu", L"main_menu"};
+        for (int j = 0; j < 5; ++j) {
+            wcscpy_s(frame.activity, 100, pages[j]);
+            set_templates(L"{character}", L"{stars}");
+            compose_snapshot(&frame, L"", details, 256, state, 256);
+            assert(!wcscmp(details, L"Chargement ou menu principal"));
+            assert(!wcscmp(state, L"En attente du jeu") && !presence_location[0]);
+            prefs = saved_preferences;
+            wcscpy_s(frame.activity, 100, L"on_foot");
+            compose_snapshot(&frame, L"", details, 256, state, 256);
+            assert(!wcscmp(details, L"Vice City") && wcsstr(state, L"★★") && wcsstr(state, L"14:23"));
+        }
+        wcscpy_s(frame.mission, 100, L"Harbor Run");
+        wcscpy_s(frame.interior, 100, L"garage");
+        wcscpy_s(frame.wanted, 100, L"99");
+        compose_snapshot(&frame, L"", details, 256, state, 256);
+        assert(wcsstr(details, L"Harbor Run") && wcsstr(state, L"Vice City") && !wcsstr(state, L"99"));
+    }
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *structured = "{\"activity\":{\"mode\":\"boat\",\"character\":{\"name\":\"Lucia\"},"
         "\"vehicle\":{\"model\":\"Dinghy\"},\"mission\":{\"title\":\"Harbor Run\"},"
