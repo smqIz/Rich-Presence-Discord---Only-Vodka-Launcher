@@ -31,7 +31,7 @@ try {
     if ($result.ExitCode -ne 0) { throw 'Module synchronization failed.' }
     if ((Get-FileHash (Join-Path $mods 'DiscordPresenceData.asi')).Hash -ne
         (Get-FileHash (Join-Path $install 'payload/DiscordPresenceData.asi')).Hash) { throw 'Installed module differs from MSI payload.' }
-    $catalogue = Join-Path $install 'interior-names-v2.tsv'
+    $catalogue = Join-Path $install 'interior-names-v3.tsv'
     if (!(Test-Path -LiteralPath $catalogue) -or (Get-Content -LiteralPath $catalogue).Count -ne 1225) {
         throw 'Verified interior catalogue was not populated.'
     }

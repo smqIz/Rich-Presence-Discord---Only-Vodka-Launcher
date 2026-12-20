@@ -501,6 +501,10 @@ static const wchar_t *vehicle_type_label(const wchar_t *value) {
 static const wchar_t *activity_label(const wchar_t *value) {
     const wchar_t *type = vehicle_type_label(value);
     if (type) return type;
+    if (!_wcsicmp(value, L"strength_training")) {
+        static const wchar_t *labels[25] = {L"Fait de la musculation",L"Weight training",L"Krafttraining",L"Entrenando fuerza",L"Allenamento di forza",L"Musculação",L"Trening siłowy",L"Силовая тренировка",L"Силове тренування",L"筋力トレーニング",L"근력 운동",L"力量训练",L"重量訓練",L"Kuvvet antrenmanı",L"Krachttraining",L"Styrketräning",L"Styrketræning",L"Voimaharjoittelu",L"Silový trénink",L"Erősítő edzés",L"Antrenament de forță",L"Tập sức mạnh",L"تمارين القوة",L"शक्ति प्रशिक्षण",L"Entrenamiento de fuerza"};
+        return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+    }
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
     if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
@@ -792,6 +796,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
+    int interior_displayed = 0;
     if ((prefs.flags & PREF_ACTIVITY) && interior[0]) {
         /* An explicit interior report confirms entry. Prefer its venue name
            over a generic category; never infer entry from a nearby map point. */
@@ -800,7 +805,10 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
             !_wcsicmp(interior, L"store") || !_wcsicmp(interior, L"shop") ||
             !_wcsicmp(interior, L"garage") || !_wcsicmp(interior, L"intérieur") ||
             !_wcsicmp(interior, L"magasin") || !_wcsicmp(interior, L"boutique");
-        a = venue[0] ? venue : generic ? context : interior;
+        if (venue[0] || !generic || (context && _wcsicmp(context, translate(L"À l’intérieur")))) {
+            a = venue[0] ? venue : generic ? context : interior;
+            interior_displayed = 1;
+        }
     }
 
     const wchar_t *cl = (prefs.flags & PREF_TIME) ? (feed.clock[0] ? feed.clock : clock) : L"";
@@ -816,7 +824,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     wchar_t location[256];
     wcscpy_s(location, 256, details);
-    if (interior[0] && (prefs.flags & PREF_ACTIVITY) && !m[0]) location[0] = 0;
+    if (interior_displayed && !m[0]) location[0] = 0;
     if (!(prefs.flags & PREF_LOCATION)) location[0] = 0;
     wcscpy_s(presence_location, 256, location);
     details[0] = 0;
@@ -834,7 +842,10 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         append_part(details, dc, a, L" · ");
     }
     if (location_activity) append_part(state, sc, a, L" · ");
-    if (m[0] && !location[0] && interior[0] && (prefs.flags & PREF_ACTIVITY))
+    if (!m[0] && interior_displayed && (prefs.flags & PREF_ACTIVITY) &&
+        !_wcsicmp(raw_activity, L"strength_training"))
+        append_part(state, sc, activity_label(raw_activity), L" · ");
+    if (m[0] && !location[0] && interior_displayed)
         append_part(state, sc, a, L" · ");
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
@@ -847,7 +858,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
-    if (m[0] || interior[0]) split_long_title(details, dc, state, sc);
+    if (m[0] || interior_displayed) split_long_title(details, dc, state, sc);
     /* Use narrow spaces around separators in the automatic card. */
     wchar_t *lines[] = {details, state};
     for (int i = 0; i < 2; ++i) {

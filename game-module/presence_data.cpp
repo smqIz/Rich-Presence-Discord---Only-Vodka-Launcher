@@ -8,6 +8,7 @@
 #include "../src/game_language.h"
 #include "../src/vehicle_classes.h"
 #include "vehicle_identities.h"
+#include "strength_exercise.h"
 
 static wchar_t destination[MAX_PATH];
 static const char *current_language = nullptr;
@@ -143,9 +144,9 @@ static int player_interior(Ped player) {
     int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
     return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior) ? interior : 0;
 }
-static Hash interior_name_hash(int interior, Vector3 &origin) {
+static uint64_t interior_name_hash(int interior, Vector3 &origin) {
     static int previous = 0;
-    static Hash hash = 0;
+    static uint64_t hash = 0;
     static Vector3 cached_origin = {};
     constexpr uint64_t native = 0xC3D4FD797BAE1782ull;
     static const bool available = nativeExists(native);
@@ -158,7 +159,7 @@ static Hash interior_name_hash(int interior, Vector3 &origin) {
             Any returned_hash = 0;
             INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH(
                 interior, reinterpret_cast<Any>(&position), reinterpret_cast<Any>(&returned_hash));
-            hash = static_cast<Hash>(returned_hash);
+            hash = returned_hash;
             cached_origin = position;
         }
     }
@@ -229,7 +230,14 @@ static void publish(bool paused) {
             mode = "bike";
     } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
         mode = "swimming";
-    } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
+    } else {
+        constexpr uint64_t scenario_native = 0xAA78625DD2FA8E44ull;
+        static const bool scenario_available = nativeExists(scenario_native);
+        const uint32_t scenario = scenario_available
+            ? static_cast<uint32_t>(TASK::_GET_SCENARIO_POINT_TYPE_PED_IS_USING(player)) : 0;
+        if (strength_exercise_scenario(scenario)) mode = "strength_training";
+        else if (PED::IS_PED_ON_FOOT(player)) mode = "on_foot";
+    }
     // Keep the actual movement mode when no confirmed title is available.
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     int wanted = read_wanted_level(player);
@@ -251,10 +259,10 @@ static void publish(bool paused) {
        transitions and let the desktop process perform the catalogue lookup. */
     int interior = player_interior(player);
     Vector3 origin = {};
-    Hash hash = interior_name_hash(interior, origin);
+    uint64_t hash = interior_name_hash(interior, origin);
     if (interior) {
         if (!append_json(json, sizeof json, ",\"location\":{\"interior\":\"interior\"")) return;
-        if (hash && !append_json(json, sizeof json, ",\"interior_hash\":\"0x%08lX\"", (unsigned long)hash)) return;
+        if (hash && !append_json(json, sizeof json, ",\"interior_hash\":\"0x%016llX\"", (unsigned long long)hash)) return;
         if (hash && std::isfinite(origin.x) && std::isfinite(origin.y) && std::isfinite(origin.z) &&
             (origin.x != 0 || origin.y != 0 || origin.z != 0)) {
             if (!append_json(json, sizeof json, ",\"interior_origin\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f}",

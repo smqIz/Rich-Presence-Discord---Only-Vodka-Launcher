@@ -1,6 +1,7 @@
 #include "presence_desktop.c"
 #include "game_language.h"
 #include "vehicle_classes.h"
+#include "../game-module/strength_exercise.h"
 #include <assert.h>
 #include "rpc_tests.h"
 int main(void) {
@@ -25,6 +26,10 @@ int main(void) {
     assert(!wcscmp(vehicle_type_label(L"plane"), L"En avion"));
     assert(!wcscmp(vehicle_type_label(L"boat"), L"En bateau"));
     assert(!vehicle_type_label(L"on_foot"));
+    assert(strength_exercise_scenario(0x81BDCA66u));
+    assert(strength_exercise_scenario(0x77702E02u));
+    assert(!strength_exercise_scenario(0));
+    assert(!wcscmp(activity_label(L"strength_training"), L"Fait de la musculation"));
     assert(!presence_update_due(1000, 1000, 1, 0, 1));
     assert(presence_update_due(3000, 1000, 0, 0, 1));
     assert(!presence_update_due(1000, 1000, 1, 0, 0));
@@ -377,15 +382,19 @@ int main(void) {
     {
         wchar_t catalogue_path[MAX_PATH], saved_config[MAX_PATH];
         wcscpy_s(saved_config, MAX_PATH, config);
-        assert(GetFullPathNameW(L"interior-names-v2.tsv", MAX_PATH, catalogue_path, NULL));
+        assert(GetFullPathNameW(L"interior-names-v3.tsv", MAX_PATH, catalogue_path, NULL));
         assert(GetFullPathNameW(L"test-presence.ini", MAX_PATH, config, NULL));
         FILE *catalogue = NULL;
         assert(!_wfopen_s(&catalogue, catalogue_path, L"wt, ccs=UNICODE") && catalogue);
-        fputws(L"0x12345678\tTest Arms Store\t100\t200\t5\n", catalogue);
+        fputws(L"0xAABBCCDD12345678\tTest Arms Store\t100\t200\t5\t0x98765432\n", catalogue);
         fputws(L"0x22345678\tOther Store\t300\t400\t5\n", catalogue);
         fputws(L"0x32345678\tAmbiguous Store\t300\t400\t5\n", catalogue);
         fclose(catalogue);
         wchar_t name[100];
+        interior_name_from_file(catalogue_path, L"0xAABBCCDD12345678", 0, 0, 0, 0, name, 100);
+        assert(!wcscmp(name, L"Test Arms Store"));
+        interior_name_from_file(catalogue_path, L"0x98765432", 0, 0, 0, 0, name, 100);
+        assert(!wcscmp(name, L"Test Arms Store"));
         interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 100.5, 200, 5, name, 100);
         assert(!wcscmp(name, L"Test Arms Store"));
         interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 300, 400, 5, name, 100);
@@ -406,6 +415,18 @@ int main(void) {
         compose_snapshot(&feed, L"", details, 256, state, 256);
         assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"★★"));
         assert(!feed.interior[0] && !feed.venue[0]);
+        assert(!_wfopen_s(&f, path, L"wb") && f);
+        const char *unknown_inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"interior\"},\"activity\":{\"mode\":\"strength_training\",\"clock\":\"14:27\"}}";
+        fwrite(unknown_inside, 1, strlen(unknown_inside), f); fclose(f);
+        load_game_feed(&feed);
+        compose_snapshot(&feed, L"", details, 256, state, 256);
+        assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"Fait de la musculation") && wcsstr(state, L"14:27"));
+        wcscpy_s(feed.venue, 100, L"Test Gym");
+        compose_snapshot(&feed, L"", details, 256, state, 256);
+        assert(!wcscmp(details, L"Test Gym") && wcsstr(state, L"Fait de la musculation"));
+        wcscpy_s(feed.activity, 100, L"on_foot");
+        compose_snapshot(&feed, L"", details, 256, state, 256);
+        assert(!wcscmp(details, L"Test Gym") && !wcsstr(state, L"Fait de la musculation"));
         DeleteFileW(catalogue_path);
         wcscpy_s(config, MAX_PATH, saved_config);
     }

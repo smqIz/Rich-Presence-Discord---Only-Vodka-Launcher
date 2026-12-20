@@ -929,11 +929,12 @@ internal static class Setup
                     !String.Equals(ResolveModsSelection(expectedMods), expectedMods, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Mods folder selection");
                 var testNames = InteriorCatalog.Parse("{\"build\":\"xboxsx-930\",\"interiors\":[" +
-                    "{\"hash\":\"0x12345678\",\"displayName\":\"Test store\"}," +
-                    "{\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous A\"}," +
-                    "{\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous B\"}," +
-                    "{\"hash\":\"invalid\",\"displayName\":\"Invalid\"}]}");
-                if (testNames.Count != 1 || testNames["0x12345678"].Name != "Test store")
+                    "{\"name\":\"nb15b_hot_1_f1a_bespoke\",\"hash\":\"0x12345678\",\"displayName\":\"Test store\"}," +
+                    "{\"name\":\"ambiguous\",\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous A\"}," +
+                    "{\"name\":\"ambiguous\",\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous B\"}," +
+                    "{\"name\":\"invalid\",\"hash\":\"invalid\",\"displayName\":\"Invalid\"}]}");
+                if (InteriorCatalog.ModelKey("216cstreamer") != 0xA10BB1F7EDA7D841UL ||
+                    testNames.Count != 1 || testNames["0xC5BDD78557E10E2F"].Name != "Test store")
                     throw new InvalidDataException("Interior catalogue parsing");
                 var testFolder = Path.Combine(Path.GetTempPath(), "presence-launcher-" + Guid.NewGuid().ToString("N"));
                 try {
