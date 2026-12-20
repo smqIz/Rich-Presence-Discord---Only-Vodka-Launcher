@@ -31,6 +31,9 @@ int main(void) {
     assert(rpc_retry_delay("{\"retry_after\": 4}", 1) == 4250);
     assert(rpc_retry_delay("", 2) == 4000);
     assert(rpc_retry_delay("{\"retry_after\": 0.5}", 1) == 750);
+    assert(same_except_clock(L"Walk 10:01", L"Walk 10:02", L"10:01", L"10:02"));
+    assert(!same_except_clock(L"Walk 10:01", L"Boat 10:02", L"10:01", L"10:02"));
+    assert(!same_except_clock(L"Walk 10:01", L"Walk 10:02 ★", L"10:01", L"10:02"));
     assert(presence_due(1000, 0, 0));
     assert(!presence_due(2999, 1000, 1));
     assert(presence_due(3000, 1000, 1));

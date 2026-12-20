@@ -388,9 +388,9 @@ static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
     return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 2000)));
 }
 static int presence_update_due(ULONGLONG now, ULONGLONG last, int changed,
-                               int menu_changed, int language_changed) {
-    if (menu_changed && now >= last && now - last >= 500) return 1;
-    return presence_due(now, last, changed || menu_changed || language_changed);
+                               int priority_changed, int language_changed) {
+    if (priority_changed && now >= last && now - last >= 500) return 1;
+    return presence_due(now, last, changed || priority_changed || language_changed);
 }
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
@@ -914,6 +914,28 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
     select_language(code);
     if (previous_language != language_index) language_dirty = 1;
 }
+/* Only timing and counters, opt-in for one diagnostic session. */
+static void timing_event(const char *event, ULONGLONG start) {
+    static int enabled = -1;
+    static unsigned records;
+    if (enabled < 0) enabled = GetEnvironmentVariableW(L"PRESENCE_TIMING", NULL, 0) > 0;
+    if (!enabled || records >= 500) return;
+    wchar_t path[MAX_PATH];
+    DWORD n = GetTempPathW(MAX_PATH, path);
+    if (!n || n >= MAX_PATH - 40) return;
+    wcscat_s(path, MAX_PATH, L"DiscordPresence-timing.log");
+    FILE *f = NULL;
+    if (!_wfopen_s(&f, path, records ? L"ab" : L"wb") && f) {
+        SYSTEMTIME t; GetLocalTime(&t);
+        fprintf(f, "%02u:%02u:%02u.%03u %s %llu ms\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, event, GetTickCount64() - start);
+        fclose(f); ++records;
+    }
+}
+static int same_except_clock(const wchar_t *a, const wchar_t *b, const wchar_t *old_time, const wchar_t *new_time) {
+    if (!old_time[0] || !new_time[0] || !wcscmp(old_time, new_time)) return 0;
+    const wchar_t *x = wcsstr(a, old_time), *y = wcsstr(b, new_time);
+    return x && y && x-a == y-b && !wcsncmp(a,b,x-a) && !wcscmp(x+wcslen(old_time),y+wcslen(new_time));
+}
 static void tick(void) {
     wchar_t id[64], place[128];
     int executable_found = game_running_cached();
@@ -961,7 +983,13 @@ static void tick(void) {
     int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
         wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
         prefs.flags != last_flags || menu_changed;
-    if (presence_update_due(now, sent, changed, menu_changed, language_dirty)) {
+    int clock_only = changed && !menu_changed && !language_dirty && prefs.flags == last_flags &&
+        !wcscmp(character, last_character) && !wcscmp(details, last_details) &&
+        !wcscmp(presence_location, last_location) &&
+        same_except_clock(last_state, state, last_clock, portrait_feed.clock);
+    if (clock_only && sent && now - sent < 5000) return;
+    if (presence_update_due(now, sent, changed, menu_changed || (changed && !clock_only), language_dirty)) {
+        timing_event(menu_changed ? "menu-change" : clock_only ? "clock" : changed ? "activity" : "refresh", now);
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -999,6 +1027,7 @@ static void tick(void) {
             accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
             limited = rpc_rate_limited(reply);
         }
+        timing_event(accepted ? "ack" : limited ? "limited" : "failed", now);
         if (!accepted && limited) {
             /* Keep the connection and retry the newest card after Discord's limit. */
             if (discord_rate_failures < 4) ++discord_rate_failures;

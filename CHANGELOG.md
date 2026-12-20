@@ -8,12 +8,15 @@ The stable download stays on the latest published MSI until gameplay validation 
 
 - A single game sample supplies language, location, character, mission, activity and time for each outgoing card. This prevents a card from combining states captured on different ticks.
 - Recognize loading, pause, paused, pause_menu, menu and main_menu. Hide the portrait, location and custom templates while the corresponding menu is reported. Keep the specific map label when explicitly supplied.
-- Allow a menu transition 500 ms after the last acknowledged update. Ordinary changes use a two-second interval. Unchanged cards refresh after 15 seconds. These are scheduling thresholds. Discord and the game can add latency.
+- Allow menu and activity changes 500 ms after the last acknowledgement. Clock-only updates are coalesced for five seconds to leave capacity for gameplay changes. Unchanged cards refresh after 15 seconds. These are scheduling thresholds. Discord and the game can add latency.
 - Keep the reported movement when an active mission has no recognized title. A confirmed title takes the first line. Keep the city during indoor missions and avoid repeating it as a district.
 - Reject invalid wanted counts on automatic cards. Continue to show up to six stars when supplied.
 - Receive short controller Menu presses through the ViceHook keyboard callback. Poll the controller when that callback is unavailable. Input-based detection can still lose synchronization.
 
 ### Reliability and resource use
+
+- Recover a saved compatible mods folder even when the launcher is closed. Run the staged manager self-test in CI and report synchronization failures.
+- Optional PRESENCE_TIMING diagnostics record send and acknowledgement timing only in the temporary folder, capped at 500 events per session.
 
 - Size JSON input buffers to the file, with a 64 KiB limit. Reject embedded NULs, partial reads and oversized input.
 - Cache area lookups at unchanged coordinates. Share telemetry between UI fields and suppress identical periodic WebView messages.
