@@ -26,7 +26,7 @@ static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256], last_clock[100];
 static int language_dirty;
 static wchar_t last_character[100];
-static wchar_t last_menu[100];
+static wchar_t last_menu[100], last_mode[100];
 static unsigned long last_flags;
 static int game_found;
 static wchar_t presence_location[256];
@@ -619,6 +619,15 @@ static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
    transitions and coalesce clock-only updates. */
 typedef struct { ULONGLONG times[5]; unsigned count, next; } ActivityBudget;
 static ActivityBudget activity_budget;
+static int is_vehicle_activity(const wchar_t *mode) {
+    static const wchar_t *const modes[] = {L"driving", L"car", L"car_driving", L"bike",
+        L"motorcycle", L"bicycle", L"cycling", L"quad", L"vehicle", L"flying",
+        L"plane", L"helicopter", L"blimp", L"sailing", L"boat", L"canoe",
+        L"aircraft", L"watercraft", L"passenger"};
+    for (size_t i = 0; i < sizeof modes / sizeof modes[0]; ++i)
+        if (!_wcsicmp(mode, modes[i])) return 1;
+    return 0;
+}
 static int activity_budget_due(const ActivityBudget *budget, ULONGLONG now,
                                ULONGLONG last, int event_changed) {
     if (!last) return 1;
@@ -939,6 +948,7 @@ static void clear_presence(void) {
     }
     disconnect(); started = 0;
     reset_resume_tracking();
+    last_mode[0] = 0;
 }
 static void update_presence_language(const GameFeed *feed, int game_active) {
     if (_wcsicmp(selected_language, L"auto")) { language_source = L"manual"; return; }
@@ -1056,7 +1066,12 @@ static void tick(void) {
     int event_priority = event_changed || menu_changed || language_dirty;
     int refresh_due = !sent || event_priority || clock_changed || presence_due(now, sent, 0);
     int menu_due = menu_changed && presence_priority_due(now, sent, 1);
-    if (refresh_due && (menu_due || activity_budget_due(&activity_budget, now, sent, event_priority))) {
+    // Vehicle entry and exit are discrete changes. Coalesce them briefly
+    // without waiting for the ordinary one-second activity interval.
+    int vehicle_due = !menu_page && last_mode[0] && portrait_feed.activity[0] &&
+        is_vehicle_activity(last_mode) != is_vehicle_activity(portrait_feed.activity) &&
+        sent && now >= sent && now - sent >= 500;
+    if (refresh_due && (menu_due || vehicle_due || activity_budget_due(&activity_budget, now, sent, event_priority))) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -1113,6 +1128,7 @@ static void tick(void) {
         wcscpy_s(last_location, 256, presence_location);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
         wcsncpy_s(last_menu, 100, menu_key, _TRUNCATE);
+        wcsncpy_s(last_mode, 100, portrait_feed.activity, _TRUNCATE);
     }
     SetWindowTextW(status, L"Présence Discord active.");
 }
