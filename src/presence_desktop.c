@@ -31,6 +31,12 @@ static unsigned long last_flags;
 static int game_found;
 static wchar_t presence_location[256];
 static wchar_t last_location[256];
+#include "map_lookup.h"
+#include "game_feed.h"
+#include "app_defaults.h"
+#include "presence_preferences.h"
+#include "translations.h"
+#include "menu_titles.h"
 static void consider_runner_feeds(const wchar_t *image_path);
 
 static int valid_id(const wchar_t *s) {
