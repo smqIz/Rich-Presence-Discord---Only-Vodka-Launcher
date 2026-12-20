@@ -14,9 +14,7 @@ Instantané utilisé [gta6-leonida-data](https://github.com/clientswebynite-blip
 
 Les données communautaires peuvent être approximatives ou inexactes. La recherche affiche « Près de » dans un rayon de 60 mètres. Une proximité ne prouve pas une entrée dans un bâtiment. Les points ne contiennent pas de frontières de bâtiments ou d’étages.
 
-## Noms d’intérieurs
-
-Sur le build 1.0.2.1, le module vérifie un identifiant d’intérieur valide et demande son hash de nom complet sur 64 bits et son origine lorsque la fonction native est disponible. Le gestionnaire télécharge séparément, hors jeu, un catalogue de référence public [vi-data](https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/interiors.json) depuis une révision fixe, vérifie son SHA-256 et calcule les clés MurmurHash3 x64 documentées par [VISE](https://letilav0.github.io/VISE/). Le catalogue local associe les clés aux noms et aux origines, sans redistribuer le fichier brut. Le hash complet du Y Hotel, 0xC5BDD78557E10E2F, correspond au hash partiel observé en jeu. Une origine unique à deux mètres reste un recours. Les correspondances ambiguës laissent apparaître le quartier et l’activité habituelle.
+Le rendu Discord affiche le quartier et la ville, y compris dans les bâtiments. Les noms d'intérieurs ne sont pas publiés dans la présence automatique.
 
 ## Flux facultatif
 

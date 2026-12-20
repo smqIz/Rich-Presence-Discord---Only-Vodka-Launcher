@@ -15,7 +15,7 @@ try {
     $result = Start-Process msiexec.exe -ArgumentList "/i `"$package`" /qn /norestart" -PassThru -Wait
     if ($result.ExitCode -ne 0) { throw "Fresh installation failed: $($result.ExitCode)" }
     $installed = $true
-    foreach ($path in @('DiscordPresence.exe', 'LauncherManager.exe', 'payload/DiscordPresenceData.asi', 'payload/ViceHook.dll')) {
+    foreach ($path in @('DiscordPresence.exe', 'LauncherManager.exe', 'payload/DiscordPresenceData.asi', 'payload/ViceHook.dll', 'payload/VehicleData-LICENSE.txt')) {
         if (!(Test-Path -LiteralPath (Join-Path $install $path))) { throw "Missing installed file: $path" }
     }
     if (!(Test-Path -LiteralPath $desktop)) { throw 'Desktop shortcut missing.' }
@@ -31,10 +31,6 @@ try {
     if ($result.ExitCode -ne 0) { throw 'Module synchronization failed.' }
     if ((Get-FileHash (Join-Path $mods 'DiscordPresenceData.asi')).Hash -ne
         (Get-FileHash (Join-Path $install 'payload/DiscordPresenceData.asi')).Hash) { throw 'Installed module differs from MSI payload.' }
-    $catalogue = Join-Path $install 'interior-names-v3.tsv'
-    if (!(Test-Path -LiteralPath $catalogue) -or (Get-Content -LiteralPath $catalogue).Count -ne 1225) {
-        throw 'Verified interior catalogue was not populated.'
-    }
 }
 finally {
     if ($installed) {

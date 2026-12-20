@@ -26,7 +26,7 @@ Copy-Item -LiteralPath (Join-Path $release 'LICENSE') -Destination (Join-Path $s
 Copy-Item -LiteralPath (Join-Path $release 'NOTICE.md') -Destination (Join-Path $stage 'payload/ViceHook-NOTICE.md')
 Copy-Item -LiteralPath $loader -Destination (Join-Path $stage 'payload/ViceHookLoader.dll')
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-& $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.Web.Extensions.dll "/out:$stage/LauncherManager.exe" (Join-Path $root 'setup/Setup.cs') (Join-Path $root 'setup/InteriorCatalog.cs') (Join-Path $root 'setup/Languages.cs') (Join-Path $build 'BuildVersion.cs')
+& $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll "/out:$stage/LauncherManager.exe" (Join-Path $root 'setup/Setup.cs') (Join-Path $root 'setup/Languages.cs') (Join-Path $build 'BuildVersion.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher manager compilation failed.' }
 $managerTest = Start-Process -FilePath (Join-Path $stage "LauncherManager.exe") -ArgumentList "--self-test" -Wait -PassThru
 if ($managerTest.ExitCode -ne 0) { throw "Staged launcher manager self-test failed." }

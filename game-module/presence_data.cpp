@@ -136,36 +136,6 @@ static void publish_loading() { publish_menu("loading"); }
 static int read_wanted_level(Ped player) { 
     return PLAYER::GET_PLAYER_WANTED_LEVEL(player);
 }
-static int player_interior(Ped player) {
-    constexpr uint64_t from_entity = 0xA89B909E4BE89767ull;
-    constexpr uint64_t valid_interior = 0xA6086093FE83E4CEull;
-    static const bool available = nativeExists(from_entity) && nativeExists(valid_interior);
-    if (!available) return 0;
-    int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
-    return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior) ? interior : 0;
-}
-static uint64_t interior_name_hash(int interior, Vector3 &origin) {
-    static int previous = 0;
-    static uint64_t hash = 0;
-    static Vector3 cached_origin = {};
-    constexpr uint64_t native = 0xC3D4FD797BAE1782ull;
-    static const bool available = nativeExists(native);
-    if (interior != previous) {
-        previous = interior;
-        hash = 0;
-        cached_origin = {};
-        if (interior && available) {
-            alignas(16) Vector3 position = {};
-            Any returned_hash = 0;
-            INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH(
-                interior, reinterpret_cast<Any>(&position), reinterpret_cast<Any>(&returned_hash));
-            hash = returned_hash;
-            cached_origin = position;
-        }
-    }
-    origin = cached_origin;
-    return hash;
-}
 // A controller Back press, a submenu or a missed key-up can desynchronize
 // the input fallback. Only override inferred pause after sustained motion.
 static bool still_paused(bool paused) {
@@ -255,21 +225,6 @@ static void publish(bool paused) {
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;
     if (!append_json(json, sizeof json, "}")) return;
-    /* A valid handle confirms entry. Resolve its stable name hash only on
-       transitions and let the desktop process perform the catalogue lookup. */
-    int interior = player_interior(player);
-    Vector3 origin = {};
-    uint64_t hash = interior_name_hash(interior, origin);
-    if (interior) {
-        if (!append_json(json, sizeof json, ",\"location\":{\"interior\":\"interior\"")) return;
-        if (hash && !append_json(json, sizeof json, ",\"interior_hash\":\"0x%016llX\"", (unsigned long long)hash)) return;
-        if (hash && std::isfinite(origin.x) && std::isfinite(origin.y) && std::isfinite(origin.z) &&
-            (origin.x != 0 || origin.y != 0 || origin.z != 0)) {
-            if (!append_json(json, sizeof json, ",\"interior_origin\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f}",
-                             origin.x, origin.y, origin.z)) return;
-        }
-        if (!append_json(json, sizeof json, "}")) return;
-    }
     if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;
     if (append_json(json, sizeof json, "}")) write_status(json);
 }

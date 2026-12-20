@@ -503,7 +503,9 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (type) return type;
     if (!_wcsicmp(value, L"strength_training")) {
         static const wchar_t *labels[25] = {L"Fait de la musculation",L"Weight training",L"Krafttraining",L"Entrenando fuerza",L"Allenamento di forza",L"Musculação",L"Trening siłowy",L"Силовая тренировка",L"Силове тренування",L"筋力トレーニング",L"근력 운동",L"力量训练",L"重量訓練",L"Kuvvet antrenmanı",L"Krachttraining",L"Styrketräning",L"Styrketræning",L"Voimaharjoittelu",L"Silový trénink",L"Erősítő edzés",L"Antrenament de forță",L"Tập sức mạnh",L"تمارين القوة",L"शक्ति प्रशिक्षण",L"Entrenamiento de fuerza"};
-        return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+        static wchar_t result[100];
+        swprintf_s(result, 100, L"🏋️ %ls", labels[language_index >= 0 && language_index < 25 ? language_index : 1]);
+        return result;
     }
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
@@ -521,7 +523,7 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"aircraft")) return translate(L"✈️ Vol");
     if (!_wcsicmp(value, L"watercraft")) return translate(L"🚤 Navigation");
     if (!_wcsicmp(value, L"walking")) return translate(L"🚶 Exploration à pied");
-    if (!_wcsicmp(value, L"interior")) return translate(L"À l’intérieur");
+    if (!_wcsicmp(value, L"interior")) return L"";
     return value;
 }
 static const wchar_t *short_foot_label(void) {
@@ -540,29 +542,6 @@ static const wchar_t *car_short_label(void) {
 static const wchar_t *vehicle_short_label(void) {
     static const wchar_t *labels[25] = {L"En véhicule",L"In vehicle",L"Im Fahrzeug",L"En vehículo",L"Su un veicolo",L"Em veículo",L"W pojeździe",L"В транспорте",L"У транспорті",L"乗り物で移動",L"차량으로 이동",L"乘车",L"乘車",L"Araçta",L"In voertuig",L"I fordon",L"I køretøj",L"Ajoneuvossa",L"Ve vozidle",L"Járműben",L"În vehicul",L"Trong xe",L"في مركبة",L"वाहन में",L"En vehículo"};
     return localized_short_label(labels);
-}
-static int contains_place_word(const wchar_t *text, const wchar_t *word) {
-    size_t n = wcslen(word);
-    for (; *text; ++text) if (!_wcsnicmp(text, word, n)) return 1;
-    return 0;
-}
-static const wchar_t *interior_context(const wchar_t *interior, const wchar_t *venue) {
-    if (!interior[0]) return NULL;
-    if (contains_place_word(interior, L"garage") || contains_place_word(venue, L"garage")) {
-        static const wchar_t *labels[25] = {
-            L"Au garage", L"In garage", L"In der Garage", L"En el garaje", L"In garage",
-            L"Na garagem", L"W garażu", L"В гараже", L"У гаражі", L"ガレージ内",
-            L"차고 안", L"在车库", L"在車庫", L"Garajda", L"In garage",
-            L"I garaget", L"I garagen", L"Tallissa", L"V garáži", L"Garázsban",
-            L"În garaj", L"Trong ga ra", L"في المرآب", L"गैरेज में", L"En el garaje"
-        };
-        return localized_short_label(labels);
-    }
-    const wchar_t *words[] = {L"store", L"shop", L"boutique", L"magasin", L"supermarket"};
-    for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i)
-        if (contains_place_word(interior, words[i]) || contains_place_word(venue, words[i]))
-            return translate(L"En boutique");
-    return translate(L"À l’intérieur");
 }
 /* Keep long names readable across Discord's two text lines. Discord may
    still shorten them on narrow clients. */
@@ -700,20 +679,19 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     GetSystemTimeAsFileTime(&current_time);
     current.LowPart = current_time.dwLowDateTime; current.HighPart = current_time.dwHighDateTime;
     int motion = update_motion(&motion_tracker, &feed, current.QuadPart);
-    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
+    wchar_t region[100], city[100], district[100], street[100];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100];
     field(L"location", L"region", region, 100); field(L"location", L"city", city, 100);
     field(L"location", L"district", district, 100); field(L"location", L"street", street, 100);
-    field(L"location", L"venue", venue, 100); field(L"location", L"interior", interior, 100);
     field(L"activity", L"mode", activity, 100); field(L"activity", L"character", character, 100);
     field(L"activity", L"vehicle", vehicle, 100); field(L"activity", L"mission", mission, 100);
     field(L"activity", L"clock", clock, 100); field(L"activity", L"wanted", wanted, 100);
-    wchar_t *places[] = {region, city, district, street, venue, interior};
-    const wchar_t *received[] = {feed.region, feed.city, feed.district, feed.street, feed.venue, feed.interior};
-    for (int i = 0; i < 6; ++i)
+    wchar_t *places[] = {region, city, district, street};
+    const wchar_t *received[] = {feed.region, feed.city, feed.district, feed.street};
+    for (int i = 0; i < 4; ++i)
         if (received[i][0]) wcsncpy_s(places[i], 100, received[i], _TRUNCATE);
     /* Providers may include a localized proximity prefix in a place name. */
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 4; ++i) {
         for (int lang = 0; lang < 25; ++lang) {
             const wchar_t *prefix = activity_translations[lang][28];
             size_t n = wcslen(prefix);
@@ -782,7 +760,8 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
     int in_mission = feed.mission_active || feed.mission[0] || mission[0] ||
         !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
-    const wchar_t *local_area = in_mission ? L"" : (district[0] ? district : region);
+    int workout = (prefs.flags & PREF_ACTIVITY) && !_wcsicmp(raw_activity, L"strength_training");
+    const wchar_t *local_area = in_mission || workout ? L"" : (district[0] ? district : region);
     if (local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
         _wcsicmp(local_area, L"Leonida")) append_part(details, dc, local_area, L", ");
     if (city[0] && _wcsicmp(city, L"Leonida")) append_part(details, dc, city, L", ");
@@ -796,21 +775,6 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
-    int interior_displayed = 0;
-    if ((prefs.flags & PREF_ACTIVITY) && interior[0]) {
-        /* An explicit interior report confirms entry. Prefer its venue name
-           over a generic category; never infer entry from a nearby map point. */
-        const wchar_t *context = interior_context(interior, venue);
-        int generic = !_wcsicmp(interior, L"interior") ||
-            !_wcsicmp(interior, L"store") || !_wcsicmp(interior, L"shop") ||
-            !_wcsicmp(interior, L"garage") || !_wcsicmp(interior, L"intérieur") ||
-            !_wcsicmp(interior, L"magasin") || !_wcsicmp(interior, L"boutique");
-        if (venue[0] || !generic || (context && _wcsicmp(context, translate(L"À l’intérieur")))) {
-            a = venue[0] ? venue : generic ? context : interior;
-            interior_displayed = 1;
-        }
-    }
-
     const wchar_t *cl = (prefs.flags & PREF_TIME) ? (feed.clock[0] ? feed.clock : clock) : L"";
     const wchar_t *w = (prefs.flags & PREF_STARS) ? (feed.wanted[0] ? feed.wanted : wanted) : L"";
     wchar_t stars[7] = L"";
@@ -824,7 +788,6 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     wchar_t location[256];
     wcscpy_s(location, 256, details);
-    if (interior_displayed && !m[0]) location[0] = 0;
     if (!(prefs.flags & PREF_LOCATION)) location[0] = 0;
     wcscpy_s(presence_location, 256, location);
     details[0] = 0;
@@ -834,6 +797,8 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         wchar_t mission_label[160];
         swprintf_s(mission_label, 160, L"🎯 %ls", m);
         append_part(details, dc, mission_label, L" · ");
+    } else if (workout) {
+        append_part(details, dc, a, L" · ");
     } else if (location[0]) {
         /* Keep the city and state together on the first line. */
         append_part(details, dc, location, L" · ");
@@ -842,13 +807,8 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         append_part(details, dc, a, L" · ");
     }
     if (location_activity) append_part(state, sc, a, L" · ");
-    if (!m[0] && interior_displayed && (prefs.flags & PREF_ACTIVITY) &&
-        !_wcsicmp(raw_activity, L"strength_training"))
-        append_part(state, sc, activity_label(raw_activity), L" · ");
-    if (m[0] && !location[0] && interior_displayed)
-        append_part(state, sc, a, L" · ");
     append_part(state, sc, w, L" · ");
-    if (m[0]) append_part(state, sc, location, L" · ");
+    if (m[0] || workout) append_part(state, sc, location, L" · ");
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
@@ -858,7 +818,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
-    if (m[0] || interior_displayed) split_long_title(details, dc, state, sc);
+    if (m[0]) split_long_title(details, dc, state, sc);
     /* Use narrow spaces around separators in the automatic card. */
     wchar_t *lines[] = {details, state};
     for (int i = 0; i < 2; ++i) {
