@@ -1,0 +1,45 @@
+name: Archive superseded releases
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  archive:
+    if: github.event.head_commit.message == 'Remove backed-up releases following verified 3.0.0'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Verify the new reference and remove backed-up releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $approved = @(480529951,482147898,488985090,489077493,489089534,489095853,489104515,489108488,489114137,489115955,489126138,489140828,489150219,489155464,489157950,489166359,489190344,489247805,489257310,489262226,489274634,489278706,489280872,489286060,489290848,489292243,489295065,489298544,489304989,489315304,489321392,489323001,489333339,489340213,489343627,489346482,489350138,489360642,489376533,489411737,489417836,489457568,489461108,489462620,489477696,489479055,489483482,489510559,489519947,489528065,489536118,489543807,489548990,489553044,489555386,489558349,489562310,489563613,489564459)
+          $reference = gh api "repos/$env:GH_REPO/releases/latest" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $reference.tag_name -ne 'v3.0.0' -or
+              $reference.id -ne 490195892 -or $reference.draft -or $reference.prerelease) {
+            throw 'The verified stable release is not the latest release.'
+          }
+          $asset = $reference.assets | Where-Object name -eq 'DiscordPresence-Setup.msi'
+          if ($asset.digest -ne 'sha256:352c6e1d20268d37de3700d4879713bc6b0bac1dfc612fd95a47d477bf3dafb1') {
+            throw 'The verified release asset differs.'
+          }
+          $releases = gh api "repos/$env:GH_REPO/releases?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list releases.' }
+          $older = @($releases | Where-Object id -ne $reference.id)
+          if ($older.Count -ne $approved.Count -or @($older | Where-Object { $_.id -notin $approved }).Count) {
+            throw 'The release inventory changed; no release was deleted.'
+          }
+          foreach ($release in $older) {
+            gh api -X DELETE "repos/$env:GH_REPO/releases/$($release.id)"
+            if ($LASTEXITCODE -ne 0) { throw "Release deletion failed for $($release.id)" }
+            Write-Host "Removed backed-up release $($release.tag_name); tag retained."
+          }
+          $remaining = @(gh api "repos/$env:GH_REPO/releases?per_page=100" | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0 -or $remaining.Count -ne 1 -or $remaining[0].id -ne $reference.id) {
+            throw 'Unexpected release inventory after cleanup.'
+          }
