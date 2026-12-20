@@ -392,7 +392,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE:
         host = w; add_tray(); start_web(); run_updater(false, true); start_release_watch(w);
-    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 120000, NULL); return 0;
+    SetTimer(w, 1, 250, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 120000, NULL); return 0;
     case release_changed_message:
         run_updater(false, true); return 0;
     case WM_SHOWWINDOW:

@@ -26,29 +26,11 @@ static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256], last_clock[100];
 static int language_dirty;
 static wchar_t last_character[100];
-static wchar_t last_menu[100], last_mode[100];
+static wchar_t last_menu[100];
 static unsigned long last_flags;
 static int game_found;
 static wchar_t presence_location[256];
 static wchar_t last_location[256];
-// Keep the last gameplay card while the game suspends its script in a pause menu.
-
-#include "map_lookup.h"
-#include "game_feed.h"
-#include "app_defaults.h"
-#include "presence_preferences.h"
-#include "translations.h"
-#include "menu_titles.h"
-static GameFeed resume_feed;
-static wchar_t resume_details[256], resume_state[256], resume_location[256], pause_page[100];
-static int have_resume_card, pause_seen;
-static ULONGLONG resume_requested;
-static void reset_resume_tracking(void) {
-    have_resume_card = pause_seen = 0;
-    resume_requested = 0;
-    pause_page[0] = 0;
-}
-
 static void consider_runner_feeds(const wchar_t *image_path);
 
 static int valid_id(const wchar_t *s) {
@@ -380,7 +362,7 @@ static ULONGLONG rpc_retry_delay(const char *reply, unsigned failures) {
         if (*value++ == ':') {
             while (*value == ' ' || *value == '\t') ++value;
             double seconds = strtod(value, NULL);
-            if (seconds >= 1.0 && seconds <= 60.0) return (ULONGLONG)(seconds * 1000.0) + 250;
+            if (seconds > 0.0 && seconds <= 60.0) return (ULONGLONG)(seconds * 1000.0) + 250;
         }
     }
     if (!failures) failures = 1;
@@ -395,17 +377,13 @@ static void disconnect(void) {
     last_menu[0] = 0;
     last_location[0] = 0;
 }
+/* Coalesce updates as in the early releases. Always send the latest card. */
 static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
-    return !last || (now >= last && (now - last >= 60000 || (changed && now - last >= 1000)));
-}
-static int presence_priority_due(ULONGLONG now, ULONGLONG last, int urgent) {
-    return urgent && last && now >= last && now - last >= 150;
+    return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 2000)));
 }
 static int presence_update_due(ULONGLONG now, ULONGLONG last, int changed,
                                int menu_changed, int language_changed) {
-    /* A deliberate language selection should be sent immediately. */
-    return language_changed || presence_priority_due(now, last, menu_changed) ||
-           presence_due(now, last, changed);
+    return presence_due(now, last, changed || menu_changed || language_changed);
 }
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
@@ -615,44 +593,6 @@ static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
         swprintf_s(out, cap, L"%ls %ls", icon, clock);
     } else wcsncpy_s(out, cap, clock, _TRUNCATE);
 }
-/* Discord limits public presence changes. Reserve most slots for activity
-   transitions and coalesce clock-only updates. */
-typedef struct { ULONGLONG times[5]; unsigned count, next; } ActivityBudget;
-static ActivityBudget activity_budget;
-static int is_vehicle_activity(const wchar_t *mode) {
-    static const wchar_t *const modes[] = {L"driving", L"car", L"car_driving", L"bike",
-        L"motorcycle", L"bicycle", L"cycling", L"quad", L"vehicle", L"flying",
-        L"plane", L"helicopter", L"blimp", L"sailing", L"boat", L"canoe",
-        L"aircraft", L"watercraft", L"passenger"};
-    for (size_t i = 0; i < sizeof modes / sizeof modes[0]; ++i)
-        if (!_wcsicmp(mode, modes[i])) return 1;
-    return 0;
-}
-static int activity_budget_due(const ActivityBudget *budget, ULONGLONG now,
-                               ULONGLONG last, int event_changed) {
-    if (!last) return 1;
-    if (now < last) return 0;
-    /* Activity changes should not wait behind clock refreshes. Discord's
-       explicit rate-limit responses are still honored by the IPC retry path. */
-    if (event_changed) return now - last >= 500;
-    if (budget->count == 5 && now >= budget->times[budget->next] &&
-        now - budget->times[budget->next] < 20000) return 0;
-    return now - last >= 7000;
-}
-static void activity_budget_record(ActivityBudget *budget, ULONGLONG now) {
-    budget->times[budget->next] = now;
-    budget->next = (budget->next + 1) % 5;
-    if (budget->count < 5) ++budget->count;
-}
-static void state_without_clock(const wchar_t *state, const wchar_t *clock,
-                                wchar_t *out, size_t cap) {
-    wcsncpy_s(out, cap, state, _TRUNCATE);
-    if (!clock || !clock[0]) return;
-    wchar_t label[120]; display_clock(clock, label, 120);
-    wchar_t *found = wcsstr(out, label);
-    if (found) memmove(found, found + wcslen(label),
-                       (wcslen(found + wcslen(label)) + 1) * sizeof(wchar_t));
-}
 static void display_coordinates(const GameFeed *feed, wchar_t *out, size_t cap) {
     out[0] = 0;
     if (!feed->positioned) return;
@@ -694,7 +634,12 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     const wchar_t *open_page = active_menu_page(&feed);
     if (open_page) {
         place_out[0] = 0;
-        if (!_wcsicmp(open_page, L"main_menu")) {
+        /* A generic pause/menu signal does not identify a specific page.
+           Keep the original combined loading/main-menu wording. */
+        if (!_wcsicmp(open_page, L"menu") || !_wcsicmp(open_page, L"pause_menu")) {
+            wcscpy_s(details, dc, translate(L"Chargement ou menu principal"));
+            wcscpy_s(state, sc, translate(L"En attente du jeu"));
+        } else if (!_wcsicmp(open_page, L"main_menu")) {
             wcscpy_s(details, dc, translate(L"Dans le menu principal"));
             wcscpy_s(state, sc, translate(L"Menu principal"));
         } else {
@@ -947,8 +892,6 @@ static void clear_presence(void) {
         frame(1, json, reply, sizeof reply);
     }
     disconnect(); started = 0;
-    reset_resume_tracking();
-    last_mode[0] = 0;
 }
 static void update_presence_language(const GameFeed *feed, int game_active) {
     if (_wcsicmp(selected_language, L"auto")) { language_source = L"manual"; return; }
@@ -961,25 +904,6 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
     int previous_language = language_index;
     select_language(code);
     if (previous_language != language_index) language_dirty = 1;
-}
-static void tick(void);
-// The game's script fiber can stop while paused. Watch only the pause key
-// while the game window is foreground, so resume need not wait for that fiber.
-static void poll_resume_key(void) {
-    static int was_down;
-    int down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-    int pressed = down && !was_down;
-    was_down = down;
-    if (!pressed || !game_found || !pause_seen || resume_requested) return;
-    HWND foreground = GetForegroundWindow();
-    DWORD pid = 0;
-    if (!foreground || !GetWindowThreadProcessId(foreground, &pid) || !pid) return;
-    GameWindowCheck check = {pid, 0};
-    check_game_window(foreground, (LPARAM)&check);
-    if (!check.found) return;
-    resume_requested = GetTickCount64();
-    if (!resume_requested) resume_requested = 1;
-    tick();
 }
 static void tick(void) {
     wchar_t id[64], place[128];
@@ -1014,64 +938,20 @@ static void tick(void) {
     compose_display(place, details, 256, state, 256);
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
-    int pause_page_active = menu_page && (!_wcsicmp(menu_page, L"pause_menu") ||
-        !_wcsicmp(menu_page, L"menu") || is_map_page(menu_page));
-    if (portrait_feed.health == FEED_READY && !menu_page) {
-        pause_seen = 0;
-        resume_requested = 0;
-        have_resume_card = 1;
-        resume_feed = portrait_feed;
-        wcscpy_s(resume_details, 256, details);
-        wcscpy_s(resume_state, 256, state);
-        wcscpy_s(resume_location, 256, presence_location);
-    } else if (pause_page_active && !resume_requested) {
-        pause_seen = 1;
-        wcsncpy_s(pause_page, 100, menu_page, _TRUNCATE);
-    }
-    // A resumed card is provisional until the game supplies a fresh
-    // gameplay sample. Never keep it indefinitely if the key only closed a submenu.
-    if (resume_requested && now - resume_requested >= 8000) resume_requested = 0;
-    if (resume_requested && have_resume_card) {
-        menu_page = NULL;
-        portrait_feed = resume_feed;
-        wcscpy_s(details, 256, resume_details);
-        wcscpy_s(state, 256, resume_state);
-        wcscpy_s(presence_location, 256, resume_location);
-    } else if (pause_seen && !resume_requested && !menu_page &&
-               portrait_feed.health != FEED_READY) {
-        menu_page = pause_page;
-        presence_location[0] = 0;
-        wcscpy_s(details, 256, menu_title(is_map_page(menu_page)));
-        wcscpy_s(state, 256, menu_label(menu_page));
-    }
     const wchar_t *menu_key = menu_page ? menu_page : L"";
     const wchar_t *character = menu_page ? L"" : portrait_feed.character;
     if (!character[0] && !menu_page) {
         field(L"activity", L"character", configured, 100);
         character = configured;
     }
-    wchar_t current_event[256], previous_event[256];
-    state_without_clock(state, portrait_feed.clock, current_event, 256);
-    state_without_clock(last_state, last_clock, previous_event, 256);
-    int event_changed = wcscmp(details, last_details) || wcscmp(current_event, previous_event) ||
+    int menu_changed = wcscmp(menu_key, last_menu) != 0;
+    int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
         wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
-        prefs.flags != last_flags || language_dirty;
+        prefs.flags != last_flags || menu_changed;
     if (now < discord_retry_at) {
         SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
     }
-    /* Prioritize menu entry and exit, while coalescing rapid toggles. */
-    int menu_changed = wcscmp(menu_key, last_menu) != 0;
-    int clock_changed = !menu_page && (prefs.flags & PREF_TIME) && portrait_feed.clock[0] &&
-                        wcscmp(portrait_feed.clock, last_clock) != 0;
-    int event_priority = event_changed || menu_changed || language_dirty;
-    int refresh_due = !sent || event_priority || clock_changed || presence_due(now, sent, 0);
-    int menu_due = menu_changed && presence_priority_due(now, sent, 1);
-    // Vehicle entry and exit are discrete changes. Coalesce them briefly
-    // without waiting for the ordinary one-second activity interval.
-    int vehicle_due = !menu_page && last_mode[0] && portrait_feed.activity[0] &&
-        is_vehicle_activity(last_mode) != is_vehicle_activity(portrait_feed.activity) &&
-        sent && now >= sent && now - sent >= 500;
-    if (refresh_due && (menu_due || vehicle_due || activity_budget_due(&activity_budget, now, sent, event_priority))) {
+    if (presence_update_due(now, sent, changed, menu_changed, language_dirty)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -1122,13 +1002,12 @@ static void tick(void) {
         }
         discord_failures = 0; discord_rate_failures = 0; discord_retry_at = 0;
         /* Measure the interval from the acknowledgement, even if IPC was slow. */
-        sent = GetTickCount64(); activity_budget_record(&activity_budget, sent); language_dirty = 0;
+        sent = GetTickCount64(); language_dirty = 0;
         wcsncpy_s(last_clock, 100, portrait_feed.clock, _TRUNCATE);
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcscpy_s(last_location, 256, presence_location);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
         wcsncpy_s(last_menu, 100, menu_key, _TRUNCATE);
-        wcsncpy_s(last_mode, 100, portrait_feed.activity, _TRUNCATE);
     }
     SetWindowTextW(status, L"Présence Discord active.");
 }
@@ -1179,15 +1058,15 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         control(L"BUTTON", L"Tester Discord", BS_PUSHBUTTON, 240, 201, 130, 30, 6);
         control(L"BUTTON", L"Modifier les détails", BS_PUSHBUTTON, 20, 241, 150, 30, 7);
         status = control(L"STATIC", L"Initialisation…", 0, 20, 282, 400, 40, 0);
-        SetTimer(w, 1, 250, NULL); SetTimer(w, 2, 50, NULL); return 0;
+        SetTimer(w, 1, 1000, NULL); return 0;
     }
     case WM_COMMAND:
         if (LOWORD(wp) == 4) save_settings();
         if (LOWORD(wp) == 5) DestroyWindow(w);
         if (LOWORD(wp) == 7) edit_details();
         return 0;
-    case WM_TIMER: if (wp == 2) poll_resume_key(); else if (wp == 1) tick(); return 0;
-    case WM_DESTROY: KillTimer(w, 1); KillTimer(w, 2); clear_presence(); PostQuitMessage(0); return 0;
+    case WM_TIMER: if (wp == 1) tick(); return 0;
+    case WM_DESTROY: KillTimer(w, 1); clear_presence(); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(w, msg, wp, lp);
 }
