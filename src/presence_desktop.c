@@ -973,7 +973,9 @@ static void tick(void) {
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
     if (portrait_feed.health != FEED_READY) menu_page = L"loading";
-    const wchar_t *menu_key = menu_page ? menu_page : L"";
+    /* A paused script may stop refreshing the feed. Its expiry changes the
+       internal page but not the card. Compare the rendered text for subpages. */
+    const wchar_t *menu_key = menu_page ? L"menu" : L"";
     const wchar_t *character = menu_page ? L"" : portrait_feed.character;
     if (!character[0] && !menu_page) {
         field(L"activity", L"character", configured, 100);
