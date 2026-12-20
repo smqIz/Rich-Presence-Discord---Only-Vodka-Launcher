@@ -12,6 +12,7 @@ The stable download stays on the latest published MSI until gameplay validation 
 - Keep the reported movement when an active mission has no recognized title. A confirmed title takes the first line. Keep the city during indoor missions and avoid repeating it as a district.
 - Reject invalid wanted counts on automatic cards. Continue to show up to six stars when supplied.
 - Receive short controller Menu presses through the ViceHook keyboard callback. Poll the controller when that callback is unavailable. Recover from an inferred pause when the player starts moving again. Input-based detection can still lose synchronization.
+- Preserve the last activity for the same running game process while the game is in the background and its provider stops writing. This prevents a false loading screen while viewing Discord. Fresh telemetry overrides the retained sample.
 
 ### Reliability and resource use
 

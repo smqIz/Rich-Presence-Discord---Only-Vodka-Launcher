@@ -54,6 +54,22 @@ int main(void) {
     assert(activity_budget_available(33000, 0));
     memset(activity_attempts, 0, sizeof activity_attempts);
     next_activity_attempt = 0;
+    {
+        GameFeed frame = {0};
+        frame.health = FEED_READY;
+        wcscpy_s(frame.activity, 100, L"on_foot");
+        retain_background_feed(&frame, 123, 1);
+        memset(&frame, 0, sizeof frame);
+        frame.health = FEED_STALE;
+        retain_background_feed(&frame, 123, 0);
+        assert(frame.health == FEED_READY && !wcscmp(frame.activity, L"on_foot"));
+        frame.health = FEED_STALE;
+        retain_background_feed(&frame, 123, 1);
+        assert(frame.health == FEED_STALE);
+        retain_background_feed(&frame, 124, 0);
+        assert(frame.health == FEED_STALE);
+        retain_background_feed(&frame, 0, 0);
+    }
     wchar_t repeated_area[100] = L"  Vice City, Vice City  ";
     first_area_part(repeated_area);
     assert(!wcscmp(repeated_area, L"Vice City"));

@@ -33,6 +33,7 @@ static wchar_t last_character[100];
 static wchar_t last_menu[100];
 static unsigned long last_flags;
 static int game_found;
+static DWORD game_pid;
 static wchar_t presence_location[256];
 static wchar_t last_location[256];
 #include "map_lookup.h"
@@ -238,6 +239,8 @@ static int game_executable_running(void) {
     PROCESSENTRY32W entry = {0};
     entry.dwSize = sizeof entry;
     int found = 0;
+    DWORD foreground_pid = 0, detected_pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
     discovered_feed_path[0] = 0;
     feed_priority = 0;
     consider_installed_feed();
@@ -247,11 +250,13 @@ static int game_executable_running(void) {
         int active = game_process_name(name);
         if (!active && launcher_process_name(name))
             active = game_window_owned_by(entry.th32ProcessID);
-        if (!active && !launcher_process_name(name)) {
-            if (detect_product(entry.th32ProcessID, name)) { found = 1; continue; }
-        }
+        if (!active && !launcher_process_name(name))
+            active = detect_product(entry.th32ProcessID, name);
         if (active) {
             found = 1;
+            if (!detected_pid || entry.th32ProcessID == foreground_pid ||
+                (detected_pid != foreground_pid && entry.th32ProcessID == game_pid))
+                detected_pid = entry.th32ProcessID;
             HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
             if (process) {
                 wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
@@ -263,6 +268,7 @@ static int game_executable_running(void) {
         }
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
+    game_pid = detected_pid;
     return found;
 }
 /* Process enumeration is expensive. Refresh it once per second while allowing
@@ -952,6 +958,22 @@ static int same_except_clock(const wchar_t *a, const wchar_t *b, const wchar_t *
     const wchar_t *x = wcsstr(a, old_time), *y = wcsstr(b, new_time);
     return x && y && x-a == y-b && !wcsncmp(a,b,x-a) && !wcscmp(x+wcslen(old_time),y+wcslen(new_time));
 }
+/* Some loaders suspend script ticks when another window hides the game. Keep
+   the last observed activity for that process until it resumes reporting. */
+static void retain_background_feed(GameFeed *feed, DWORD pid, int foreground) {
+    static DWORD previous_pid;
+    static GameFeed previous;
+    if (previous_pid != pid || !pid) {
+        memset(&previous, 0, sizeof previous);
+        previous_pid = pid;
+    }
+    if (feed->health == FEED_READY && pid) {
+        previous = *feed;
+    } else if (pid && !foreground && previous.health == FEED_READY &&
+               (feed->health == FEED_STALE || feed->health == FEED_MISSING)) {
+        *feed = previous;
+    }
+}
 static void tick(void) {
     wchar_t id[64], place[128];
     int executable_found = game_running_cached();
@@ -965,6 +987,10 @@ static void tick(void) {
     }
     GameFeed portrait_feed = {0};
     if (game_found) load_game_feed(&portrait_feed);
+    DWORD foreground_pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
+    retain_background_feed(&portrait_feed, game_found ? game_pid : 0,
+                           foreground_pid == game_pid);
     /* Explicit choices take priority. Auto follows the game when a fresh
        supported feed supplies a recognized language; otherwise use Windows. */
     if (!_wcsicmp(selected_language, L"auto")) {
