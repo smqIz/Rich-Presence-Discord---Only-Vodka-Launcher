@@ -155,6 +155,36 @@ static bool player_in_interior(Ped player) {
     int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
     return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior);
 }
+// A controller Back press, a submenu or a missed key-up can desynchronize
+// the input fallback. Only override inferred pause after sustained motion.
+static bool still_paused(bool paused) {
+    static bool anchored = false;
+    static float x, y;
+    static unsigned moving = 0;
+    if (!paused || native_pause_available || CAM::IS_SCREEN_FADED_OUT()) {
+        anchored = false;
+        moving = 0;
+        return paused;
+    }
+    Ped player = PLAYER::PLAYER_PED_ID();
+    if (!player.valid()) { anchored = false; moving = 0; return true; }
+    Vector3 pos = ENTITY::GET_ENTITY_COORDS(player, FALSE);
+    if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || (pos.x == 0 && pos.y == 0)) {
+        anchored = false;
+        moving = 0;
+        return true;
+    }
+    float dx = pos.x - x, dy = pos.y - y;
+    moving = anchored && dx * dx + dy * dy > 0.01f ? moving + 1 : 0;
+    x = pos.x;
+    y = pos.y;
+    anchored = true;
+    if (moving < 3) return true;
+    anchored = false;
+    moving = 0;
+    inferred_pause = false;
+    return false;
+}
 static void publish(bool paused) {
     constexpr uint64_t language_native = 0x397CA033246E825Aull;
     static const bool language_available = nativeExists(language_native);
@@ -226,6 +256,7 @@ static void script_main() {
             bool paused = pause_open();
             ULONGLONG now = GetTickCount64();
             if (paused != last_paused || now - last_sample >= 250) {
+                paused = still_paused(paused);
                 publish(paused);
                 last_sample = now;
                 last_paused = paused;
