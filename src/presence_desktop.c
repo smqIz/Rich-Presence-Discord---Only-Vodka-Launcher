@@ -634,7 +634,7 @@ static int activity_budget_due(const ActivityBudget *budget, ULONGLONG now,
     if (now < last) return 0;
     /* Activity changes should not wait behind clock refreshes. Discord's
        explicit rate-limit responses are still honored by the IPC retry path. */
-    if (event_changed) return now - last >= 1000;
+    if (event_changed) return now - last >= 500;
     if (budget->count == 5 && now >= budget->times[budget->next] &&
         now - budget->times[budget->next] < 20000) return 0;
     return now - last >= 7000;
