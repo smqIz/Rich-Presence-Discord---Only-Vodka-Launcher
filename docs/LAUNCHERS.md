@@ -1,14 +1,14 @@
 # Launcher notes / Notes sur les lanceurs
 
-The installer searches running processes and Windows shortcuts. It installs into all detected compatible launcher folders and creates missing `mods` folders. If discovery fails, select the launcher folder or its existing `mods` folder. Run the setup again to add a launcher installed later. Updates preserve the list of previously installed folders.
+The installer searches running processes and Windows shortcuts. It installs into the selected compatible launcher folder and creates missing `mods` folders. If discovery fails, select the launcher folder or its existing `mods` folder. Run the setup again to add a launcher installed later. Updates preserve the list of previously installed folders.
 
 The desktop app runs independently of the launcher. It checks the registered folders for a fresh game feed and selects the most recently written one. Presence is cleared when the game is no longer detected.
 
 Some documented layouts differ. Nerr can use `runtime/mods`, SHADDER can use `engine/mods`, and Darner can use `DARNER_HOME/mods` or its local application data folder. The installer checks these locations when applicable. Custom layouts can require selecting the actual `mods` folder.
 
-Le setup recherche les processus et raccourcis Windows. Il installe le module dans les dossiers compatibles détectés et crée les dossiers `mods` manquants. En cas d’échec, sélectionnez le dossier du lanceur ou son dossier `mods`. Relancez le setup pour ajouter un lanceur installé plus tard. Certains lanceurs utilisent un emplacement particulier, notamment Nerr, SHADDER et Darner.
+Le setup recherche les processus et raccourcis Windows. Il installe le module dans le dossier compatible sélectionné et crée les dossiers `mods` manquants. En cas d’échec, sélectionnez le dossier du lanceur ou son dossier `mods`. Relancez le setup pour ajouter un lanceur installé plus tard. Certains lanceurs utilisent un emplacement particulier, notamment Nerr, SHADDER et Darner.
 
-L’application sélectionne le flux récent le plus récent parmi les dossiers enregistrés. La présence est effacée lorsque le jeu n’est plus détecté.
+L’application sélectionne le flux le plus récent parmi les dossiers enregistrés. La présence est effacée lorsque le jeu n’est plus détecté.
 
 The layout references come from [Kerosene installation documentation](https://kerosene.gg/docs/). [ViceHook compatibility](https://github.com/0x000NULL/vicehook/blob/main/docs/COMPAT.md) lists layers that run Xbox Series build 1.0.2.1. The bundled native module targets that build with a compatible ViceHook loader. Other builds or mod loaders require their own compatible provider. Executable recognition alone cannot supply game data. Close the game before installing.
 
