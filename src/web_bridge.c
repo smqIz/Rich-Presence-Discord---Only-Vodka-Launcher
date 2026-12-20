@@ -100,30 +100,38 @@ int bridge_check_discord(void) {
     disconnect();
     return result;
 }
+/* publish() invokes bridge_snapshot first on the UI thread. */
+static GameFeed ui_feed;
 void bridge_snapshot(wchar_t *id, wchar_t *message, wchar_t *details, wchar_t *state) {
     if (!engine) { id[0] = message[0] = details[0] = state[0] = 0; return; }
+    load_game_feed(&ui_feed);
     GetWindowTextW(id_box, id, 64);
     GetWindowTextW(status, message, 256);
     if (last_details[0] && !language_dirty) {
         wcscpy_s(details, 256, last_details); wcscpy_s(state, 256, last_state);
     } else {
         wchar_t place[128]; GetWindowTextW(location_box, place, 128);
-        compose_display(place, details, 256, state, 256);
+        compose_snapshot(&ui_feed, place, details, 256, state, 256);
     }
 }
 const wchar_t *bridge_feed_status(void) {
-    GameFeed feed;
-    load_game_feed(&feed);
+    const GameFeed feed = ui_feed;
     if (feed.health == FEED_STALE) return L"Source de jeu périmée · aucune mise à jour récente.";
     if (feed.health == FEED_INVALID) return L"Source de jeu illisible ou format invalide.";
     if (feed.health == FEED_MISSING) return L"Source de jeu introuvable.";
     if (!feed.positioned && (feed.activity[0] || feed.menu_page[0])) return L"État de jeu reçu · position indisponible.";
     if (!feed.positioned) return L"Source de position indisponible.";
-    if (!nearest_landmark(feed.x, feed.y, 60)) return L"Position reçue · aucun lieu proche répertorié.";
+    static double x, y;
+    static int known, nearby;
+    if (!known || x != feed.x || y != feed.y) {
+        x = feed.x; y = feed.y; known = 1;
+        nearby = nearest_landmark(x, y, 60) != NULL;
+    }
+    if (!nearby) return L"Position reçue · aucun lieu proche répertorié.";
     return L"Position reçue · lieu proche identifié.";
 }
 void bridge_extras(wchar_t *clock, wchar_t *weather, wchar_t *session, wchar_t *menu) {
-    GameFeed feed; load_game_feed(&feed);
+    const GameFeed feed = ui_feed;
     if (active_menu_page(&feed)) { clock[0] = weather[0] = session[0] = menu[0] = 0; return; }
     wcsncpy_s(clock, 100, feed.clock, _TRUNCATE);
     wcsncpy_s(weather, 100, feed.weather, _TRUNCATE);
@@ -131,13 +139,13 @@ void bridge_extras(wchar_t *clock, wchar_t *weather, wchar_t *session, wchar_t *
     wcsncpy_s(menu, 100, feed.menu_page, _TRUNCATE);
 }
 void bridge_coordinates(wchar_t *coordinates) {
-    GameFeed feed; load_game_feed(&feed);
+    const GameFeed feed = ui_feed;
     if (active_menu_page(&feed)) { coordinates[0] = 0; return; }
     display_coordinates(&feed, coordinates, 100);
 }
 void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
                     wchar_t *mission, wchar_t *activity, wchar_t *location) {
-    GameFeed feed; load_game_feed(&feed);
+    const GameFeed feed = ui_feed;
     if (active_menu_page(&feed)) {
         character[0] = vehicle[0] = wanted[0] = mission[0] = activity[0] = location[0] = 0;
         return;

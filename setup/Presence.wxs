@@ -5,6 +5,11 @@
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Discord Presence is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <Property Id="PRESENCE_MANAGER_FOUND">
+      <DirectorySearch Id="ManagerFolderSearch" Path="[LocalAppDataFolder]DiscordPresence">
+        <FileSearch Id="ManagerSearch" Name="LauncherManager.exe" />
+      </DirectorySearch>
+    </Property>
     <Property Id="ARPPRODUCTICON" Value="PresenceIcon" />
     <Property Id="REINSTALLMODE" Value="amus" />
     <Icon Id="PresenceIcon" SourceFile="$(var.IconFile)" />
@@ -70,7 +75,7 @@
     <CustomAction Id="FirstRun" FileKey="ManagerFile" ExeCommand="--msi-first-run" Execute="immediate" Return="asyncNoWait" />
     <CustomAction Id="CleanModules" FileKey="ManagerFile" ExeCommand="--msi-clean" Execute="immediate" Return="check" />
     <InstallExecuteSequence>
-      <Custom Action="CleanModules" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="CleanModules" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND PRESENCE_MANAGER_FOUND</Custom>
       <Custom Action="FirstRun" After="InstallFinalize">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND UILevel &gt;= 3</Custom>
     </InstallExecuteSequence>
     <UIRef Id="WixUI_Minimal" />

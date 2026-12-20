@@ -151,7 +151,7 @@ static std::wstring quote(const wchar_t *s) {
     }
     return out + L"\"";
 }
-static void publish(const wchar_t *feedback = L"") {
+static void publish(const wchar_t *feedback = L"", bool periodic = false) {
     if (!web) return;
     wchar_t id[64] = {}, status[256] = {}, details[256] = {}, state[256] = {};
     wchar_t character[100] = {}, vehicle[100] = {}, wanted[100] = {}, mission[100] = {}, activity[100] = {}, location[256] = {}, coordinates[100] = {};
@@ -176,7 +176,9 @@ static void publish(const wchar_t *feedback = L"") {
         L",\"update\":" + quote(update_status().c_str()) + L",\"language\":" + quote(bridge_language()) +
         L",\"effectiveLanguage\":" + quote(bridge_effective_language()) +
         L",\"languageSource\":" + quote(bridge_language_source()) + L"}";
-    web->PostWebMessageAsJson(json.c_str());
+    static std::wstring previous;
+    if (periodic && json == previous) return;
+    if (SUCCEEDED(web->PostWebMessageAsJson(json.c_str()))) previous = json;
 }
 static void resize_web() {
     if (!controller) return;
@@ -425,7 +427,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             ULONGLONG now = GetTickCount64();
             if (IsWindowVisible(w)) {
-                if (!last_ui || now - last_ui >= 250) { publish(); last_ui = now; }
+                if (!last_ui || now - last_ui >= 250) { publish(L"", true); last_ui = now; }
             } else last_ui = 0;
             if (!tray_added && ++timer_ticks % 10 == 0) add_tray();
         } else if (wp == 3) { run_updater(false); }

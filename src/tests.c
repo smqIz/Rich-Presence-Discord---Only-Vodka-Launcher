@@ -335,6 +335,18 @@ int main(void) {
     assert(!wcsstr(coordinates, L"Z"));
     assert(feed.health == FEED_READY);
     assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char mission_sample[] = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mission_active\":true,\"mode\":\"on_foot\"}}";
+    fwrite(mission_sample, 1, strlen(mission_sample), f); fclose(f);
+    load_game_feed(&feed);
+    assert(feed.mission_active && !feed.mission[0]);
+    compose_snapshot(&feed, L"", details, 256, state, 256);
+    assert(!wcscmp(details, L"Vice City") && wcsstr(state, short_foot_label()));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char embedded[] = "{}\0trailing";
+    fwrite(embedded, 1, sizeof embedded - 1, f); fclose(f);
+    load_game_feed(&feed);
+    assert(feed.health == FEED_INVALID);
+    assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *invalid = "{\"x\":1,\"y\":2} trailing";
     fwrite(invalid, 1, strlen(invalid), f); fclose(f);
     load_game_feed(&feed);

@@ -102,7 +102,8 @@ static bool native_pause_available = false;
 static bool pause_input_registered = false;
 static bool start_was_down = false;
 static void pause_key_event(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL was_down, BOOL is_up) {
-    if (key == VK_ESCAPE && !was_down && !is_up) InterlockedIncrement(&pause_presses);
+    // ViceHook delivers VK_GAMEPAD_MENU (0xCF) even for presses shorter than a poll.
+    if ((key == VK_ESCAPE || key == 0xCF) && !was_down && !is_up) InterlockedIncrement(&pause_presses);
 }
 static void setup_pause_tracking() {
     constexpr uint64_t id = 0xB0034A223497FFCBull;
@@ -123,8 +124,8 @@ static void update_pause_tracking() {
     if (native_pause_available) return;
     LONG presses = InterlockedExchange(&pause_presses, 0);
     PausePadState pad = {};
-    bool start_down = read_pause_pad && read_pause_pad(&pad) && (pad.buttons & 0x0010);
-    if (start_down && !start_was_down) ++presses;
+    bool start_down = !pause_input_registered && read_pause_pad && read_pause_pad(&pad) && (pad.buttons & 0x0010);
+    if (!pause_input_registered && start_down && !start_was_down) ++presses;
     start_was_down = start_down;
     if (presses & 1) inferred_pause = !inferred_pause;
 }
@@ -154,17 +155,16 @@ static bool player_in_interior(Ped player) {
     int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
     return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior);
 }
-static void publish() {
+static void publish(bool paused) {
     constexpr uint64_t language_native = 0x397CA033246E825Aull;
     static const bool language_available = nativeExists(language_native);
     current_language = language_available ?
         game_language_code(LOCALIZATION::GET_CURRENT_LANGUAGE()) : nullptr;
     if (CAM::IS_SCREEN_FADED_OUT()) { publish_loading(); return; }
-    if (pause_open()) { publish_pause(); return; }
+    if (paused) { publish_pause(); return; }
     Ped player = PLAYER::PLAYER_PED_ID();
     if (!player.valid()) {
-        if (CAM::IS_SCREEN_FADED_OUT()) publish_loading();
-        else publish_menu("main_menu");
+        publish_menu("main_menu");
         return;
     }
     Vector3 pos = ENTITY::GET_ENTITY_COORDS(player, FALSE);
@@ -188,7 +188,7 @@ static void publish() {
     } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
         mode = "swimming";
     } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
-    if (on_mission && !mission) mode = "mission";
+    // Keep the actual movement mode when no confirmed title is available.
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     int wanted = read_wanted_level(player);
     char json[1024] = {};
@@ -197,6 +197,10 @@ static void publish() {
     if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
     if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }
     if (vehicle) { if (!append_json(json, sizeof json, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle)) return; comma = true; }
+    if (on_mission && !mission) {
+        if (!append_json(json, sizeof json, "%s\"mission_active\":true", comma ? "," : "")) return;
+        comma = true;
+    }
     if (mission) { if (!append_json(json, sizeof json, "%s\"mission\":\"%s\"", comma ? "," : "", mission)) return; comma = true; }
     if (wanted >= 0 && wanted <= 6) { if (!append_json(json, sizeof json, "%s\"wanted\":%d", comma ? "," : "", wanted)) return; comma = true; }
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
@@ -222,7 +226,7 @@ static void script_main() {
             bool paused = pause_open();
             ULONGLONG now = GetTickCount64();
             if (paused != last_paused || now - last_sample >= 250) {
-                publish();
+                publish(paused);
                 last_sample = now;
                 last_paused = paused;
             }

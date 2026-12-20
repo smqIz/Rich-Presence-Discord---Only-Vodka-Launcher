@@ -3,6 +3,7 @@
 typedef enum { FEED_MISSING, FEED_STALE, FEED_INVALID, FEED_READY } FeedHealth;
 typedef struct {
     FeedHealth health;
+    int mission_active;
     int positioned, has_z;
     double x, y, z;
     ULONGLONG updated;
@@ -213,6 +214,9 @@ static void load_game_feed(GameFeed *feed) {
         json_named(activity, L"character", feed->character, 100);
         json_named(activity, L"vehicle", feed->vehicle, 100);
         json_named(activity, L"mission", feed->mission, 100);
+        wchar_t flag[12];
+        json_scalar(activity, L"mission_active", flag, 12);
+        feed->mission_active = !wcscmp(flag, L"true") || !wcscmp(flag, L"1");
         json_clock(activity, L"clock", feed->clock, 100);
         json_named(activity, L"wanted", feed->wanted, 100);
         json_named(activity, L"weather", feed->weather, 100);

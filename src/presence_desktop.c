@@ -736,7 +736,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     const wchar_t *state_name = feed.state[0] ? feed.state :
         (feed.positioned || city[0] || region[0] ? L"Leonida" : L"");
     const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
-    int in_mission = feed.mission[0] || mission[0] ||
+    int in_mission = feed.mission_active || feed.mission[0] || mission[0] ||
         !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
     const wchar_t *local_area = in_mission ? L"" : (district[0] ? district : region);
     if (local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
@@ -748,7 +748,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
     /* Do not replace an unresolved mission title with a generic activity label. */
-    if (in_mission && !m[0]) a = L"";
+    if (!m[0] && (!_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission"))) a = L"";
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
@@ -900,7 +900,7 @@ static void clear_presence(void) {
         snprintf(json, sizeof json, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":null},\"nonce\":\"clear\"}", GetCurrentProcessId());
         frame(1, json, reply, sizeof reply);
     }
-    disconnect(); started = 0;
+    disconnect(); started = 0; discord_retry_at = 0; discord_failures = discord_rate_failures = 0;
 }
 static void update_presence_language(const GameFeed *feed, int game_active) {
     if (_wcsicmp(selected_language, L"auto")) { language_source = L"manual"; return; }
@@ -936,10 +936,12 @@ static void tick(void) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
     if (pipe != INVALID_HANDLE_VALUE && wcscmp(id, connected_id)) clear_presence();
+    if (!started) started = (ULONGLONG)time(NULL);
+    if (GetTickCount64() < discord_retry_at) return;
     if (pipe == INVALID_HANDLE_VALUE && !connect_discord(id)) {
+        discord_retry_at = GetTickCount64() + 1000;
         SetWindowTextW(status, L"Discord indisponible ou Application ID refusé."); return;
     }
-    if (!started) started = (ULONGLONG)time(NULL);
     ULONGLONG now = GetTickCount64();
     wchar_t details[256], state[256];
 
@@ -959,9 +961,6 @@ static void tick(void) {
     int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
         wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
         prefs.flags != last_flags || menu_changed;
-    if (now < discord_retry_at) {
-        SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
-    }
     if (presence_update_due(now, sent, changed, menu_changed, language_dirty)) {
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
@@ -998,6 +997,7 @@ static void tick(void) {
                 "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s}},\"nonce\":\"%llu\"}",
                 GetCurrentProcessId(), location, state8, timer, now);
             accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
+            limited = rpc_rate_limited(reply);
         }
         if (!accepted && limited) {
             /* Keep the connection and retry the newest card after Discord's limit. */
