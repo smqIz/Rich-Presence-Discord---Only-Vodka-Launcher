@@ -18,6 +18,13 @@ int main(void) {
     assert(!strcmp(presence_vehicle_class_mode(15), "helicopter"));
     assert(!strcmp(presence_vehicle_class_mode(16), "plane"));
     assert(!presence_vehicle_class_mode(-1) && !presence_vehicle_class_mode(99));
+    select_language(L"fr");
+    assert(!wcscmp(vehicle_type_label(L"driving"), L"En voiture"));
+    assert(!wcscmp(vehicle_type_label(L"motorcycle"), L"À moto"));
+    assert(!wcscmp(vehicle_type_label(L"helicopter"), L"En hélicoptère"));
+    assert(!wcscmp(vehicle_type_label(L"plane"), L"En avion"));
+    assert(!wcscmp(vehicle_type_label(L"boat"), L"En bateau"));
+    assert(!vehicle_type_label(L"on_foot"));
     assert(!presence_update_due(1000, 1000, 1, 0, 1));
     assert(presence_update_due(3000, 1000, 0, 0, 1));
     assert(!presence_update_due(1000, 1000, 1, 0, 0));
@@ -334,7 +341,7 @@ int main(void) {
     assert(!wcscmp(feed.wanted, L"4"));
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Harbor Run") && !wcsstr(state, L"Lucia") && wcsstr(state, L"★★★★"));
-    assert(wcsstr(state, L"19:05") && wcsstr(state, L"Dinghy"));
+    assert(wcsstr(state, L"19:05") && !wcsstr(state, L"Dinghy"));
     set_preferences(PREF_CHARACTER | PREF_STARS, 1, L"Test");
     set_templates(L"{character} · {stars}", L"{vehicle}");
     compose_display(L"Leonida", details, 256, state, 256);

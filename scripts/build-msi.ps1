@@ -19,6 +19,9 @@ Copy-Item -LiteralPath (Join-Path $build 'DiscordPresence.exe') -Destination $st
 Copy-Item -LiteralPath (Join-Path $build 'DiscordPresenceData.asi') -Destination (Join-Path $stage 'payload')
 Copy-Item -LiteralPath (Join-Path $release 'bin/ViceHook.dll') -Destination (Join-Path $stage 'payload')
 Copy-Item -LiteralPath (Join-Path $root 'docs/VISE-LICENSE.txt') -Destination (Join-Path $stage 'payload/VISE-LICENSE.txt')
+$vehicleLicenses = (Get-Content (Join-Path $root 'docs/GTA6MASTER-LICENSE.txt') -Raw) + "`r`n`r`n" +
+    (Get-Content (Join-Path $root 'docs/VI-PRESENCE-LICENSE.txt') -Raw)
+Set-Content -LiteralPath (Join-Path $stage 'payload/VehicleData-LICENSE.txt') -Value $vehicleLicenses -Encoding utf8
 Copy-Item -LiteralPath (Join-Path $release 'LICENSE') -Destination (Join-Path $stage 'payload/ViceHook-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $release 'NOTICE.md') -Destination (Join-Path $stage 'payload/ViceHook-NOTICE.md')
 Copy-Item -LiteralPath $loader -Destination (Join-Path $stage 'payload/ViceHookLoader.dll')

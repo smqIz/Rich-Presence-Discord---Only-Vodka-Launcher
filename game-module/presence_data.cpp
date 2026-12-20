@@ -7,6 +7,7 @@
 #include <cstdarg>
 #include "../src/game_language.h"
 #include "../src/vehicle_classes.h"
+#include "vehicle_identities.h"
 
 static wchar_t destination[MAX_PATH];
 static const char *current_language = nullptr;
@@ -63,30 +64,17 @@ static const char *character_name() {
     if (character == 0xD058819Fu) return "Lucia";
     return nullptr;
 }
-static const char *vehicle_mode(Hash model) {
-    if (VEHICLE::IS_THIS_MODEL_A_BOAT(model)) return "boat";
-    if (model == model_hash("maverick") || model == model_hash("buzzard")) return "helicopter";
-    if (model == model_hash("bati")) return "motorcycle";
-    if (model == model_hash("sultan") || model == model_hash("adder") ||
-        model == model_hash("banshee") || model == model_hash("comet")) return "driving";
-    return "vehicle";
-}
-static const char *classify_vehicle(Vehicle vehicle, Hash model) {
+static const char *classify_vehicle(Vehicle vehicle, uint64_t model) {
     constexpr uint64_t class_native = 0x29439776AAA00A62ull;
     static const bool class_available = nativeExists(class_native);
     if (class_available) {
         const char *mode = presence_vehicle_class_mode(vh::invoke<int>(class_native, vehicle));
         if (mode) return mode;
     }
-    return vehicle_mode(model);
-}
-static const char *vehicle_name(Hash model) {
-    struct Name { const char *model; const char *label; };
-    static const Name known[] = {{"sultan", "Sultan"}, {"adder", "Adder"},
-        {"banshee", "Banshee"}, {"comet", "Comet"}, {"bati", "Bati"},
-        {"buzzard", "Buzzard"}, {"dinghy", "Dinghy"}, {"maverick", "Maverick"}};
-    for (const Name &n : known) if (model == model_hash(n.model)) return n.label;
-    return nullptr;
+    constexpr uint64_t boat_native = 0xA48BC4EA86630383ull;
+    static const bool boat_available = nativeExists(boat_native);
+    if (model && boat_available && vh::invoke<BOOL>(boat_native, model)) return "boat";
+    return "vehicle";
 }
 // Some builds do not expose the GTA V pause native. In that case track
 // the game's pause key and controller Start through ViceHook's input API.
@@ -226,15 +214,17 @@ static void publish(bool paused) {
     bool on_mission = false;
     const char *mission = mission_reader::current(on_mission);
     const char *mode = nullptr;
-    const char *vehicle = nullptr;
     Vehicle car = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
     if (car.valid()) {
-        Hash model = ENTITY::GET_ENTITY_MODEL(car);
-        vehicle = vehicle_name(model);
-        // Prefer the vehicle class, then the bike native and model fallback.
+        // GTA VI returns a 64-bit model key. The SDK's Hash wrapper truncates it.
+        constexpr uint64_t model_native = 0x6DEF2C9A2589560Cull;
+        static const bool model_available = nativeExists(model_native);
+        uint64_t model = model_available ? vh::invoke<uint64_t>(model_native, car) : 0;
+        const VehicleIdentity *identity = vehicle_identity(model);
+        // Prefer an exact model match; use available natives for unknown keys.
         constexpr uint64_t bike_native = 0x94C74948338D2A83ull;
         static const bool bike_available = nativeExists(bike_native);
-        mode = classify_vehicle(car, model);
+        mode = identity && identity->mode[0] ? identity->mode : classify_vehicle(car, model);
         if (!strcmp(mode, "vehicle") && bike_available && PED::IS_PED_ON_ANY_BIKE(player))
             mode = "bike";
     } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
@@ -248,7 +238,6 @@ static void publish(bool paused) {
     bool comma = false;
     if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
     if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }
-    if (vehicle) { if (!append_json(json, sizeof json, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle)) return; comma = true; }
     if (on_mission && !mission) {
         if (!append_json(json, sizeof json, "%s\"mission_active\":true", comma ? "," : "")) return;
         comma = true;

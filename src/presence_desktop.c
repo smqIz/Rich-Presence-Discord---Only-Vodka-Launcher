@@ -470,23 +470,43 @@ static int generic_vehicle_name(const wchar_t *name) {
            !_wcsicmp(name, L"véhicule") || !_wcsicmp(name, L"unknown") ||
            !_wcsicmp(name, L"vehicle unknown");
 }
+static const wchar_t *vehicle_type_label(const wchar_t *value) {
+    struct VehicleTypeLabel { const wchar_t *mode, *alias, *fr, *en, *translated; };
+    static const struct VehicleTypeLabel types[] = {
+        {L"driving", L"car", L"En voiture", L"In a car", L"🚗 Conduite"},
+        {L"motorcycle", L"bike", L"À moto", L"On a motorcycle", L"🏍️ Moto"},
+        {L"bicycle", L"cycling", L"À vélo", L"On a bicycle", L"Balade à deux roues"},
+        {L"quad", L"", L"En quad", L"On a quad", L"🚗 Quad"},
+        {L"helicopter", L"", L"En hélicoptère", L"In a helicopter", L"🚁 Vol en hélicoptère"},
+        {L"plane", L"flying", L"En avion", L"In a plane", L"✈️ Vol"},
+        {L"boat", L"sailing", L"En bateau", L"On a boat", L"🚤 Navigation"},
+        {L"canoe", L"", L"En canoë", L"In a canoe", L"🛶 Canoë"},
+        {L"blimp", L"", L"En dirigeable", L"In a blimp", L"🎈 Vol en dirigeable"},
+        {L"vehicle", L"", L"En véhicule", L"In a vehicle", L"À bord d’un véhicule"}
+    };
+    if (!_wcsicmp(value, L"train")) {
+        static const wchar_t *labels[25] = {L"En train",L"On a train",L"Im Zug",L"En tren",L"In treno",L"De trem",L"Pociągiem",L"В поезде",L"У потязі",L"電車で移動",L"기차로 이동",L"乘火车",L"乘火車",L"Trende",L"In de trein",L"I tåg",L"I tog",L"Junassa",L"Ve vlaku",L"Vonaton",L"Cu trenul",L"Đi tàu",L"في القطار",L"ट्रेन में",L"En tren"};
+        return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+    }
+    if (!value[0]) return NULL;
+    for (size_t i = 0; i < sizeof types / sizeof types[0]; ++i) {
+        if (!_wcsicmp(value, types[i].mode) || (types[i].alias[0] && !_wcsicmp(value, types[i].alias))) {
+            if (language_index == 0) return types[i].fr;
+            if (language_index == 1) return types[i].en;
+            return translate(types[i].translated);
+        }
+    }
+    return NULL;
+}
 static const wchar_t *activity_label(const wchar_t *value) {
+    const wchar_t *type = vehicle_type_label(value);
+    if (type) return type;
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
     if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
           !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam") ||
           !_wcsicmp(value, L"Exploring on foot") || !_wcsicmp(value, L"Exploration à pied")) return translate(L"🚶 Exploration à pied");
-    if (!_wcsicmp(value, L"driving") || !_wcsicmp(value, L"car")) return translate(L"🚗 Conduite");
-    if (!_wcsicmp(value, L"bike") || !_wcsicmp(value, L"motorcycle")) return translate(L"🏍️ Moto");
-    if (!_wcsicmp(value, L"quad")) return translate(L"🚗 Quad");
-    if (!_wcsicmp(value, L"flying") || !_wcsicmp(value, L"plane")) return translate(L"✈️ Vol");
-    if (!_wcsicmp(value, L"helicopter")) return translate(L"🚁 Vol en hélicoptère");
-    if (!_wcsicmp(value, L"blimp")) return translate(L"🎈 Vol en dirigeable");
-    if (!_wcsicmp(value, L"sailing") || !_wcsicmp(value, L"boat")) return translate(L"🚤 Navigation");
-    if (!_wcsicmp(value, L"canoe")) return translate(L"🛶 Canoë");
     if (!_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater")) return translate(L"Natation");
-    if (!_wcsicmp(value, L"motorcycle") || !_wcsicmp(value, L"bicycle") ||
-        !_wcsicmp(value, L"cycling")) return translate(L"Balade à deux roues");
     if (!_wcsicmp(value, L"parachuting")) return translate(L"Parachutisme");
     if (!_wcsicmp(value, L"passenger")) return translate(L"Passager");
     if (!_wcsicmp(value, L"cutscene")) return translate(L"Cinématique");
@@ -498,8 +518,6 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"watercraft")) return translate(L"🚤 Navigation");
     if (!_wcsicmp(value, L"walking")) return translate(L"🚶 Exploration à pied");
     if (!_wcsicmp(value, L"interior")) return translate(L"À l’intérieur");
-    if (!_wcsicmp(value, L"vehicle")) return translate(L"À bord d’un véhicule");
-    if (!_wcsicmp(value, L"helicopter")) return L"Vol en hélicoptère";
     return value;
 }
 static const wchar_t *short_foot_label(void) {
@@ -785,9 +803,6 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         a = venue[0] ? venue : generic ? context : interior;
     }
 
-    const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
-    /* A generic vehicle type adds no information beside the activity label. */
-    if (generic_vehicle_name(v)) v = L"";
     const wchar_t *cl = (prefs.flags & PREF_TIME) ? (feed.clock[0] ? feed.clock : clock) : L"";
     const wchar_t *w = (prefs.flags & PREF_STARS) ? (feed.wanted[0] ? feed.wanted : wanted) : L"";
     wchar_t stars[7] = L"";
@@ -826,7 +841,6 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
-    append_part(state, sc, v, L" · ");
     if (prefs.flags & PREF_WEATHER) append_part(state, sc, feed.weather, L" · ");
     if (prefs.flags & PREF_SESSION) append_part(state, sc, feed.session, L" · ");
     if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion) {
@@ -887,12 +901,13 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
         display_coordinates(&feed, coordinates, 100);
         wchar_t original_details[256], original_state[256];
         wcscpy_s(original_details, 256, details); wcscpy_s(original_state, 256, state);
+        const wchar_t *vehicle_type = vehicle_type_label(feed.activity[0] ? feed.activity : activity);
         TemplatePart parts[] = {
             {L"details", original_details}, {L"state", original_state},
             {L"location", location}, {L"coordinates", prefs.flags & PREF_LOCATION ? coordinates : L""},
             {L"activity", prefs.flags & PREF_ACTIVITY ? activity_label(feed.activity[0] ? feed.activity : activity) : L""},
             {L"character", prefs.flags & PREF_CHARACTER ? (feed.character[0] ? feed.character : character) : L""},
-            {L"vehicle", prefs.flags & PREF_VEHICLE ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L""},
+            {L"vehicle", (prefs.flags & PREF_VEHICLE) && vehicle_type ? vehicle_type : L""},
             {L"mission", prefs.flags & PREF_MISSION ? (feed.mission[0] ? feed.mission : mission) : L""},
             {L"stars", prefs.flags & PREF_STARS ? stars : L""}, {L"time", prefs.flags & PREF_TIME ? time_text : L""},
             {L"weather", prefs.flags & PREF_WEATHER ? feed.weather : L""},
