@@ -55,6 +55,7 @@ internal static class InteriorCatalog
         string temporary = target + ".new";
         try
         {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             var request = (HttpWebRequest)WebRequest.Create(Source);
             request.Timeout = 4000;
             request.ReadWriteTimeout = 4000;
@@ -82,6 +83,10 @@ internal static class InteriorCatalog
             if (!File.Exists(target)) File.Move(temporary, target);
         }
         catch (Exception) { /* Network failure must not prevent the presence from operating. */ }
-        finally { try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { } }
+        finally {
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 }
