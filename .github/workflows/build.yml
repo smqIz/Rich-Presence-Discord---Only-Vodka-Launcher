@@ -2,7 +2,7 @@ name: Build and test GTA VI Discord Presence
 on:
   workflow_dispatch:
   push:
-    branches: [main, gta-vi-presence-2.3]
+    branches: [main, gta-vi-presence-2.3, fix/presence-stability]
     tags: ['v*']
   pull_request:
 permissions:
@@ -40,6 +40,9 @@ jobs:
           if (-not (Test-Path $msi)) { throw 'MSI missing' }
           (Get-FileHash $msi -Algorithm SHA256).Hash | Set-Content "$msi.sha256" -Encoding ascii
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content VERSION -Raw).Trim())) { throw 'Tag does not match VERSION' }
+      - name: Test fresh MSI installation and cleanup
+        shell: pwsh
+        run: .\scripts\test-msi.ps1 -Msi .build/DiscordPresence-Setup.msi
       - uses: actions/upload-artifact@v4
         with:
           name: windows-msi
@@ -48,7 +51,7 @@ jobs:
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 2.4.17'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.0.0'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -65,21 +68,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @'
-          GTA VI Discord Rich Presence 2.4.17
+          GTA VI Discord Rich Presence 3.0.0
 
-          Adds a character icon beside Jason or Lucia. Keeps activity labels, locations and language responsiveness.
+          Consistent activity snapshots, priority menu transitions and smaller telemetry allocations. See CHANGELOG.md for compatibility and validation details.
 
-          Windows Installer package with automatic launcher discovery, a launcher selection screen and a button to configure another launcher. No ASI or DLL file picker is required.
-
-          Close the game before installing. Download the MSI and verify its SHA-256 file.
-
-          Detailed activity requires a compatible provider. The bundled module targets Xbox Series build 1.0.2.1. Other builds can use general presence.
-
-          Includes 25 languages, 3,059 landmarks, 908 road features and 10 estimated districts. Road database Â© OpenGTAMap contributors, ODbL 1.0. See docs/OPENGTAMAP.md.
+          Windows Installer package. Close the game before installing.
 
           Verify the MSI using the attached SHA-256 file.
           '@
-          gh release create v2.4.17 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 2.4.17' --notes "$notes"
+          gh release create v3.0.0 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 3.0.0 — Stable presence updates' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
-
-

@@ -18,12 +18,15 @@ New-Item -ItemType Directory -Force (Join-Path $stage 'payload') | Out-Null
 Copy-Item -LiteralPath (Join-Path $build 'DiscordPresence.exe') -Destination $stage
 Copy-Item -LiteralPath (Join-Path $build 'DiscordPresenceData.asi') -Destination (Join-Path $stage 'payload')
 Copy-Item -LiteralPath (Join-Path $release 'bin/ViceHook.dll') -Destination (Join-Path $stage 'payload')
+Copy-Item -LiteralPath (Join-Path $root 'docs/VISE-LICENSE.txt') -Destination (Join-Path $stage 'payload/VISE-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $release 'LICENSE') -Destination (Join-Path $stage 'payload/ViceHook-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $release 'NOTICE.md') -Destination (Join-Path $stage 'payload/ViceHook-NOTICE.md')
 Copy-Item -LiteralPath $loader -Destination (Join-Path $stage 'payload/ViceHookLoader.dll')
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-& $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll "/out:$stage/LauncherManager.exe" (Join-Path $root 'setup/Setup.cs') (Join-Path $root 'setup/Languages.cs') (Join-Path $build 'BuildVersion.cs')
+& $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.Web.Extensions.dll "/out:$stage/LauncherManager.exe" (Join-Path $root 'setup/Setup.cs') (Join-Path $root 'setup/InteriorCatalog.cs') (Join-Path $root 'setup/Languages.cs') (Join-Path $build 'BuildVersion.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher manager compilation failed.' }
+$managerTest = Start-Process -FilePath (Join-Path $stage "LauncherManager.exe") -ArgumentList "--self-test" -Wait -PassThru
+if ($managerTest.ExitCode -ne 0) { throw "Staged launcher manager self-test failed." }
 $version = (Get-Content -Raw (Join-Path $root 'VERSION')).Trim()
 $obj = Join-Path $stage 'Presence.wixobj'
 & (Join-Path $wix 'candle.exe') -nologo -arch x64 "-dVersion=$version" "-dStageDir=$stage" "-dIconFile=$(Join-Path $root 'art/gta-vi.ico')" -out $obj (Join-Path $root 'setup/Presence.wxs')

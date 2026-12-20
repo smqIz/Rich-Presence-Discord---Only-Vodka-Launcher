@@ -111,7 +111,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <button class="scene" data-scene="map" aria-pressed="false">Carte</button>
 <button class="scene" data-scene="loading" aria-pressed="false">Chargement</button>
 </div>
-<div class="example"><strong id="exampleDetails">Exploration à pied · Vice City</strong><p id="exampleState">Jason</p></div>
+<div class="example"><strong id="exampleDetails">Riverbank</strong><p id="exampleState">Vice City · À pied · ★★★ · 12:12</p></div>
 </section>
 <footer>Identifiant intégré · Discord de bureau et partage d’activité requis · Projet communautaire non officiel · <button id="mapCredit">© OpenGTAMap contributors</button></footer>
 </main>
@@ -182,11 +182,11 @@ el('support').onclick=()=>send('support');
 el('mapCredit').onclick=()=>send('mapCredit');
 const examples={
 loading:['Chargement du jeu','Grand Theft Auto VI'],
-walk:['Exploration à pied · Vice City','Jason'],
-car:['Conduite · Vice City','Lucia · Sultan · ★★★'],
-air:['Vol · Leonida','Jason · Hélicoptère'],
-boat:['Navigation · Leonida','Lucia · Bateau'],
-mission:['Mission · Exemple','Jason · Vice City · ★★'],
+walk:['Riverbank','Vice City · À pied · ★★★ · 12:12'],
+car:['NW 4th Ave','Vice City · En voiture · ★★★'],
+air:['Leonida','En vol · Hélicoptère'],
+boat:['Leonida','Navigation · Bateau'],
+mission:['Mission · Exemple','Vice City · ★★'],
 menu:['Dans le menu principal','Menu principal'],
 map:['Dans les menus','Navigation sur la carte']
 };
@@ -204,7 +204,7 @@ window.chrome?.webview?.addEventListener('message',e=>{
  const languageName=languageNames.find(x=>x[0]===d.effectiveLanguage)?.[1]||d.effectiveLanguage||'';
  const sourceNames={game:tr('Jeu'),windows:'Windows',manual:tr('Choix')};
  el('languageStatus').textContent=languageName+' · '+(sourceNames[d.languageSource]||'');
- el('updateStatus').textContent=d.update?.startsWith('available:')?'⚠ '+tr('Mise à jour disponible')+' '+d.update.slice(10):d.update?.startsWith('current:')?tr('À jour'):d.update==='error'?tr('Vérification indisponible'):'';
+ el('updateStatus').textContent=d.update?.startsWith('available:')?'⚠ Faites la nouvelle mise à jour / Please update · '+d.update.slice(10):d.update?.startsWith('current:')?tr('À jour'):d.update==='error'?tr('Vérification indisponible'):'';
  const updateAvailable=Boolean(d.update?.startsWith('available:'));
  el('update').classList.toggle('primary',updateAvailable);
  el('updateAlert').hidden=!updateAvailable;

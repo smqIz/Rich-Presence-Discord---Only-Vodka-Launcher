@@ -5,6 +5,7 @@
   <a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest/download/DiscordPresence-Setup.msi"><img alt="Download Windows x64" src="https://img.shields.io/badge/Download-Windows_x64-7154cd?style=for-the-badge"></a>
 </p>
 <p align="center"><a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher?label=stable"></a> · <a href="README.fr.md">Français</a> · <a href="CHANGELOG.md">Changes</a> · <a href="https://ko-fi.com/smqked_">Ko-fi</a></p>
+<p align="center"><img alt="25 presence languages" src="https://img.shields.io/badge/Presence_languages-25-7154cd"> <img alt="Windows x64" src="https://img.shields.io/badge/Platform-Windows_x64-3f536f"> <a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml"><img alt="Windows build and checks" src="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml/badge.svg"></a></p>
 
 The download always points to the latest public MSI. You don't need a Discord developer account.
 
@@ -21,7 +22,7 @@ Examples only. Discord controls wrapping and refresh timing. The corner portrait
 
 1. Close the game. Install the MSI on Windows x64 with WebView2 Runtime and .NET Framework 4.8.
 2. Open Discord desktop and enable activity sharing. Start **GTA VI Discord Presence** from the desktop.
-3. Choose your compatible launcher. If missing, browse to its folder. Start the game normally.
+3. Choose a ready launcher from the detected list. If it is missing, browse to its executable or folder, then start the game normally.
 4. To switch launchers later, use **Configure another launcher** in the app.
 
 ## What the game can report
@@ -30,10 +31,15 @@ Examples only. Discord controls wrapping and refresh timing. The corner portrait
 |---|---|
 | Position | Estimated district and city where coverage allows. No street in the default layout. |
 | Activity | Walking, swimming or vehicle category. Unknown models can show a generic vehicle label. |
+| Character | Jason or Lucia in the corner portrait when the supplied character is recognized. |
+| Wanted level | Up to six stars as reported by the provider. |
 | Mission | A recognized title when the module reports an active mission. A nearby marker is insufficient. |
-| Interior | A venue name requires an explicit source. Entering a building alone cannot identify the shop. |
+| Interior | Confirmed entry and a known name hash or unique interior origin can identify a venue using the separately downloaded catalogue. On exit, the district and city return. Unknown names use a generic interior label. |
 | Time | The game clock and the Discord session timer are separate. Sun and moon indicate time of day. |
 | Pause | Loading or menu when reported. Some loaders only provide input events and can miss transitions. |
+| Weather and session | Displayed when provided by a compatible source. |
+
+The Windows app supports 25 presence languages, configurable fields, a system tray mode, and GitHub release notifications. Settings and compatible launcher choices are retained across updates.
 
 The bundled module targets build 1.0.2.1 with a compatible ViceHook loader. Detection alone cannot supply detailed data. If details are missing, check the selected folder and feed status, then restart the game after installing the module.
 

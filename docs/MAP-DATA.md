@@ -14,6 +14,10 @@ Instantané utilisé [gta6-leonida-data](https://github.com/clientswebynite-blip
 
 Les données communautaires peuvent être approximatives ou inexactes. La recherche affiche « Près de » dans un rayon de 60 mètres. Une proximité ne prouve pas une entrée dans un bâtiment. Les points ne contiennent pas de frontières de bâtiments ou d’étages.
 
+## Noms d’intérieurs
+
+Sur le build 1.0.2.1, le module vérifie un identifiant d’intérieur valide et demande son hash de nom et son origine lorsque la fonction native est disponible. Le gestionnaire télécharge séparément, hors jeu, un catalogue de référence public [vi-data](https://github.com/ragetools/vi-data/blob/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/interiors.json) depuis une révision fixe, puis vérifie son SHA-256 et conserve uniquement les identifiants, les noms et les origines dans une petite table locale. Ce dépôt ne republie pas le catalogue ni ses données extraites. L’accès GitHub est facultatif pour le reste de la présence. Une origine d’intérieur peut confirmer un nom unique à deux mètres au maximum, lorsque le jeu retourne un identifiant différent. L’identifiant du Y Hotel a été confirmé en jeu. Les correspondances ambiguës restent génériques.
+
 ## Flux facultatif
 
 Le programme recherche un fichier JSON récent indiqué par GTA6_POSITION_FILE, dans le dossier mods du lanceur détecté ou dans le dossier enregistré par le setup. Les fichiers de plus de cinq secondes sont considérés comme périmés.

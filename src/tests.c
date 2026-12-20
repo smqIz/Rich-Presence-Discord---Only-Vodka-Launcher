@@ -1,22 +1,78 @@
 #include "presence_desktop.c"
 #include "game_language.h"
+#include "vehicle_classes.h"
 #include <assert.h>
 #include "rpc_tests.h"
 int main(void) {
-    assert(presence_update_due(1000, 1000, 1, 0, 1));
+    {
+        wchar_t title[256] = L"Richardson Jewelry and Diamonds Boutique";
+        wchar_t extra[256] = L"☀ 10:56";
+        split_long_title(title, 256, extra, 256);
+        assert(!wcscmp(title, L"Richardson Jewelry and Diamonds"));
+        assert(wcsstr(extra, L"Boutique") && wcsstr(extra, L"10:56"));
+    }
+    assert(!strcmp(presence_vehicle_class_mode(0), "driving"));
+    assert(!strcmp(presence_vehicle_class_mode(8), "motorcycle"));
+    assert(!strcmp(presence_vehicle_class_mode(13), "bicycle"));
+    assert(!strcmp(presence_vehicle_class_mode(14), "boat"));
+    assert(!strcmp(presence_vehicle_class_mode(15), "helicopter"));
+    assert(!strcmp(presence_vehicle_class_mode(16), "plane"));
+    assert(!presence_vehicle_class_mode(-1) && !presence_vehicle_class_mode(99));
+    assert(!presence_update_due(1000, 1000, 1, 0, 1));
+    assert(presence_update_due(3000, 1000, 0, 0, 1));
     assert(!presence_update_due(1000, 1000, 1, 0, 0));
     assert(generic_vehicle_name(L"Vehicle"));
     assert(generic_vehicle_name(L"véhicule"));
     assert(!generic_vehicle_name(L"Sultan"));
     test_rpc_frames();
+    assert(rpc_rate_limited("{\"code\": 429}"));
+    assert(rpc_rate_limited("{\"message\": \"Rate limited\"}"));
+    assert(!rpc_rate_limited("{\"code\": 4000}"));
+    assert(rpc_retry_delay("{\"retry_after\": 4}", 1) == 4250);
+    assert(rpc_retry_delay("", 2) == 4000);
+    assert(rpc_retry_delay("{\"retry_after\": 0.5}", 1) == 750);
+    assert(same_except_clock(L"Walk 10:01", L"Walk 10:02", L"10:01", L"10:02"));
+    assert(!same_except_clock(L"Walk 10:01", L"Boat 10:02", L"10:01", L"10:02"));
+    assert(!same_except_clock(L"Walk 10:01", L"Walk 10:02 ★", L"10:01", L"10:02"));
     assert(presence_due(1000, 0, 0));
-    assert(!presence_due(1299, 1000, 1));
-    assert(presence_due(1300, 1000, 1));
+    assert(!presence_due(2999, 1000, 1));
+    assert(presence_due(3000, 1000, 1));
     assert(!presence_due(1500, 1000, 0));
-    assert(presence_due(16000, 1000, 0));
-    assert(!presence_priority_due(1149, 1000, 1));
-    assert(presence_priority_due(1150, 1000, 1));
-    assert(!presence_priority_due(1250, 1000, 0));
+    assert(!presence_due(60999, 1000, 0));
+    assert(presence_due(61000, 1000, 0));
+    assert(activity_budget_available(1000, 0));
+    record_activity_attempt(1000);
+    record_activity_attempt(6000);
+    assert(!activity_budget_available(11000, 0));
+    assert(activity_budget_available(11000, 1));
+    record_activity_attempt(11000);
+    record_activity_attempt(12000);
+    record_activity_attempt(13000);
+    assert(!activity_budget_available(20999, 1));
+    assert(activity_budget_available(21000, 1));
+    assert(!activity_budget_available(21000, 0));
+    assert(activity_budget_available(33000, 0));
+    memset(activity_attempts, 0, sizeof activity_attempts);
+    next_activity_attempt = 0;
+    {
+        GameFeed frame = {0};
+        frame.health = FEED_READY;
+        wcscpy_s(frame.activity, 100, L"on_foot");
+        retain_background_feed(&frame, 123, 1);
+        memset(&frame, 0, sizeof frame);
+        frame.health = FEED_STALE;
+        retain_background_feed(&frame, 123, 0);
+        assert(frame.health == FEED_READY && !wcscmp(frame.activity, L"on_foot"));
+        frame.health = FEED_STALE;
+        retain_background_feed(&frame, 123, 1);
+        assert(frame.health == FEED_STALE);
+        retain_background_feed(&frame, 124, 0);
+        assert(frame.health == FEED_STALE);
+        retain_background_feed(&frame, 0, 0);
+    }
+    wchar_t repeated_area[100] = L"  Vice City, Vice City  ";
+    first_area_part(repeated_area);
+    assert(!wcscmp(repeated_area, L"Vice City"));
     assert(district_at(-4497, -417) && !wcscmp(district_at(-4497, -417), L"Vice City"));
     assert(district_at(258, 2661) && !wcscmp(district_at(258, 2661), L"Vice Beach"));
     assert(district_at(9, -2085) && !wcscmp(district_at(9, -2085), L"Gloriana Key"));
@@ -80,8 +136,8 @@ int main(void) {
     update_presence_language(&language_feed, 1);
     assert(language_index == 9);
     assert(sent == 123 && language_dirty);
-    assert(!presence_due(422, 123, language_dirty));
-    assert(presence_due(623, 123, language_dirty));
+    assert(!presence_due(1122, 123, language_dirty));
+    assert(presence_due(2123, 123, language_dirty));
     wcscpy_s(selected_language, 32, L"fr"); select_language(L"fr");
     update_presence_language(&language_feed, 1);
     assert(language_index == 0);
@@ -135,33 +191,77 @@ int main(void) {
     assert(!wcscmp(feed.venue, L"Harbor Cafe") && !wcscmp(feed.city, L"Vice City"));
     wchar_t details[256], state[256];
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Harbor Cafe") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
-    assert(!wcscmp(details, L"Harbor Cafe"));
-    assert(wcsstr(state, L"Vice City") && wcsstr(presence_location, L"Harbor Cafe") &&
-           wcsstr(presence_location, L"Vice City"));
+    assert(!wcsstr(details, L"Harbor Cafe") && !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(wcsstr(presence_location, L"Vice City"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *long_place = "{\"location\":{\"venue\":\"Harbor Visitor Center East Wing\",\"city\":\"Vice City\"},"
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\"}}";
     fwrite(long_place, 1, strlen(long_place), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Harbor Visitor Center East Wing") && wcsstr(state, L"Vice City"));
-    assert(wcsstr(presence_location, L"Harbor Visitor Center East Wing"));
+    assert(!wcsstr(details, L"Harbor Visitor Center East Wing"));
+    assert(wcsstr(presence_location, L"Vice City"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *layout = "{\"location\":{\"venue\":\"Near Riverbank\",\"city\":\"Little Cuba, Vice City\"},"
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3,\"clock\":\"12:12\"}}";
     fwrite(layout, 1, strlen(layout), f); fclose(f);
     select_language(L"en");
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Near Riverbank"));
-    const wchar_t *area_text = wcsstr(state, L"Little Cuba, Vice City");
-    const wchar_t *activity_text = wcsstr(state, L"Exploring on foot");
-    const wchar_t *character_text = wcsstr(state, L"👤 Jason");
+    assert(!wcsstr(details, L"Riverbank") && wcsstr(presence_location, L"Vice City"));
+    const wchar_t *area_text = details;
+    const wchar_t *activity_text = wcsstr(state, L"On foot");
+
     const wchar_t *stars_text = wcsstr(state, L"★★★");
     const wchar_t *clock_text = wcsstr(state, L"12:12");
-    assert(area_text && activity_text && character_text && stars_text && clock_text);
+    assert(area_text && activity_text && stars_text && clock_text);
     assert(!wcsstr(state, L"Playing as"));
-    assert(area_text < activity_text && activity_text < character_text &&
-           character_text < stars_text && stars_text < clock_text);
+    assert(!wcsstr(state, L"Jason"));
+    assert(activity_text < stars_text && stars_text < clock_text);
+    assert(interior_context(L"Store interior", L"Harbor Shop") == translate(L"En boutique"));
+    assert(!wcscmp(interior_context(L"Garage interior", L""), L"In garage"));
+    assert(!interior_context(L"", L"Harbor Shop"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *broad_location = "{\"location\":{\"city\":\"Vice City\",\"region\":\"Coastal Region\","
+        "\"state\":\"Leonida\",\"district\":\"Little Cuba\",\"street\":\"Example Street\"},"
+        "\"activity\":{\"mode\":\"on_foot\"}}";
+    fwrite(broad_location, 1, strlen(broad_location), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"Little Cuba, Vice City") && !wcsstr(details, L"Leonida") &&
+           !wcsstr(details, L"Example Street"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *position_only = "{\"position\":{\"x\":-4497,\"y\":-417},\"activity\":{\"mode\":\"on_foot\"}}";
+    fwrite(position_only, 1, strlen(position_only), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"Vice City") && !wcsstr(details, L"Leonida"));
+    assert(!wcsstr(details, L"Little Cuba"));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *unnamed_mission = "{\"activity\":{\"mode\":\"mission\"}}";
+    fwrite(unnamed_mission, 1, strlen(unnamed_mission), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(!wcsstr(details, translate(L"En mission")) && !wcsstr(state, translate(L"En mission")));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char *named_mission = "{\"location\":{\"city\":\"Vice City\",\"state\":\"Leonida\"},"
+        "\"activity\":{\"mission\":\"South Leonida Real Estate\"}}";
+    fwrite(named_mission, 1, strlen(named_mission), f); fclose(f);
+    compose_display(L"", details, 256, state, 256);
+    assert(wcsstr(details, L"🎯 South Leonida Real Estate") && wcsstr(state, L"Vice City"));
+    assert(!wcsstr(state, L"Leonida"));
+    for (int level = 0; level <= 6; ++level) {
+        assert(!_wfopen_s(&f, path, L"wb") && f);
+        char wanted_feed[256];
+        int size = snprintf(wanted_feed, sizeof wanted_feed,
+            "{\"location\":{\"venue\":\"Near Riverbank\"},"
+            "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":%d}}%*s",
+            level, level, "");
+        assert(size > 0 && size < sizeof wanted_feed);
+        fwrite(wanted_feed, 1, (size_t)size, f); fclose(f);
+        for (size_t lang = 0; lang < sizeof language_codes / sizeof language_codes[0]; ++lang) {
+            select_language(language_codes[lang]);
+            compose_display(L"", details, 256, state, 256);
+            int count = 0;
+            for (const wchar_t *p = state; *p; ++p) if (*p == L'★') ++count;
+            assert(count == level);
+        }
+    }
     select_language(L"fr");
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *map = "{\"location\":{\"interior\":\"Test interior\"},"
@@ -188,12 +288,41 @@ int main(void) {
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3}}";
     fwrite(resumed, 1, strlen(resumed), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Test interior") && wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(!wcsstr(state, L"Test interior") && wcsstr(details, L"Test interior") &&
+           !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *menu = "{\"activity\":\"main_menu\"}";
     fwrite(menu, 1, strlen(menu), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(!wcscmp(details, L"Dans le menu principal"));
+    assert(!wcscmp(details, L"Chargement ou menu principal"));
+    assert(!presence_update_due(1499, 1000, 1, 1, 0));
+    assert(presence_update_due(1500, 1000, 1, 1, 0));
+    {
+        GameFeed frame = {0};
+        frame.health = FEED_READY;
+        wcscpy_s(frame.city, 100, L"Vice City");
+        wcscpy_s(frame.district, 100, L"Vice City");
+        wcscpy_s(frame.character, 100, L"Lucia");
+        wcscpy_s(frame.wanted, 100, L"2");
+        wcscpy_s(frame.clock, 100, L"14:23");
+        const wchar_t *pages[] = {L"loading", L"pause_menu", L"paused", L"menu", L"main_menu"};
+        for (int j = 0; j < 5; ++j) {
+            wcscpy_s(frame.activity, 100, pages[j]);
+            set_templates(L"{character}", L"{stars}");
+            compose_snapshot(&frame, L"", details, 256, state, 256);
+            assert(!wcscmp(details, L"Chargement ou menu principal"));
+            assert(!wcscmp(state, L"En attente du jeu") && !presence_location[0]);
+            prefs = saved_preferences;
+            wcscpy_s(frame.activity, 100, L"on_foot");
+            compose_snapshot(&frame, L"", details, 256, state, 256);
+            assert(!wcscmp(details, L"Vice City") && wcsstr(state, L"★★") && wcsstr(state, L"14:23"));
+        }
+        wcscpy_s(frame.mission, 100, L"Harbor Run");
+        wcscpy_s(frame.interior, 100, L"garage");
+        wcscpy_s(frame.wanted, 100, L"99");
+        compose_snapshot(&frame, L"", details, 256, state, 256);
+        assert(wcsstr(details, L"Harbor Run") && wcsstr(state, L"Vice City") && !wcsstr(state, L"99"));
+    }
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *structured = "{\"activity\":{\"mode\":\"boat\",\"character\":{\"name\":\"Lucia\"},"
         "\"vehicle\":{\"model\":\"Dinghy\"},\"mission\":{\"title\":\"Harbor Run\"},"
@@ -204,7 +333,7 @@ int main(void) {
     assert(!wcscmp(feed.mission, L"Harbor Run") && !wcscmp(feed.clock, L"19:05"));
     assert(!wcscmp(feed.wanted, L"4"));
     compose_display(L"", details, 256, state, 256);
-    assert(wcsstr(details, L"Harbor Run") && wcsstr(state, L"Lucia") && wcsstr(state, L"★★★★"));
+    assert(wcsstr(details, L"Harbor Run") && !wcsstr(state, L"Lucia") && wcsstr(state, L"★★★★"));
     assert(wcsstr(state, L"19:05") && wcsstr(state, L"Dinghy"));
     set_preferences(PREF_CHARACTER | PREF_STARS, 1, L"Test");
     set_templates(L"{character} · {stars}", L"{vehicle}");
@@ -229,7 +358,7 @@ int main(void) {
     wchar_t coordinates[100]; display_coordinates(&feed, coordinates, 100);
     assert(wcsstr(coordinates, L"X 12000.2") && wcsstr(coordinates, L"Z 42.8"));
     compose_display(L"Leonida", details, 256, state, 256);
-    assert(wcsstr(details, L"X 12000.2") && wcsstr(details, L"Z 42.8"));
+    assert(!wcsstr(details, L"X 12000.2") && !wcsstr(details, L"Leonida"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *flat = "{\"x\":2,\"y\":3,\"z\":\"invalid\"}";
     fwrite(flat, 1, strlen(flat), f); fclose(f);
@@ -238,6 +367,53 @@ int main(void) {
     display_coordinates(&feed, coordinates, 100);
     assert(!wcsstr(coordinates, L"Z"));
     assert(feed.health == FEED_READY);
+    {
+        wchar_t catalogue_path[MAX_PATH], saved_config[MAX_PATH];
+        wcscpy_s(saved_config, MAX_PATH, config);
+        assert(GetFullPathNameW(L"interior-names-v2.tsv", MAX_PATH, catalogue_path, NULL));
+        assert(GetFullPathNameW(L"test-presence.ini", MAX_PATH, config, NULL));
+        FILE *catalogue = NULL;
+        assert(!_wfopen_s(&catalogue, catalogue_path, L"wt, ccs=UNICODE") && catalogue);
+        fputws(L"0x12345678\tTest Arms Store\t100\t200\t5\n", catalogue);
+        fputws(L"0x22345678\tOther Store\t300\t400\t5\n", catalogue);
+        fputws(L"0x32345678\tAmbiguous Store\t300\t400\t5\n", catalogue);
+        fclose(catalogue);
+        wchar_t name[100];
+        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 100.5, 200, 5, name, 100);
+        assert(!wcscmp(name, L"Test Arms Store"));
+        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 300, 400, 5, name, 100);
+        assert(!name[0]);
+        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 103, 200, 5, name, 100);
+        assert(!name[0]);
+        assert(!_wfopen_s(&f, path, L"wb") && f);
+        const char *inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"interior\",\"interior_hash\":\"0x12345678\"},\"activity\":{\"mode\":\"on_foot\",\"wanted\":2}}";
+        fwrite(inside, 1, strlen(inside), f); fclose(f);
+        load_game_feed(&feed);
+        assert(!wcscmp(feed.venue, L"Test Arms Store"));
+        compose_snapshot(&feed, L"", details, 256, state, 256);
+        assert(!wcscmp(details, L"Test Arms Store") && wcsstr(state, L"★★"));
+        assert(!_wfopen_s(&f, path, L"wb") && f);
+        const char *outside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mode\":\"on_foot\",\"wanted\":2}}";
+        fwrite(outside, 1, strlen(outside), f); fclose(f);
+        load_game_feed(&feed);
+        compose_snapshot(&feed, L"", details, 256, state, 256);
+        assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"★★"));
+        assert(!feed.interior[0] && !feed.venue[0]);
+        DeleteFileW(catalogue_path);
+        wcscpy_s(config, MAX_PATH, saved_config);
+    }
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char mission_sample[] = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mission_active\":true,\"mode\":\"on_foot\"}}";
+    fwrite(mission_sample, 1, strlen(mission_sample), f); fclose(f);
+    load_game_feed(&feed);
+    assert(feed.mission_active && !feed.mission[0]);
+    compose_snapshot(&feed, L"", details, 256, state, 256);
+    assert(!wcscmp(details, L"Vice City") && wcsstr(state, short_foot_label()));
+    assert(!_wfopen_s(&f, path, L"wb") && f);
+    const char embedded[] = "{}\0trailing";
+    fwrite(embedded, 1, sizeof embedded - 1, f); fclose(f);
+    load_game_feed(&feed);
+    assert(feed.health == FEED_INVALID);
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *invalid = "{\"x\":1,\"y\":2} trailing";
     fwrite(invalid, 1, strlen(invalid), f); fclose(f);

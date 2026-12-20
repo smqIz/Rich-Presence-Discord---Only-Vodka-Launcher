@@ -1,14 +1,16 @@
 /* Read an optional, externally supplied UTF-8 game status document. */
 #include <wctype.h>
+#include "interior_catalog.h"
 typedef enum { FEED_MISSING, FEED_STALE, FEED_INVALID, FEED_READY } FeedHealth;
 typedef struct {
     FeedHealth health;
+    int mission_active;
     int positioned, has_z;
     double x, y, z;
     ULONGLONG updated;
     wchar_t source[MAX_PATH];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100], language[32];
-    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
+    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100], state[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
 
@@ -176,18 +178,23 @@ static void load_game_feed(GameFeed *feed) {
         *feed = cached;
         return;
     }
+    if (attributes.nFileSizeHigh || !attributes.nFileSizeLow || attributes.nFileSizeLow > 65536) return;
     FILE *f = NULL;
     if (_wfopen_s(&f, path, L"rb") || !f) return;
     feed->updated = stamp.QuadPart;
     wcscpy_s(feed->source, MAX_PATH, path);
-    char *bytes = (char *)malloc(65537);
-    wchar_t *wide = (wchar_t *)malloc(65538 * sizeof(wchar_t));
+    size_t capacity = attributes.nFileSizeLow + 1;
+    char *bytes = (char *)malloc(capacity);
+    wchar_t *wide = (wchar_t *)malloc(capacity * sizeof(wchar_t));
     if (!bytes || !wide) { free(bytes); free(wide); fclose(f); return; }
-    size_t size = fread(bytes, 1, 65536, f); fclose(f);
+    size_t size = fread(bytes, 1, capacity, f);
+    int bad = ferror(f) || size != attributes.nFileSizeLow || memchr(bytes, 0, size) != NULL;
+    fclose(f);
+    if (bad) { free(bytes); free(wide); return; }
     int offset = size >= 3 && (unsigned char)bytes[0] == 0xef &&
         (unsigned char)bytes[1] == 0xbb && (unsigned char)bytes[2] == 0xbf ? 3 : 0;
     int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes + offset,
-                                     (int)size - offset, wide, 65537);
+                                     (int)size - offset, wide, (int)capacity);
     free(bytes);
     if (!length) { free(wide); return; }
     wide[length] = 0;
@@ -208,6 +215,9 @@ static void load_game_feed(GameFeed *feed) {
         json_named(activity, L"character", feed->character, 100);
         json_named(activity, L"vehicle", feed->vehicle, 100);
         json_named(activity, L"mission", feed->mission, 100);
+        wchar_t flag[12];
+        json_scalar(activity, L"mission_active", flag, 12);
+        feed->mission_active = !wcscmp(flag, L"true") || !wcscmp(flag, L"1");
         json_clock(activity, L"clock", feed->clock, 100);
         json_named(activity, L"wanted", feed->wanted, 100);
         json_named(activity, L"weather", feed->weather, 100);
@@ -230,11 +240,27 @@ static void load_game_feed(GameFeed *feed) {
     const wchar_t *location = json_member(wide, L"location");
     if (!location || *location != L'{') location = wide;
     json_scalar(location, L"region", feed->region, 100);
+    json_scalar(location, L"state", feed->state, 100);
     json_scalar(location, L"city", feed->city, 100);
     json_scalar(location, L"district", feed->district, 100);
     json_scalar(location, L"street", feed->street, 100);
     json_scalar(location, L"venue", feed->venue, 100);
     json_scalar(location, L"interior", feed->interior, 100);
+    if (feed->interior[0] && !feed->venue[0]) {
+        wchar_t name_hash[32] = L"";
+        json_scalar(location, L"interior_hash", name_hash, 32);
+        double x = 0, y = 0, z = 0;
+        int has_origin = 0;
+        const wchar_t *origin = json_member(location, L"interior_origin");
+        if (origin && *origin == L'{') {
+            json_scalar(origin, L"x", xs, 64);
+            json_scalar(origin, L"y", ys, 64);
+            json_scalar(origin, L"z", zs, 64);
+            has_origin = parse_coordinate(xs, &x) && parse_coordinate(ys, &y) && parse_coordinate(zs, &z);
+            if (!has_origin) x = y = z = 0;
+        }
+        lookup_interior_name(name_hash, has_origin, x, y, z, feed->venue, 100);
+    }
     free(wide);
     if (!attributes.nFileSizeHigh) {
         cached = *feed;

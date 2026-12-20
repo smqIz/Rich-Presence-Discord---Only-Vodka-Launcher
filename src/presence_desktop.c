@@ -9,6 +9,7 @@
 #include <wctype.h>
 #include <string.h>
 #include <time.h>
+#include <stdlib.h>
 
 static HWND app, id_box, title_box, location_box, status;
 static wchar_t config[MAX_PATH];
@@ -20,14 +21,19 @@ static int discord_error;
 static int optional_assets_rejected;
 static ULONGLONG started, sent;
 static ULONGLONG discord_retry_at;
-static unsigned discord_failures;
+static unsigned discord_failures, discord_rate_failures;
+/* Keep capacity for gameplay transitions instead of spending the available
+   Discord presence updates on clock changes and unchanged cards. */
+static ULONGLONG activity_attempts[5];
+static unsigned next_activity_attempt;
 static wchar_t connected_id[64];
-static wchar_t last_details[256], last_state[256];
+static wchar_t last_details[256], last_state[256], last_clock[100];
 static int language_dirty;
 static wchar_t last_character[100];
 static wchar_t last_menu[100];
 static unsigned long last_flags;
 static int game_found;
+static DWORD game_pid;
 static wchar_t presence_location[256];
 static wchar_t last_location[256];
 #include "map_lookup.h"
@@ -233,6 +239,8 @@ static int game_executable_running(void) {
     PROCESSENTRY32W entry = {0};
     entry.dwSize = sizeof entry;
     int found = 0;
+    DWORD foreground_pid = 0, detected_pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
     discovered_feed_path[0] = 0;
     feed_priority = 0;
     consider_installed_feed();
@@ -242,11 +250,13 @@ static int game_executable_running(void) {
         int active = game_process_name(name);
         if (!active && launcher_process_name(name))
             active = game_window_owned_by(entry.th32ProcessID);
-        if (!active && !launcher_process_name(name)) {
-            if (detect_product(entry.th32ProcessID, name)) { found = 1; continue; }
-        }
+        if (!active && !launcher_process_name(name))
+            active = detect_product(entry.th32ProcessID, name);
         if (active) {
             found = 1;
+            if (!detected_pid || entry.th32ProcessID == foreground_pid ||
+                (detected_pid != foreground_pid && entry.th32ProcessID == game_pid))
+                detected_pid = entry.th32ProcessID;
             HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
             if (process) {
                 wchar_t path[MAX_PATH]; DWORD size = MAX_PATH;
@@ -258,6 +268,7 @@ static int game_executable_running(void) {
         }
     } while (Process32NextW(snapshot, &entry));
     CloseHandle(snapshot);
+    game_pid = detected_pid;
     return found;
 }
 /* Process enumeration is expensive. Refresh it once per second while allowing
@@ -346,24 +357,62 @@ static int frame(DWORD op, const char *json, char *reply, DWORD capacity) {
     }
     return 0;
 }
+static int rpc_rate_limited(const char *reply) {
+    if (!reply || !*reply) return 0;
+    for (const char *p = reply; *p; ++p) {
+        if (!_strnicmp(p, "rate limit", 10) || !_strnicmp(p, "rate-limit", 10)) return 1;
+    }
+    const char *code = strstr(reply, "\"code\"");
+    if (!code) return 0;
+    code += 6;
+    while (*code == ' ' || *code == '\t') ++code;
+    if (*code++ != ':') return 0;
+    while (*code == ' ' || *code == '\t') ++code;
+    return !strncmp(code, "429", 3);
+}
+static ULONGLONG rpc_retry_delay(const char *reply, unsigned failures) {
+    const char *value = reply ? strstr(reply, "\"retry_after\"") : NULL;
+    if (value) {
+        value += strlen("\"retry_after\"");
+        while (*value == ' ' || *value == '\t') ++value;
+        if (*value++ == ':') {
+            while (*value == ' ' || *value == '\t') ++value;
+            double seconds = strtod(value, NULL);
+            if (seconds > 0.0 && seconds <= 60.0) return (ULONGLONG)(seconds * 1000.0) + 250;
+        }
+    }
+    if (!failures) failures = 1;
+    if (failures > 4) failures = 4;
+    return 2000ULL << (failures - 1);
+}
+
 static void disconnect(void) {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
     pipe = INVALID_HANDLE_VALUE; connected_id[0] = 0; sent = 0;
-    last_details[0] = 0; last_state[0] = 0;
+    last_details[0] = 0; last_state[0] = 0; last_clock[0] = 0;
     last_menu[0] = 0;
     last_location[0] = 0;
 }
+/* Coalesce updates as in the early releases. Always send the latest card. */
 static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
-    return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 300)));
-}
-static int presence_priority_due(ULONGLONG now, ULONGLONG last, int urgent) {
-    return urgent && last && now >= last && now - last >= 150;
+    return !last || (now >= last && (now - last >= 60000 || (changed && now - last >= 2000)));
 }
 static int presence_update_due(ULONGLONG now, ULONGLONG last, int changed,
-                               int menu_changed, int language_changed) {
-    /* A deliberate language selection should be sent immediately. */
-    return language_changed || presence_priority_due(now, last, menu_changed) ||
-           presence_due(now, last, changed);
+                               int priority_changed, int language_changed) {
+    if (priority_changed && now >= last && now - last >= 500) return 1;
+    return presence_due(now, last, changed || priority_changed || language_changed);
+}
+static int activity_budget_available(ULONGLONG now, int priority) {
+    unsigned recent = 0;
+    for (unsigned i = 0; i < 5; ++i)
+        if (activity_attempts[i] && now >= activity_attempts[i] &&
+            now - activity_attempts[i] < 20000)
+            ++recent;
+    return recent < (priority ? 5u : 2u);
+}
+static void record_activity_attempt(ULONGLONG now) {
+    activity_attempts[next_activity_attempt] = now ? now : 1;
+    next_activity_attempt = (next_activity_attempt + 1) % 5;
 }
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
@@ -453,6 +502,62 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"helicopter")) return L"Vol en hélicoptère";
     return value;
 }
+static const wchar_t *short_foot_label(void) {
+    static const wchar_t *labels[25] = {L"À pied",L"On foot",L"Zu Fuß",L"A pie",L"A piedi",L"A pé",L"Pieszo",L"Пешком",L"Пішки",L"徒歩",L"도보",L"步行",L"步行",L"Yaya",L"Te voet",L"Till fots",L"Til fods",L"Jalan",L"Pěšky",L"Gyalog",L"Pe jos",L"Đi bộ",L"سيرًا على الأقدام",L"पैदल",L"A pie"};
+    return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+}
+static const wchar_t *localized_short_label(const wchar_t *const labels[25]) {
+    return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+}
+static const wchar_t *car_short_label(void) {
+    static const wchar_t *labels[25] = {L"En voiture",L"In car",L"Im Auto",L"En coche",L"In auto",L"De carro",L"Samochodem",L"В машине",L"У машині",L"車で移動",L"자동차로 이동",L"开车",L"開車",L"Arabada",L"In de auto",L"I bil",L"I bil",L"Autolla",L"Autóval",L"Cu mașina",L"Đi ô tô",L"بالسيارة",L"गाड़ी में",L"En auto"};
+    static wchar_t result[100];
+    swprintf_s(result, 100, L"🚗 %s", localized_short_label(labels));
+    return result;
+}
+static const wchar_t *vehicle_short_label(void) {
+    static const wchar_t *labels[25] = {L"En véhicule",L"In vehicle",L"Im Fahrzeug",L"En vehículo",L"Su un veicolo",L"Em veículo",L"W pojeździe",L"В транспорте",L"У транспорті",L"乗り物で移動",L"차량으로 이동",L"乘车",L"乘車",L"Araçta",L"In voertuig",L"I fordon",L"I køretøj",L"Ajoneuvossa",L"Ve vozidle",L"Járműben",L"În vehicul",L"Trong xe",L"في مركبة",L"वाहन में",L"En vehículo"};
+    return localized_short_label(labels);
+}
+static int contains_place_word(const wchar_t *text, const wchar_t *word) {
+    size_t n = wcslen(word);
+    for (; *text; ++text) if (!_wcsnicmp(text, word, n)) return 1;
+    return 0;
+}
+static const wchar_t *interior_context(const wchar_t *interior, const wchar_t *venue) {
+    if (!interior[0]) return NULL;
+    if (contains_place_word(interior, L"garage") || contains_place_word(venue, L"garage")) {
+        static const wchar_t *labels[25] = {
+            L"Au garage", L"In garage", L"In der Garage", L"En el garaje", L"In garage",
+            L"Na garagem", L"W garażu", L"В гараже", L"У гаражі", L"ガレージ内",
+            L"차고 안", L"在车库", L"在車庫", L"Garajda", L"In garage",
+            L"I garaget", L"I garagen", L"Tallissa", L"V garáži", L"Garázsban",
+            L"În garaj", L"Trong ga ra", L"في المرآب", L"गैरेज में", L"En el garaje"
+        };
+        return localized_short_label(labels);
+    }
+    const wchar_t *words[] = {L"store", L"shop", L"boutique", L"magasin", L"supermarket"};
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i)
+        if (contains_place_word(interior, words[i]) || contains_place_word(venue, words[i]))
+            return translate(L"En boutique");
+    return translate(L"À l’intérieur");
+}
+/* Keep long names readable across Discord's two text lines. Discord may
+   still shorten them on narrow clients. */
+static void split_long_title(wchar_t *details, size_t dc, wchar_t *state, size_t sc) {
+    const size_t preferred = 34;
+    if (wcslen(details) <= preferred) return;
+    size_t cut = preferred;
+    while (cut > 12 && !iswspace(details[cut])) --cut;
+    if (cut <= 12) return;
+    wchar_t tail[256], previous[256];
+    wcsncpy_s(tail, 256, details + cut + 1, _TRUNCATE);
+    wcsncpy_s(previous, 256, state, _TRUNCATE);
+    details[cut] = 0;
+    state[0] = 0;
+    append_part(state, sc, tail, L" · ");
+    append_part(state, sc, previous, L" · ");
+}
 static const wchar_t *menu_label(const wchar_t *page) {
     if (!_wcsicmp(page, L"map") || !_wcsicmp(page, L"world_map") || !_wcsicmp(page, L"map_menu")) return language_index == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte");
     if (!_wcsicmp(page, L"settings") || !_wcsicmp(page, L"options")) return translate(L"Dans les paramètres");
@@ -472,6 +577,7 @@ static const wchar_t *active_menu_page(const GameFeed *feed) {
         _wcsicmp(feed->menu_page, L"gameplay") && wcscmp(feed->menu_page, L"0"))
         return feed->menu_page;
     const wchar_t *mode = feed->activity;
+    if (!_wcsicmp(mode, L"loading") || !_wcsicmp(mode, L"paused") || !_wcsicmp(mode, L"pause")) return L"pause_menu";
     if (!_wcsicmp(mode, L"menu") || !_wcsicmp(mode, L"main_menu") ||
         !_wcsicmp(mode, L"pause_menu") || is_map_page(mode)) return mode;
     return NULL;
@@ -530,11 +636,22 @@ static void limit_discord_line(wchar_t *text) {
     if (text[end - 1] >= 0xd800 && text[end - 1] <= 0xdbff) --end;
     text[end] = 0;
 }
-static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc,
+static void trim_area_name(wchar_t *name) {
+    wchar_t *first = name;
+    while (*first && iswspace(*first)) ++first;
+    if (first != name) memmove(name, first, (wcslen(first) + 1) * sizeof(wchar_t));
+    size_t n = wcslen(name);
+    while (n && iswspace(name[n - 1])) name[--n] = 0;
+}
+static void first_area_part(wchar_t *name) {
+    wchar_t *comma = wcschr(name, L',');
+    if (comma) *comma = 0;
+    trim_area_name(name);
+}
+static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc, wchar_t *place_out) {
     presence_location[0] = 0;
-    GameFeed feed;
-    load_game_feed(&feed);
+    const GameFeed feed = *snapshot;
     if (game_found && started && feed.health != FEED_READY &&
         (feed.health == FEED_STALE || feed.health == FEED_MISSING ||
          (ULONGLONG)time(NULL) - started < 90)) {
@@ -546,9 +663,11 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     const wchar_t *open_page = active_menu_page(&feed);
     if (open_page) {
         place_out[0] = 0;
-        if (!_wcsicmp(open_page, L"main_menu")) {
-            wcscpy_s(details, dc, translate(L"Dans le menu principal"));
-            wcscpy_s(state, sc, translate(L"Menu principal"));
+        /* A generic pause/menu signal does not identify a specific page.
+           Keep the original combined loading/main-menu wording. */
+        if (!_wcsicmp(open_page, L"main_menu") || !_wcsicmp(open_page, L"loading") || !_wcsicmp(open_page, L"menu") || !_wcsicmp(open_page, L"pause_menu")) {
+            wcscpy_s(details, dc, translate(L"Chargement ou menu principal"));
+            wcscpy_s(state, sc, translate(L"En attente du jeu"));
         } else {
             wcscpy_s(details, dc, menu_title(is_map_page(open_page)));
             wcscpy_s(state, sc, menu_label(open_page));
@@ -571,55 +690,101 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
     const wchar_t *received[] = {feed.region, feed.city, feed.district, feed.street, feed.venue, feed.interior};
     for (int i = 0; i < 6; ++i)
         if (received[i][0]) wcsncpy_s(places[i], 100, received[i], _TRUNCATE);
-    const wchar_t *place = interior[0] ? interior : venue[0] ? venue : street[0] ? street :
-        district[0] ? district : city[0] ? city : region[0] ? region : manual;
-    details[0] = 0; state[0] = 0;
-    place_out[0] = 0;
-    const Landmark *landmark = feed.positioned ? nearest_landmark(feed.x, feed.y, 60) : position_landmark();
-    const wchar_t *near_street = feed.positioned ? street_near(feed.x, feed.y, 15) : NULL;
-    if (interior[0] || venue[0] || street[0]) {
-        append_part(details, dc, interior[0] ? interior : venue[0] ? venue : street, L" · ");
-        if (venue[0] && _wcsicmp(venue, interior) && interior[0]) append_part(details, dc, venue, L" · ");
-        if (street[0] && (interior[0] || venue[0])) append_part(details, dc, street, L" · ");
-        if (district[0] && _wcsicmp(district, place)) append_part(details, dc, district, L" · ");
-        else if (city[0]) append_part(details, dc, city, L" · ");
-    } else if (landmark) {
-        wcscpy_s(details, dc, translate(L"Près de"));
-        wcscat_s(details, dc, L" ");
-        wcscat_s(details, dc, landmark->name);
-        const wchar_t *area = landmark->area[0] ? landmark->area :
-            (feed.positioned ? district_at(feed.x, feed.y) : NULL);
-        if (area) append_part(details, dc, area, L" · ");
-    } else if (feed.positioned && !district[0] && !city[0] && !region[0] &&
-               near_street) {
-        wcscpy_s(details, dc, translate(L"Près de"));
-        wcscat_s(details, dc, L" ");
-        wcscat_s(details, dc, near_street);
-        const wchar_t *area = district_at(feed.x, feed.y);
-        if (area) append_part(details, dc, area, L" · ");
-    } else {
-        const wchar_t *district_area = feed.positioned ? district_at(feed.x, feed.y) : NULL;
-        const Landmark *sector = feed.positioned ? nearest_area_landmark(feed.x, feed.y, 500) : NULL;
-        if (!street[0] && !district[0] && !city[0] && !region[0] && district_area) {
-            append_part(details, dc, translate(L"Secteur de"), L" · ");
-            append_part(details, dc, district_area, L" ");
-        } else if (!street[0] && !district[0] && !city[0] && !region[0] && sector && sector->area[0]) {
-            append_part(details, dc, translate(L"Secteur de"), L" · ");
-            append_part(details, dc, sector->area, L" ");
-        } else if (feed.positioned && !street[0] && !district[0] && !city[0] && !region[0]) {
-            wchar_t coordinates[100];
-            display_coordinates(&feed, coordinates, 100);
-            append_part(details, dc, coordinates, L" · ");
-        } else {
-        append_part(details, dc, place[0] ? place : L"Leonida", L" · ");
-        if (city[0] && wcscmp(place, city)) append_part(details, dc, city, L" · ");
-        else if (district[0] && wcscmp(place, district)) append_part(details, dc, district, L" · ");
+    /* Providers may include a localized proximity prefix in a place name. */
+    for (int i = 0; i < 6; ++i) {
+        for (int lang = 0; lang < 25; ++lang) {
+            const wchar_t *prefix = activity_translations[lang][28];
+            size_t n = wcslen(prefix);
+            if (n && !_wcsnicmp(places[i], prefix, n) && places[i][n] == L' ') {
+                size_t skip = n + 1;
+                while (places[i][skip] == L' ') ++skip;
+                memmove(places[i], places[i] + skip, (wcslen(places[i] + skip) + 1) * sizeof(wchar_t));
+                break;
+            }
         }
     }
+    details[0] = 0; state[0] = 0;
+    place_out[0] = 0;
+    /* Cache spatial lookups while the player remains at the same position. */
+    static double last_x, last_y;
+    static int have_position;
+    static const Landmark *last_landmark, *last_area_landmark;
+    static const wchar_t *last_area;
+    if (feed.positioned && (!have_position || feed.x != last_x || feed.y != last_y)) {
+        last_x = feed.x; last_y = feed.y; have_position = 1;
+        last_landmark = nearest_landmark(feed.x, feed.y, 60);
+        last_area = district_at(feed.x, feed.y);
+        last_area_landmark = nearest_area_landmark(feed.x, feed.y, 100);
+    }
+    const Landmark *landmark = feed.positioned ? last_landmark : position_landmark();
+    const wchar_t *broad_area = feed.positioned ? last_area : NULL;
+    /* Public location uses broad areas only. A map point is not evidence
+       that the player entered a building. */
+    /* The bundled game module supplies coordinates, not city names.
+       Polygon names are broad estimated areas, never street addresses. */
+    if (!city[0] && !region[0] && broad_area) {
+        if (!_wcsicmp(broad_area, L"Vice City") || !_wcsicmp(broad_area, L"Port Gellhorn"))
+            wcsncpy_s(city, 100, broad_area, _TRUNCATE);
+        else
+            wcsncpy_s(region, 100, broad_area, _TRUNCATE);
+    }
+    /* Area metadata may repeat the city in several comma-separated parts. */
+    const Landmark *area_landmark = feed.positioned ? last_area_landmark : landmark;
+    if (area_landmark && area_landmark->area[0]) {
+        const wchar_t *first_comma = wcschr(area_landmark->area, L',');
+        const wchar_t *last_comma = wcsrchr(area_landmark->area, L',');
+        if (first_comma && last_comma) {
+            if (!district[0] && (size_t)(first_comma - area_landmark->area) < 100)
+                wcsncpy_s(district, 100, area_landmark->area, (size_t)(first_comma - area_landmark->area));
+            if (!city[0]) {
+                ++last_comma; while (*last_comma == L' ') ++last_comma;
+                wcsncpy_s(city, 100, last_comma, _TRUNCATE);
+            }
+        } else if (!city[0] && !region[0]) {
+            wcsncpy_s(city, 100, area_landmark->area, _TRUNCATE);
+        }
+    }
+    wchar_t *city_tail = wcsrchr(city, L',');
+    if (city_tail) {
+        wchar_t *first_comma = wcschr(city, L',');
+        if (!district[0] && first_comma && (size_t)(first_comma - city) < 100)
+            wcsncpy_s(district, 100, city, (size_t)(first_comma - city));
+        ++city_tail; while (*city_tail == L' ') ++city_tail;
+        memmove(city, city_tail, (wcslen(city_tail) + 1) * sizeof(wchar_t));
+    }
+    trim_area_name(city);
+    first_area_part(district);
+    first_area_part(region);
+    const wchar_t *state_name = feed.state[0] ? feed.state :
+        (feed.positioned || city[0] || region[0] ? L"Leonida" : L"");
+    const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
+    int in_mission = feed.mission_active || feed.mission[0] || mission[0] ||
+        !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
+    const wchar_t *local_area = in_mission ? L"" : (district[0] ? district : region);
+    if (local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
+        _wcsicmp(local_area, L"Leonida")) append_part(details, dc, local_area, L", ");
+    if (city[0] && _wcsicmp(city, L"Leonida")) append_part(details, dc, city, L", ");
+    if (!details[0] && !in_mission && manual[0] && _wcsicmp(manual, L"Leonida"))
+        append_part(details, dc, manual, L", ");
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
-    const wchar_t *ch = (prefs.flags & PREF_CHARACTER) ? (feed.character[0] ? feed.character : character) : L"";
+    /* Do not replace an unresolved mission title with a generic activity label. */
+    if (!m[0] && (!_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission"))) a = L"";
+    if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
+    else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
+    else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
+    if ((prefs.flags & PREF_ACTIVITY) && interior[0]) {
+        /* An explicit interior report confirms entry. Prefer its venue name
+           over a generic category; never infer entry from a nearby map point. */
+        const wchar_t *context = interior_context(interior, venue);
+        int generic = !_wcsicmp(interior, L"interior") ||
+            !_wcsicmp(interior, L"store") || !_wcsicmp(interior, L"shop") ||
+            !_wcsicmp(interior, L"garage") || !_wcsicmp(interior, L"intérieur") ||
+            !_wcsicmp(interior, L"magasin") || !_wcsicmp(interior, L"boutique");
+        a = venue[0] ? venue : generic ? context : interior;
+    }
+
     const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
     /* A generic vehicle type adds no information beside the activity label. */
     if (generic_vehicle_name(v)) v = L"";
@@ -630,40 +795,32 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         int count = w[0] - L'0';
         for (int i = 0; i < count; ++i) stars[i] = L'★';
         w = stars;
-    } else if (!wcscmp(w, L"0")) w = L"";
+    } else w = L"";
     if (!_wcsicmp(a, translate(L"Chargement"))) {
         wcscpy_s(details, dc, a); wcscpy_s(state, sc, translate(L"Chargement du jeu")); return;
     }
     wchar_t location[256];
     wcscpy_s(location, 256, details);
+    if (interior[0] && (prefs.flags & PREF_ACTIVITY) && !m[0]) location[0] = 0;
     if (!(prefs.flags & PREF_LOCATION)) location[0] = 0;
     wcscpy_s(presence_location, 256, location);
     details[0] = 0;
     state[0] = 0;
     int location_activity = 0;
     if (m[0]) {
-        append_part(details, dc, translate(L"🎯 Mission"), L" · ");
-        append_part(details, dc, m, L" · ");
+        wchar_t mission_label[160];
+        swprintf_s(mission_label, 160, L"🎯 %ls", m);
+        append_part(details, dc, mission_label, L" · ");
     } else if (location[0]) {
-        /* Reserve the first Discord line for the place. Move the area to the
-           second line when the map provides both a landmark and an area. */
-        wchar_t *area = (location[0] == L'X' && location[1] == L' ') ? NULL : wcsstr(location, L" · ");
-        if (area) {
-            *area = 0;
-            area += 3;
-        }
+        /* Keep the city and state together on the first line. */
         append_part(details, dc, location, L" · ");
-        if (area) append_part(state, sc, area, L" · ");
         location_activity = 1;
     } else {
         append_part(details, dc, a, L" · ");
     }
     if (location_activity) append_part(state, sc, a, L" · ");
-    if (ch[0]) {
-        wchar_t character_label[200] = L"👤";
-        append_part(character_label, 200, ch, L" ");
-        append_part(state, sc, character_label, L" · ");
-    }
+    if (m[0] && !location[0] && interior[0] && (prefs.flags & PREF_ACTIVITY))
+        append_part(state, sc, a, L" · ");
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
     wchar_t time_label[120];
@@ -676,6 +833,15 @@ static void compose_automatic(const wchar_t *manual, wchar_t *details, size_t dc
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
+    if (m[0] || interior[0]) split_long_title(details, dc, state, sc);
+    /* Use narrow spaces around separators in the automatic card. */
+    wchar_t *lines[] = {details, state};
+    for (int i = 0; i < 2; ++i) {
+        wchar_t *p = lines[i];
+        while ((p = wcsstr(p, L" · ")) != NULL) {
+            p[0] = L'\u2009'; p[2] = L'\u2009'; p += 3;
+        }
+    }
     /* Discord limits each text field to 128 characters. */
     limit_discord_line(details); limit_discord_line(state);
 }
@@ -700,14 +866,13 @@ static void render_template(const wchar_t *pattern, const TemplatePart *parts, s
     wchar_t cleaned[121]; clean_text(result, cleaned, 120);
     wcsncpy_s(out, cap, cleaned, _TRUNCATE);
 }
-static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
+static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc) {
-    wchar_t location[256];
-    compose_automatic(manual, details, dc, state, sc, location);
-    GameFeed menu_feed; load_game_feed(&menu_feed);
-    if (active_menu_page(&menu_feed)) return;
+    wchar_t location[256] = L"";
+    compose_automatic(snapshot, manual, details, dc, state, sc, location);
+    if (active_menu_page(snapshot) || (game_found && started && snapshot->health != FEED_READY)) return;
     if (prefs.line2[0] || prefs.line3[0]) {
-        GameFeed feed; load_game_feed(&feed);
+        const GameFeed feed = *snapshot;
         wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], stars[7] = L"", time_text[120], coordinates[100];
         field(L"activity", L"mode", activity, 100); field(L"activity", L"character", character, 100);
         field(L"activity", L"vehicle", vehicle, 100); field(L"activity", L"mission", mission, 100);
@@ -746,13 +911,18 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc,
     }
     if (!details[0]) wcscpy_s(details, dc, L"Grand Theft Auto VI");
 }
+static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc, wchar_t *state, size_t sc) {
+    GameFeed snapshot;
+    load_game_feed(&snapshot);
+    compose_snapshot(&snapshot, manual, details, dc, state, sc);
+}
 static void clear_presence(void) {
     char reply[8192], json[180];
     if (pipe != INVALID_HANDLE_VALUE) {
         snprintf(json, sizeof json, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":null},\"nonce\":\"clear\"}", GetCurrentProcessId());
         frame(1, json, reply, sizeof reply);
     }
-    disconnect(); started = 0;
+    disconnect(); started = 0; discord_retry_at = 0; discord_failures = discord_rate_failures = 0;
 }
 static void update_presence_language(const GameFeed *feed, int game_active) {
     if (_wcsicmp(selected_language, L"auto")) { language_source = L"manual"; return; }
@@ -766,6 +936,44 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
     select_language(code);
     if (previous_language != language_index) language_dirty = 1;
 }
+/* Only timing and counters, opt-in for one diagnostic session. */
+static void timing_event(const char *event, ULONGLONG start) {
+    static int enabled = -1;
+    static unsigned records;
+    if (enabled < 0) enabled = GetEnvironmentVariableW(L"PRESENCE_TIMING", NULL, 0) > 0;
+    if (!enabled || records >= 500) return;
+    wchar_t path[MAX_PATH];
+    DWORD n = GetTempPathW(MAX_PATH, path);
+    if (!n || n >= MAX_PATH - 40) return;
+    wcscat_s(path, MAX_PATH, L"DiscordPresence-timing.log");
+    FILE *f = NULL;
+    if (!_wfopen_s(&f, path, records ? L"ab" : L"wb") && f) {
+        SYSTEMTIME t; GetLocalTime(&t);
+        fprintf(f, "%02u:%02u:%02u.%03u %s %llu ms\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, event, GetTickCount64() - start);
+        fclose(f); ++records;
+    }
+}
+static int same_except_clock(const wchar_t *a, const wchar_t *b, const wchar_t *old_time, const wchar_t *new_time) {
+    if (!old_time[0] || !new_time[0] || !wcscmp(old_time, new_time)) return 0;
+    const wchar_t *x = wcsstr(a, old_time), *y = wcsstr(b, new_time);
+    return x && y && x-a == y-b && !wcsncmp(a,b,x-a) && !wcscmp(x+wcslen(old_time),y+wcslen(new_time));
+}
+/* Some loaders suspend script ticks when another window hides the game. Keep
+   the last observed activity for that process until it resumes reporting. */
+static void retain_background_feed(GameFeed *feed, DWORD pid, int foreground) {
+    static DWORD previous_pid;
+    static GameFeed previous;
+    if (previous_pid != pid || !pid) {
+        memset(&previous, 0, sizeof previous);
+        previous_pid = pid;
+    }
+    if (feed->health == FEED_READY && pid) {
+        previous = *feed;
+    } else if (pid && !foreground && previous.health == FEED_READY &&
+               (feed->health == FEED_STALE || feed->health == FEED_MISSING)) {
+        *feed = previous;
+    }
+}
 static void tick(void) {
     wchar_t id[64], place[128];
     int executable_found = game_running_cached();
@@ -777,43 +985,57 @@ static void tick(void) {
     if (game_exit_detected(was_running, game_found)) {
         clear_presence();
     }
+    GameFeed portrait_feed = {0};
+    if (game_found) load_game_feed(&portrait_feed);
+    DWORD foreground_pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
+    retain_background_feed(&portrait_feed, game_found ? game_pid : 0,
+                           foreground_pid == game_pid);
     /* Explicit choices take priority. Auto follows the game when a fresh
        supported feed supplies a recognized language; otherwise use Windows. */
     if (!_wcsicmp(selected_language, L"auto")) {
-        GameFeed language_feed; load_game_feed(&language_feed);
-        update_presence_language(&language_feed, game_found);
+        update_presence_language(&portrait_feed, game_found);
     } else language_source = L"manual";
     if (!game_found) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
-    if (!started) started = (ULONGLONG)time(NULL);
     if (pipe != INVALID_HANDLE_VALUE && wcscmp(id, connected_id)) clear_presence();
+    if (!started) started = (ULONGLONG)time(NULL);
+    if (GetTickCount64() < discord_retry_at) return;
     if (pipe == INVALID_HANDLE_VALUE && !connect_discord(id)) {
+        discord_retry_at = GetTickCount64() + 1000;
         SetWindowTextW(status, L"Discord indisponible ou Application ID refusé."); return;
     }
     ULONGLONG now = GetTickCount64();
     wchar_t details[256], state[256];
-    GameFeed portrait_feed; load_game_feed(&portrait_feed);
+
     /* Restore the startup and menu presentation used before the MSI migration.
        The composer handles missing and stale feeds and clears old locations. */
-    compose_display(place, details, 256, state, 256);
+    compose_snapshot(&portrait_feed, place, details, 256, state, 256);
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
-    const wchar_t *menu_key = menu_page ? menu_page : L"";
+    if (portrait_feed.health != FEED_READY) menu_page = L"loading";
+    /* A paused script may stop refreshing the feed. Its expiry changes the
+       internal page but not the card. Compare the rendered text for subpages. */
+    const wchar_t *menu_key = menu_page ? L"menu" : L"";
     const wchar_t *character = menu_page ? L"" : portrait_feed.character;
     if (!character[0] && !menu_page) {
         field(L"activity", L"character", configured, 100);
         character = configured;
     }
-    int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
-                  wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
-                  prefs.flags != last_flags || language_dirty;
-    if (now < discord_retry_at) {
-        SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
-    }
-    /* Prioritize menu entry and exit, while coalescing rapid toggles. */
     int menu_changed = wcscmp(menu_key, last_menu) != 0;
-    if (presence_update_due(now, sent, changed, menu_changed, language_dirty)) {
+    int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
+        wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
+        prefs.flags != last_flags || menu_changed;
+    int clock_only = changed && !menu_changed && !language_dirty && prefs.flags == last_flags &&
+        !wcscmp(character, last_character) && !wcscmp(details, last_details) &&
+        !wcscmp(presence_location, last_location) &&
+        same_except_clock(last_state, state, last_clock, portrait_feed.clock);
+    if (clock_only && sent && now - sent < 5000) return;
+    int priority = menu_changed || (changed && !clock_only) || language_dirty || !sent;
+    if (presence_update_due(now, sent, changed, priority, language_dirty) &&
+        activity_budget_available(now, priority)) {
+        timing_event(menu_changed ? "menu-change" : clock_only ? "clock" : changed ? "activity" : "refresh", now);
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
         wchar_t hover_text[121];
@@ -840,23 +1062,37 @@ static void tick(void) {
         snprintf(json, sizeof json,
             "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s%s%s}},\"nonce\":\"%llu\"}",
             GetCurrentProcessId(), location, state8, timer, asset, button, now);
+        record_activity_attempt(now);
         int accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
-        int limited = strstr(reply, "rate limit") || strstr(reply, "Rate limit") || strstr(reply, "\"code\":429");
-        if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected) {
+        int limited = rpc_rate_limited(reply);
+        if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected &&
+            activity_budget_available(GetTickCount64(), 1)) {
             /* Keep the activity usable if Discord rejects optional assets or buttons. */
             optional_assets_rejected = 1;
             snprintf(json, sizeof json,
                 "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s}},\"nonce\":\"%llu\"}",
                 GetCurrentProcessId(), location, state8, timer, now);
+            record_activity_attempt(GetTickCount64());
             accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
+            limited = rpc_rate_limited(reply);
+        }
+        timing_event(accepted ? "ack" : limited ? "limited" : "failed", now);
+        if (!accepted && limited) {
+            /* Keep the connection and retry the newest card after Discord's limit. */
+            if (discord_rate_failures < 4) ++discord_rate_failures;
+            discord_retry_at = GetTickCount64() + rpc_retry_delay(reply, discord_rate_failures);
+            SetWindowTextW(status, L"Discord limite les mises à jour. Nouvelle tentative automatique.");
+            return;
         }
         if (!accepted) {
             if (discord_failures < 4) ++discord_failures;
-            discord_retry_at = now + (1000ULL << (discord_failures - 1));
+            discord_retry_at = GetTickCount64() + (1000ULL << (discord_failures - 1));
             disconnect(); SetWindowTextW(status, L"Erreur Discord. Nouvelle tentative automatique."); return;
         }
-        discord_failures = 0; discord_retry_at = 0;
-        sent = now; language_dirty = 0;
+        discord_failures = 0; discord_rate_failures = 0; discord_retry_at = 0;
+        /* Measure the interval from the acknowledgement, even if IPC was slow. */
+        sent = GetTickCount64(); language_dirty = 0;
+        wcsncpy_s(last_clock, 100, portrait_feed.clock, _TRUNCATE);
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
         wcscpy_s(last_location, 256, presence_location);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
@@ -911,14 +1147,14 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         control(L"BUTTON", L"Tester Discord", BS_PUSHBUTTON, 240, 201, 130, 30, 6);
         control(L"BUTTON", L"Modifier les détails", BS_PUSHBUTTON, 20, 241, 150, 30, 7);
         status = control(L"STATIC", L"Initialisation…", 0, 20, 282, 400, 40, 0);
-        SetTimer(w, 1, 5000, NULL); return 0;
+        SetTimer(w, 1, 1000, NULL); return 0;
     }
     case WM_COMMAND:
         if (LOWORD(wp) == 4) save_settings();
         if (LOWORD(wp) == 5) DestroyWindow(w);
         if (LOWORD(wp) == 7) edit_details();
         return 0;
-    case WM_TIMER: tick(); return 0;
+    case WM_TIMER: if (wp == 1) tick(); return 0;
     case WM_DESTROY: KillTimer(w, 1); clear_presence(); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(w, msg, wp, lp);

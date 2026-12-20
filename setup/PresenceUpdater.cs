@@ -136,7 +136,8 @@ internal static class PresenceUpdater
         try
         {
             Directory.CreateDirectory(Folder);
-            if (!interactive && File.Exists(Status) && DateTime.UtcNow - File.GetLastWriteTimeUtc(Status) < TimeSpan.FromHours(6)) return;
+            bool forceProbe = Array.Exists(args, x => x == "--probe-now");
+            if (!interactive && !forceProbe && File.Exists(Status) && DateTime.UtcNow - File.GetLastWriteTimeUtc(Status) < TimeSpan.FromMinutes(1)) return;
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             using (var c = Client())
             {

@@ -9,6 +9,7 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <vector>
+#include "release_watch.h"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -47,7 +48,7 @@ static const COLORREF background_color = RGB(22, 24, 39);
 static bool web_ready = false, tray_added = false, web_pending = false;
 static unsigned web_attempts = 0, timer_ticks = 0;
 static UINT taskbar_created = 0;
-static const UINT tray_message = WM_APP + 1, quit_message = WM_APP + 2;
+static const UINT tray_message = WM_APP + 1, quit_message = WM_APP + 2, restart_message = WM_APP + 3;
 static const UINT_PTR tray_id = 1;
 static NOTIFYICONDATAW tray = {};
 
@@ -99,12 +100,16 @@ static void tray_menu() {
 static ComPtr<ICoreWebView2Controller> controller;
 static ComPtr<ICoreWebView2> web;
 
-static void run_updater(bool interactive) {
+static void run_updater(bool interactive, bool force = false) {
+    static ULONGLONG last_probe;
+    ULONGLONG now = GetTickCount64();
+    if (!interactive && !force && last_probe && now - last_probe < 60000) return;
+    if (!interactive) last_probe = now;
     wchar_t base[MAX_PATH] = {}, dir[MAX_PATH] = {}, path[MAX_PATH] = {};
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return;
     if (swprintf_s(dir, L"%s\\DiscordPresenceWeb", base) < 0) return;
     CreateDirectoryW(dir, NULL);
-    if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.17.exe", dir) < 0) return;
+if (swprintf_s(path, L"%s\\PresenceUpdater-2.4.33.exe", dir) < 0) return;
     HRSRC res = FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA);
     if (!res) return;
     const void *data = LockResource(LoadResource(NULL, res));
@@ -125,7 +130,7 @@ static void run_updater(bool interactive) {
         DWORD written = 0; BOOL ok = WriteFile(f, data, size, &written, NULL);
         CloseHandle(f); if (!ok || written != size) return;
     }
-    ShellExecuteW(host, L"open", path, interactive ? L"--install" : L"--probe", NULL, SW_SHOWNORMAL);
+    ShellExecuteW(host, L"open", path, interactive ? L"--install" : force ? L"--probe-now" : L"--probe", NULL, SW_SHOWNORMAL);
 }
 static std::wstring update_status() {
     wchar_t base[MAX_PATH] = {}, path[MAX_PATH] = {};
@@ -146,7 +151,7 @@ static std::wstring quote(const wchar_t *s) {
     }
     return out + L"\"";
 }
-static void publish(const wchar_t *feedback = L"") {
+static void publish(const wchar_t *feedback = L"", bool periodic = false) {
     if (!web) return;
     wchar_t id[64] = {}, status[256] = {}, details[256] = {}, state[256] = {};
     wchar_t character[100] = {}, vehicle[100] = {}, wanted[100] = {}, mission[100] = {}, activity[100] = {}, location[256] = {}, coordinates[100] = {};
@@ -171,7 +176,9 @@ static void publish(const wchar_t *feedback = L"") {
         L",\"update\":" + quote(update_status().c_str()) + L",\"language\":" + quote(bridge_language()) +
         L",\"effectiveLanguage\":" + quote(bridge_effective_language()) +
         L",\"languageSource\":" + quote(bridge_language_source()) + L"}";
-    web->PostWebMessageAsJson(json.c_str());
+    static std::wstring previous;
+    if (periodic && json == previous) return;
+    if (SUCCEEDED(web->PostWebMessageAsJson(json.c_str()))) previous = json;
 }
 static void resize_web() {
     if (!controller) return;
@@ -224,7 +231,7 @@ static bool prepare_ui(wchar_t *directory, size_t capacity) {
     wchar_t base[MAX_PATH], parent[MAX_PATH];
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base)) ||
         swprintf_s(parent, L"%s\\DiscordPresenceWeb", base) < 0 ||
-        swprintf_s(directory, capacity, L"%s\\ui-2.4.17", parent) < 0) return false;
+swprintf_s(directory, capacity, L"%s\\ui-2.4.33", parent) < 0) return false;
     if (!CreateDirectoryW(parent, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     std::wstring html = resource_html();
@@ -300,8 +307,10 @@ static void start_web() {
                             MessageBoxW(host, L"Impossible d’ouvrir Ko-fi dans le navigateur.", L"Discord Presence", MB_OK | MB_ICONWARNING);
                     }
                     else if (msg.rfind(L"language:", 0) == 0) {
+                        bool changed = _wcsicmp(bridge_language(), msg.c_str()+9) != 0;
                         int ok = bridge_set_language(msg.c_str()+9);
-                        if (ok) publish();
+                        if (ok && changed) PostMessageW(host, restart_message, 0, 0);
+                        else if (ok) publish();
                         else publish(L"Échec / Could not save language.");
                     }
                     else if (msg == L"refresh") { bridge_refresh(); publish(); }
@@ -357,7 +366,24 @@ static void start_web() {
         }).Get());
     if (FAILED(hr)) ui_error();
 }
+static bool restart_application() {
+    wchar_t exe[32768], command[32840];
+    DWORD length = GetModuleFileNameW(NULL, exe, ARRAYSIZE(exe));
+    if (!length || length >= ARRAYSIZE(exe)) return false;
+    if (swprintf_s(command, L"\"%s\" --restart-wait %lu %s", exe, GetCurrentProcessId(),
+                   IsWindowVisible(host) ? L"--show" : L"--background") < 0) return false;
+    STARTUPINFOW startup = {}; startup.cb = sizeof startup;
+    PROCESS_INFORMATION process = {};
+    if (!CreateProcessW(exe, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) return false;
+    CloseHandle(process.hThread); CloseHandle(process.hProcess);
+    return true;
+}
 static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == restart_message) {
+        if (restart_application()) DestroyWindow(w);
+        else MessageBoxW(w, L"Redémarrage impossible. La langue a été enregistrée.", L"Discord Presence", MB_OK | MB_ICONWARNING);
+        return 0;
+    }
     if (taskbar_created && msg == taskbar_created) { tray_added = false; add_tray(); return 0; }
     if (msg == tray_message) {
         if (lp == WM_LBUTTONDBLCLK) show_host();
@@ -367,8 +393,13 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == quit_message) { DestroyWindow(w); return 0; }
     switch (msg) {
     case WM_CREATE:
-        host = w; add_tray(); start_web(); run_updater(false);
-    SetTimer(w, 1, 125, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 900000, NULL); return 0;
+        host = w; add_tray(); start_web(); run_updater(false, true); start_release_watch(w);
+    SetTimer(w, 1, 250, NULL); SetTimer(w, 2, 10000, NULL); SetTimer(w, 3, 120000, NULL); return 0;
+    case release_changed_message:
+        run_updater(false, true); return 0;
+    case WM_SHOWWINDOW:
+        if (wp && host) run_updater(false);
+        break;
     case WM_SIZE: resize_web(); return 0;
     case WM_ERASEBKGND: {
         RECT r; GetClientRect(w, &r);
@@ -396,7 +427,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             ULONGLONG now = GetTickCount64();
             if (IsWindowVisible(w)) {
-                if (!last_ui || now - last_ui >= 250) { publish(); last_ui = now; }
+                if (!last_ui || now - last_ui >= 250) { publish(L"", true); last_ui = now; }
             } else last_ui = 0;
             if (!tray_added && ++timer_ticks % 10 == 0) add_tray();
         } else if (wp == 3) { run_updater(false); }
@@ -410,6 +441,7 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         DestroyWindow(w); return 0;
     case WM_ENDSESSION: if (wp) DestroyWindow(w); return 0;
     case WM_DESTROY:
+        stop_release_watch();
         KillTimer(w, 1); KillTimer(w, 2); KillTimer(w, 3);
         if (tray_added) { Shell_NotifyIconW(NIM_DELETE, &tray); tray_added = false; }
         bridge_shutdown(); web.Reset(); controller.Reset();
@@ -421,6 +453,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     if (wcsstr(args, L"--self-test")) return resource_html().empty() || !FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA) || !bridge_self_test() ? 1 : 0;
     if (wcsstr(args, L"--check-discord")) return bridge_check_discord();
 
+    // The replacement waits for the old instance to release its resources.
+    const wchar_t *restart = wcsstr(args, L"--restart-wait ");
+    if (restart) {
+        DWORD old_pid = wcstoul(restart + 15, NULL, 10);
+        if (!old_pid || old_pid == GetCurrentProcessId()) return 1;
+        HANDLE old_process = OpenProcess(SYNCHRONIZE, FALSE, old_pid);
+        if (old_process) {
+            DWORD result = WaitForSingleObject(old_process, 30000);
+            CloseHandle(old_process);
+            if (result != WAIT_OBJECT_0) return 1;
+        } else if (GetLastError() != ERROR_INVALID_PARAMETER) return 1;
+    }
     HANDLE instance_lock = CreateMutexW(NULL, FALSE, L"Local\\DiscordPresenceDesktopInstance");
     if (!instance_lock) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -443,7 +487,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     host = CreateWindowW(cls.lpszClassName, L"Discord Presence", WS_OVERLAPPEDWINDOW,
                          CW_USEDEFAULT, CW_USEDEFAULT, 880, 750, NULL, NULL, instance, NULL);
     if (!host) { bridge_shutdown(); CoUninitialize(); CloseHandle(instance_lock); return 1; }
-    ShowWindow(host, wcsstr(args, L"--background") && tray_added ? SW_HIDE : show); UpdateWindow(host);
+    ShowWindow(host, wcsstr(args, L"--background") && tray_added ? SW_HIDE : (wcsstr(args, L"--show") ? SW_SHOW : show)); UpdateWindow(host);
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     CoUninitialize(); CloseHandle(instance_lock);
