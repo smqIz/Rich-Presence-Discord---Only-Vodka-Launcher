@@ -40,6 +40,9 @@ jobs:
           if (-not (Test-Path $msi)) { throw 'MSI missing' }
           (Get-FileHash $msi -Algorithm SHA256).Hash | Set-Content "$msi.sha256" -Encoding ascii
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content VERSION -Raw).Trim())) { throw 'Tag does not match VERSION' }
+      - name: Test fresh MSI installation and cleanup
+        shell: pwsh
+        run: .\scripts\test-msi.ps1 -Msi .build/DiscordPresence-Setup.msi
       - uses: actions/upload-artifact@v4
         with:
           name: windows-msi
