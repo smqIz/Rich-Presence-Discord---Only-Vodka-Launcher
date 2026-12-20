@@ -8,10 +8,10 @@ The stable download stays on the latest published MSI until gameplay validation 
 
 - A single game sample supplies language, location, character, mission, activity and time for each outgoing card. This prevents a card from combining states captured on different ticks.
 - Recognize loading, pause, paused, pause_menu, menu and main_menu. Hide the portrait, location and custom templates while the corresponding menu is reported. Keep the specific map label when explicitly supplied.
-- Allow menu and activity changes 500 ms after the last acknowledgement. Clock-only updates are coalesced for five seconds to leave capacity for gameplay changes. Unchanged cards refresh after 15 seconds. These are scheduling thresholds. Discord and the game can add latency.
+- Allow menu and activity changes 500 ms after the last acknowledgement. Keep a rolling budget of five outgoing activity attempts per 20 seconds, reserving three slots for gameplay changes. Clock-only updates are coalesced for at least five seconds. Unchanged cards refresh after 60 seconds. Generic loading and pause pages displaying the same card no longer cause an extra send. These are scheduling thresholds. Discord and the game can add latency.
 - Keep the reported movement when an active mission has no recognized title. A confirmed title takes the first line. Keep the city during indoor missions and avoid repeating it as a district.
 - Reject invalid wanted counts on automatic cards. Continue to show up to six stars when supplied.
-- Receive short controller Menu presses through the ViceHook keyboard callback. Poll the controller when that callback is unavailable. Input-based detection can still lose synchronization.
+- Receive short controller Menu presses through the ViceHook keyboard callback. Poll the controller when that callback is unavailable. Recover from an inferred pause when the player starts moving again. Input-based detection can still lose synchronization.
 
 ### Reliability and resource use
 

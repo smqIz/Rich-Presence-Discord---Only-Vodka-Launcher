@@ -22,6 +22,10 @@ static int optional_assets_rejected;
 static ULONGLONG started, sent;
 static ULONGLONG discord_retry_at;
 static unsigned discord_failures, discord_rate_failures;
+/* Keep capacity for gameplay transitions instead of spending the available
+   Discord presence updates on clock changes and unchanged cards. */
+static ULONGLONG activity_attempts[5];
+static unsigned next_activity_attempt;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256], last_clock[100];
 static int language_dirty;
@@ -385,12 +389,24 @@ static void disconnect(void) {
 }
 /* Coalesce updates as in the early releases. Always send the latest card. */
 static int presence_due(ULONGLONG now, ULONGLONG last, int changed) {
-    return !last || (now >= last && (now - last >= 15000 || (changed && now - last >= 2000)));
+    return !last || (now >= last && (now - last >= 60000 || (changed && now - last >= 2000)));
 }
 static int presence_update_due(ULONGLONG now, ULONGLONG last, int changed,
                                int priority_changed, int language_changed) {
     if (priority_changed && now >= last && now - last >= 500) return 1;
     return presence_due(now, last, changed || priority_changed || language_changed);
+}
+static int activity_budget_available(ULONGLONG now, int priority) {
+    unsigned recent = 0;
+    for (unsigned i = 0; i < 5; ++i)
+        if (activity_attempts[i] && now >= activity_attempts[i] &&
+            now - activity_attempts[i] < 20000)
+            ++recent;
+    return recent < (priority ? 5u : 2u);
+}
+static void record_activity_attempt(ULONGLONG now) {
+    activity_attempts[next_activity_attempt] = now ? now : 1;
+    next_activity_attempt = (next_activity_attempt + 1) % 5;
 }
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
@@ -990,7 +1006,9 @@ static void tick(void) {
         !wcscmp(presence_location, last_location) &&
         same_except_clock(last_state, state, last_clock, portrait_feed.clock);
     if (clock_only && sent && now - sent < 5000) return;
-    if (presence_update_due(now, sent, changed, menu_changed || (changed && !clock_only), language_dirty)) {
+    int priority = menu_changed || (changed && !clock_only) || language_dirty || !sent;
+    if (presence_update_due(now, sent, changed, priority, language_dirty) &&
+        activity_budget_available(now, priority)) {
         timing_event(menu_changed ? "menu-change" : clock_only ? "clock" : changed ? "activity" : "refresh", now);
         char location[2048], state8[2048], json[6000], reply[8192] = {};
         char asset[2200], hover[600];
@@ -1018,14 +1036,17 @@ static void tick(void) {
         snprintf(json, sizeof json,
             "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s%s%s}},\"nonce\":\"%llu\"}",
             GetCurrentProcessId(), location, state8, timer, asset, button, now);
+        record_activity_attempt(now);
         int accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
         int limited = rpc_rate_limited(reply);
-        if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected) {
+        if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected &&
+            activity_budget_available(GetTickCount64(), 1)) {
             /* Keep the activity usable if Discord rejects optional assets or buttons. */
             optional_assets_rejected = 1;
             snprintf(json, sizeof json,
                 "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":{\"details\":\"%s\",\"state\":\"%s\"%s}},\"nonce\":\"%llu\"}",
                 GetCurrentProcessId(), location, state8, timer, now);
+            record_activity_attempt(GetTickCount64());
             accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
             limited = rpc_rate_limited(reply);
         }
