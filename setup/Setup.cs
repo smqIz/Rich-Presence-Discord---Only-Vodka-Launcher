@@ -802,6 +802,13 @@ internal static class Setup
                 if (!String.Equals(ResolveModsSelection(launcher), expectedMods, StringComparison.OrdinalIgnoreCase) ||
                     !String.Equals(ResolveModsSelection(expectedMods), expectedMods, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Mods folder selection");
+                var testNames = InteriorCatalog.Parse("{\"build\":\"xboxsx-930\",\"interiors\":[" +
+                    "{\"hash\":\"0x12345678\",\"displayName\":\"Test store\"}," +
+                    "{\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous A\"}," +
+                    "{\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous B\"}," +
+                    "{\"hash\":\"invalid\",\"displayName\":\"Invalid\"}]}");
+                if (testNames.Count != 1 || testNames["0x12345678"] != "Test store")
+                    throw new InvalidDataException("Interior catalogue parsing");
             }
             catch { Environment.ExitCode = 1; }
             return;
@@ -812,7 +819,10 @@ internal static class Setup
             using (var mutex = new System.Threading.Mutex(false, @"Local\DiscordPresenceModuleSync"))
             {
                 if (!mutex.WaitOne(0)) return;
-                try { if (GameIsRunning() || !InstallModule(true, true)) Environment.ExitCode = 1; }
+                try {
+                    if (GameIsRunning() || !InstallModule(true, true)) Environment.ExitCode = 1;
+                    else InteriorCatalog.Ensure(Folder);
+                }
                 catch (Exception e) { Environment.ExitCode = 1; Log("Module synchronization failed: " + e.Message); }
                 finally { mutex.ReleaseMutex(); }
             }

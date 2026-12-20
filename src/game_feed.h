@@ -1,5 +1,6 @@
 /* Read an optional, externally supplied UTF-8 game status document. */
 #include <wctype.h>
+#include "interior_catalog.h"
 typedef enum { FEED_MISSING, FEED_STALE, FEED_INVALID, FEED_READY } FeedHealth;
 typedef struct {
     FeedHealth health;
@@ -245,6 +246,11 @@ static void load_game_feed(GameFeed *feed) {
     json_scalar(location, L"street", feed->street, 100);
     json_scalar(location, L"venue", feed->venue, 100);
     json_scalar(location, L"interior", feed->interior, 100);
+    if (feed->interior[0] && !feed->venue[0]) {
+        wchar_t name_hash[32] = L"";
+        json_scalar(location, L"interior_hash", name_hash, 32);
+        lookup_interior_name(name_hash, feed->venue, 100);
+    }
     free(wide);
     if (!attributes.nFileSizeHigh) {
         cached = *feed;

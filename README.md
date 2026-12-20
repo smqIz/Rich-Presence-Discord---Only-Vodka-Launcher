@@ -31,7 +31,7 @@ Examples only. Discord controls wrapping and refresh timing. The corner portrait
 | Position | Estimated district and city where coverage allows. No street in the default layout. |
 | Activity | Walking, swimming or vehicle category. Unknown models can show a generic vehicle label. |
 | Mission | A recognized title when the module reports an active mission. A nearby marker is insufficient. |
-| Interior | A venue name requires an explicit source. Entering a building alone cannot identify the shop. |
+| Interior | Confirmed entry and a recognized name hash show a venue name when the separately downloaded catalogue is available. On exit, the district and city return. Unknown names use a generic interior label. |
 | Time | The game clock and the Discord session timer are separate. Sun and moon indicate time of day. |
 | Pause | Loading or menu when reported. Some loaders only provide input events and can miss transitions. |
 

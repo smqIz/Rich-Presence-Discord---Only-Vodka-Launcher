@@ -147,13 +147,31 @@ static void publish_loading() { publish_menu("loading"); }
 static int read_wanted_level(Ped player) { 
     return PLAYER::GET_PLAYER_WANTED_LEVEL(player);
 }
-static bool player_in_interior(Ped player) {
+static int player_interior(Ped player) {
     constexpr uint64_t from_entity = 0xA89B909E4BE89767ull;
     constexpr uint64_t valid_interior = 0xA6086093FE83E4CEull;
     static const bool available = nativeExists(from_entity) && nativeExists(valid_interior);
-    if (!available) return false;
+    if (!available) return 0;
     int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
-    return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior);
+    return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior) ? interior : 0;
+}
+static Hash interior_name_hash(int interior) {
+    static int previous = 0;
+    static Hash hash = 0;
+    constexpr uint64_t native = 0xC3D4FD797BAE1782ull;
+    static const bool available = nativeExists(native);
+    if (interior != previous) {
+        previous = interior;
+        hash = 0;
+        if (interior && available) {
+            alignas(16) Vector3 position = {};
+            Any returned_hash = 0;
+            INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH(
+                interior, reinterpret_cast<Any>(&position), reinterpret_cast<Any>(&returned_hash));
+            hash = static_cast<Hash>(returned_hash);
+        }
+    }
+    return hash;
 }
 // A controller Back press, a submenu or a missed key-up can desynchronize
 // the input fallback. Only override inferred pause after sustained motion.
@@ -236,9 +254,15 @@ static void publish(bool paused) {
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;
     if (!append_json(json, sizeof json, "}")) return;
-    /* The interior handle confirms entry but is not a public venue name. */
-    if (player_in_interior(player))
-        if (!append_json(json, sizeof json, ",\"location\":{\"interior\":\"interior\"}")) return;
+    /* A valid handle confirms entry. Resolve its stable name hash only on
+       transitions and let the desktop process perform the catalogue lookup. */
+    int interior = player_interior(player);
+    Hash hash = interior_name_hash(interior);
+    if (interior) {
+        if (!append_json(json, sizeof json, ",\"location\":{\"interior\":\"interior\"")) return;
+        if (hash && !append_json(json, sizeof json, ",\"interior_hash\":\"0x%08lX\"", (unsigned long)hash)) return;
+        if (!append_json(json, sizeof json, "}")) return;
+    }
     if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;
     if (append_json(json, sizeof json, "}")) write_status(json);
 }

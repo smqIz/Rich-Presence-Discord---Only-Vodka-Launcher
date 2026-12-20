@@ -31,7 +31,7 @@ Exemples illustratifs. Discord gère les retours à la ligne et le délai d’af
 | Position | Quartier et ville estimés selon la couverture. Aucune rue par défaut. |
 | Activité | Marche, nage ou catégorie du véhicule. Un modèle inconnu peut afficher « En véhicule ». |
 | Mission | Titre reconnu quand le module confirme une mission active. Un marqueur proche ne suffit pas. |
-| Intérieur | Le nom du commerce doit être transmis explicitement. L’entrée dans un bâtiment ne suffit pas à l’identifier. |
+| Intérieur | Une entrée confirmée et un identifiant reconnu affichent le nom de l’établissement si le catalogue local est disponible. En sortant, le quartier et la ville reviennent. |
 | Heure | L’heure du jeu et la durée de session Discord sont distinctes. Soleil et lune indiquent le cycle jour/nuit. |
 | Pause | Chargement ou menu selon le signal reçu. Certains chargeurs transmettent uniquement les touches et peuvent manquer une transition. |
 

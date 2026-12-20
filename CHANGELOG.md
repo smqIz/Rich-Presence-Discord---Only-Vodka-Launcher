@@ -13,6 +13,7 @@ The stable download stays on the latest published MSI until gameplay validation 
 - Reject invalid wanted counts on automatic cards. Continue to show up to six stars when supplied.
 - Receive short controller Menu presses through the ViceHook keyboard callback. Poll the controller when that callback is unavailable. Recover from an inferred pause when the player starts moving again. Input-based detection can still lose synchronization.
 - Preserve the last activity for the same running game process while the game is in the background and its provider stops writing. This prevents a false loading screen while viewing Discord. Fresh telemetry overrides the retained sample.
+- Resolve a confirmed interior's name hash against an independently downloaded, checksum-pinned reference catalogue containing 1,225 named identifiers for build 1.0.2.1. The installer manager obtains it while the game is closed. No catalogue or game assets are bundled in the MSI. Unavailable names use the existing generic interior label, and leaving restores the district and city. Actual native hash compatibility requires in-game verification.
 
 ### Reliability and resource use
 

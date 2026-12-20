@@ -367,6 +367,32 @@ int main(void) {
     display_coordinates(&feed, coordinates, 100);
     assert(!wcsstr(coordinates, L"Z"));
     assert(feed.health == FEED_READY);
+    {
+        wchar_t catalogue_path[MAX_PATH], saved_config[MAX_PATH];
+        wcscpy_s(saved_config, MAX_PATH, config);
+        assert(GetFullPathNameW(L"interior-names-v1.tsv", MAX_PATH, catalogue_path, NULL));
+        assert(GetFullPathNameW(L"test-presence.ini", MAX_PATH, config, NULL));
+        FILE *catalogue = NULL;
+        assert(!_wfopen_s(&catalogue, catalogue_path, L"wt, ccs=UNICODE") && catalogue);
+        fputws(L"0x12345678\tTest Arms Store\n", catalogue);
+        fclose(catalogue);
+        assert(!_wfopen_s(&f, path, L"wb") && f);
+        const char *inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"interior\",\"interior_hash\":\"0x12345678\"},\"activity\":{\"mode\":\"on_foot\",\"wanted\":2}}";
+        fwrite(inside, 1, strlen(inside), f); fclose(f);
+        load_game_feed(&feed);
+        assert(!wcscmp(feed.venue, L"Test Arms Store"));
+        compose_snapshot(&feed, L"", details, 256, state, 256);
+        assert(!wcscmp(details, L"Test Arms Store") && wcsstr(state, L"★★"));
+        assert(!_wfopen_s(&f, path, L"wb") && f);
+        const char *outside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mode\":\"on_foot\",\"wanted\":2}}";
+        fwrite(outside, 1, strlen(outside), f); fclose(f);
+        load_game_feed(&feed);
+        compose_snapshot(&feed, L"", details, 256, state, 256);
+        assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"★★"));
+        assert(!feed.interior[0] && !feed.venue[0]);
+        DeleteFileW(catalogue_path);
+        wcscpy_s(config, MAX_PATH, saved_config);
+    }
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char mission_sample[] = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mission_active\":true,\"mode\":\"on_foot\"}}";
     fwrite(mission_sample, 1, strlen(mission_sample), f); fclose(f);
