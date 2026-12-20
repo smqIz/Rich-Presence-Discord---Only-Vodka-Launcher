@@ -5,15 +5,39 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
+using System.Globalization;
 
 internal static class InteriorCatalog
 {
     const string Source = "https://raw.githubusercontent.com/ragetools/vi-data/83e3ab27f58fd6afef54bd1ba0d0a09052468b33/interiors.json";
     const string Fingerprint = "E5EB57EC58BBE17D797EE9C5601AB4AA752477E2C0F8584064FA6F9DF6B41771";
     const int MaxBytes = 1024 * 1024;
-    internal const string FileName = "interior-names-v1.tsv";
+    internal const string FileName = "interior-names-v2.tsv";
 
-    internal static SortedDictionary<string, string> Parse(string json)
+    internal sealed class Entry
+    {
+        internal string Name;
+        internal string Origin;
+    }
+
+    static string Origin(Dictionary<string, object> entry)
+    {
+        object pos;
+        if (!entry.TryGetValue("pos", out pos)) return "";
+        var xyz = pos as object[];
+        if (xyz == null || xyz.Length != 3) return "";
+        var coordinates = new string[3];
+        for (int i = 0; i < 3; ++i) {
+            double coordinate;
+            if (!Double.TryParse(Convert.ToString(xyz[i], CultureInfo.InvariantCulture), NumberStyles.Float,
+                                 CultureInfo.InvariantCulture, out coordinate) ||
+                Double.IsNaN(coordinate) || Double.IsInfinity(coordinate) || Math.Abs(coordinate) > 100000) return "";
+            coordinates[i] = coordinate.ToString("R", CultureInfo.InvariantCulture);
+        }
+        return String.Join("\t", coordinates);
+    }
+
+    internal static SortedDictionary<string, Entry> Parse(string json)
     {
         var serializer = new JavaScriptSerializer { MaxJsonLength = MaxBytes };
         var root = serializer.DeserializeObject(json) as Dictionary<string, object>;
@@ -21,7 +45,7 @@ internal static class InteriorCatalog
             throw new InvalidDataException("Unexpected interior catalogue build.");
         var entries = root["interiors"] as object[];
         if (entries == null || entries.Length > 4096) throw new InvalidDataException("Invalid catalogue size.");
-        var names = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var names = new SortedDictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (object value in entries)
         {
@@ -35,13 +59,13 @@ internal static class InteriorCatalog
                 String.IsNullOrWhiteSpace(name) || name.Length >= 100 || name.IndexOfAny(new[] {'\t', '\r', '\n', '\0'}) >= 0)
                 continue;
             key = "0x" + id.ToString("X8");
-            string previous;
-            if (names.TryGetValue(key, out previous) && previous != name)
+            Entry previous;
+            if (names.TryGetValue(key, out previous) && previous.Name != name.Trim())
             {
                 names.Remove(key);
                 ambiguous.Add(key);
             }
-            if (!ambiguous.Contains(key)) names[key] = name.Trim();
+            if (!ambiguous.Contains(key)) names[key] = new Entry { Name = name.Trim(), Origin = Origin(entry) };
         }
         return names;
     }
@@ -79,7 +103,7 @@ internal static class InteriorCatalog
             if (names.Count == 0) return;
             Directory.CreateDirectory(folder);
             using (var file = new StreamWriter(temporary, false, Encoding.Unicode))
-                foreach (var item in names) file.WriteLine("{0}\t{1}", item.Key, item.Value);
+                foreach (var item in names) file.WriteLine("{0}\t{1}\t{2}", item.Key, item.Value.Name, item.Value.Origin);
             if (!File.Exists(target)) File.Move(temporary, target);
         }
         catch (Exception) { /* Network failure must not prevent the presence from operating. */ }

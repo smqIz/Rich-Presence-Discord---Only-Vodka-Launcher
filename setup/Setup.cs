@@ -807,7 +807,7 @@ internal static class Setup
                     "{\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous A\"}," +
                     "{\"hash\":\"0x87654321\",\"displayName\":\"Ambiguous B\"}," +
                     "{\"hash\":\"invalid\",\"displayName\":\"Invalid\"}]}");
-                if (testNames.Count != 1 || testNames["0x12345678"] != "Test store")
+                if (testNames.Count != 1 || testNames["0x12345678"].Name != "Test store")
                     throw new InvalidDataException("Interior catalogue parsing");
             }
             catch { Environment.ExitCode = 1; }

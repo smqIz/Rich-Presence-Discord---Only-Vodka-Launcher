@@ -155,22 +155,26 @@ static int player_interior(Ped player) {
     int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
     return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior) ? interior : 0;
 }
-static Hash interior_name_hash(int interior) {
+static Hash interior_name_hash(int interior, Vector3 &origin) {
     static int previous = 0;
     static Hash hash = 0;
+    static Vector3 cached_origin = {};
     constexpr uint64_t native = 0xC3D4FD797BAE1782ull;
     static const bool available = nativeExists(native);
     if (interior != previous) {
         previous = interior;
         hash = 0;
+        cached_origin = {};
         if (interior && available) {
             alignas(16) Vector3 position = {};
             Any returned_hash = 0;
             INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH(
                 interior, reinterpret_cast<Any>(&position), reinterpret_cast<Any>(&returned_hash));
             hash = static_cast<Hash>(returned_hash);
+            cached_origin = position;
         }
     }
+    origin = cached_origin;
     return hash;
 }
 // A controller Back press, a submenu or a missed key-up can desynchronize
@@ -257,10 +261,16 @@ static void publish(bool paused) {
     /* A valid handle confirms entry. Resolve its stable name hash only on
        transitions and let the desktop process perform the catalogue lookup. */
     int interior = player_interior(player);
-    Hash hash = interior_name_hash(interior);
+    Vector3 origin = {};
+    Hash hash = interior_name_hash(interior, origin);
     if (interior) {
         if (!append_json(json, sizeof json, ",\"location\":{\"interior\":\"interior\"")) return;
         if (hash && !append_json(json, sizeof json, ",\"interior_hash\":\"0x%08lX\"", (unsigned long)hash)) return;
+        if (hash && std::isfinite(origin.x) && std::isfinite(origin.y) && std::isfinite(origin.z) &&
+            (origin.x != 0 || origin.y != 0 || origin.z != 0)) {
+            if (!append_json(json, sizeof json, ",\"interior_origin\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f}",
+                             origin.x, origin.y, origin.z)) return;
+        }
         if (!append_json(json, sizeof json, "}")) return;
     }
     if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;

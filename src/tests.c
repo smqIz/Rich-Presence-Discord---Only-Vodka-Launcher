@@ -370,12 +370,21 @@ int main(void) {
     {
         wchar_t catalogue_path[MAX_PATH], saved_config[MAX_PATH];
         wcscpy_s(saved_config, MAX_PATH, config);
-        assert(GetFullPathNameW(L"interior-names-v1.tsv", MAX_PATH, catalogue_path, NULL));
+        assert(GetFullPathNameW(L"interior-names-v2.tsv", MAX_PATH, catalogue_path, NULL));
         assert(GetFullPathNameW(L"test-presence.ini", MAX_PATH, config, NULL));
         FILE *catalogue = NULL;
         assert(!_wfopen_s(&catalogue, catalogue_path, L"wt, ccs=UNICODE") && catalogue);
-        fputws(L"0x12345678\tTest Arms Store\n", catalogue);
+        fputws(L"0x12345678\tTest Arms Store\t100\t200\t5\n", catalogue);
+        fputws(L"0x22345678\tOther Store\t300\t400\t5\n", catalogue);
+        fputws(L"0x32345678\tAmbiguous Store\t300\t400\t5\n", catalogue);
         fclose(catalogue);
+        wchar_t name[100];
+        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 100.5, 200, 5, name, 100);
+        assert(!wcscmp(name, L"Test Arms Store"));
+        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 300, 400, 5, name, 100);
+        assert(!name[0]);
+        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 103, 200, 5, name, 100);
+        assert(!name[0]);
         assert(!_wfopen_s(&f, path, L"wb") && f);
         const char *inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"interior\",\"interior_hash\":\"0x12345678\"},\"activity\":{\"mode\":\"on_foot\",\"wanted\":2}}";
         fwrite(inside, 1, strlen(inside), f); fclose(f);

@@ -249,7 +249,17 @@ static void load_game_feed(GameFeed *feed) {
     if (feed->interior[0] && !feed->venue[0]) {
         wchar_t name_hash[32] = L"";
         json_scalar(location, L"interior_hash", name_hash, 32);
-        lookup_interior_name(name_hash, feed->venue, 100);
+        double x = 0, y = 0, z = 0;
+        int has_origin = 0;
+        const wchar_t *origin = json_member(location, L"interior_origin");
+        if (origin && *origin == L'{') {
+            json_scalar(origin, L"x", xs, 64);
+            json_scalar(origin, L"y", ys, 64);
+            json_scalar(origin, L"z", zs, 64);
+            has_origin = parse_coordinate(xs, &x) && parse_coordinate(ys, &y) && parse_coordinate(zs, &z);
+            if (!has_origin) x = y = z = 0;
+        }
+        lookup_interior_name(name_hash, has_origin, x, y, z, feed->venue, 100);
     }
     free(wide);
     if (!attributes.nFileSizeHigh) {
