@@ -31,12 +31,24 @@ static unsigned long last_flags;
 static int game_found;
 static wchar_t presence_location[256];
 static wchar_t last_location[256];
+// Keep the last gameplay card while the game suspends its script in a pause menu.
+
 #include "map_lookup.h"
 #include "game_feed.h"
 #include "app_defaults.h"
 #include "presence_preferences.h"
 #include "translations.h"
 #include "menu_titles.h"
+static GameFeed resume_feed;
+static wchar_t resume_details[256], resume_state[256], resume_location[256], pause_page[100];
+static int have_resume_card, pause_seen;
+static ULONGLONG resume_requested;
+static void reset_resume_tracking(void) {
+    have_resume_card = pause_seen = 0;
+    resume_requested = 0;
+    pause_page[0] = 0;
+}
+
 static void consider_runner_feeds(const wchar_t *image_path);
 
 static int valid_id(const wchar_t *s) {
@@ -926,6 +938,7 @@ static void clear_presence(void) {
         frame(1, json, reply, sizeof reply);
     }
     disconnect(); started = 0;
+    reset_resume_tracking();
 }
 static void update_presence_language(const GameFeed *feed, int game_active) {
     if (_wcsicmp(selected_language, L"auto")) { language_source = L"manual"; return; }
@@ -938,6 +951,25 @@ static void update_presence_language(const GameFeed *feed, int game_active) {
     int previous_language = language_index;
     select_language(code);
     if (previous_language != language_index) language_dirty = 1;
+}
+static void tick(void);
+// The game's script fiber can stop while paused. Watch only the pause key
+// while the game window is foreground, so resume need not wait for that fiber.
+static void poll_resume_key(void) {
+    static int was_down;
+    int down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    int pressed = down && !was_down;
+    was_down = down;
+    if (!pressed || !game_found || !pause_seen || resume_requested) return;
+    HWND foreground = GetForegroundWindow();
+    DWORD pid = 0;
+    if (!foreground || !GetWindowThreadProcessId(foreground, &pid) || !pid) return;
+    GameWindowCheck check = {pid, 0};
+    check_game_window(foreground, (LPARAM)&check);
+    if (!check.found) return;
+    resume_requested = GetTickCount64();
+    if (!resume_requested) resume_requested = 1;
+    tick();
 }
 static void tick(void) {
     wchar_t id[64], place[128];
@@ -972,6 +1004,36 @@ static void tick(void) {
     compose_display(place, details, 256, state, 256);
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
+    int pause_page_active = menu_page && (!_wcsicmp(menu_page, L"pause_menu") ||
+        !_wcsicmp(menu_page, L"menu") || is_map_page(menu_page));
+    if (portrait_feed.health == FEED_READY && !menu_page) {
+        pause_seen = 0;
+        resume_requested = 0;
+        have_resume_card = 1;
+        resume_feed = portrait_feed;
+        wcscpy_s(resume_details, 256, details);
+        wcscpy_s(resume_state, 256, state);
+        wcscpy_s(resume_location, 256, presence_location);
+    } else if (pause_page_active && !resume_requested) {
+        pause_seen = 1;
+        wcsncpy_s(pause_page, 100, menu_page, _TRUNCATE);
+    }
+    // A resumed card is provisional until the game supplies a fresh
+    // gameplay sample. Never keep it indefinitely if the key only closed a submenu.
+    if (resume_requested && now - resume_requested >= 8000) resume_requested = 0;
+    if (resume_requested && have_resume_card) {
+        menu_page = NULL;
+        portrait_feed = resume_feed;
+        wcscpy_s(details, 256, resume_details);
+        wcscpy_s(state, 256, resume_state);
+        wcscpy_s(presence_location, 256, resume_location);
+    } else if (pause_seen && !resume_requested && !menu_page &&
+               portrait_feed.health != FEED_READY) {
+        menu_page = pause_page;
+        presence_location[0] = 0;
+        wcscpy_s(details, 256, menu_title(is_map_page(menu_page)));
+        wcscpy_s(state, 256, menu_label(menu_page));
+    }
     const wchar_t *menu_key = menu_page ? menu_page : L"";
     const wchar_t *character = menu_page ? L"" : portrait_feed.character;
     if (!character[0] && !menu_page) {
@@ -1101,15 +1163,15 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         control(L"BUTTON", L"Tester Discord", BS_PUSHBUTTON, 240, 201, 130, 30, 6);
         control(L"BUTTON", L"Modifier les détails", BS_PUSHBUTTON, 20, 241, 150, 30, 7);
         status = control(L"STATIC", L"Initialisation…", 0, 20, 282, 400, 40, 0);
-        SetTimer(w, 1, 250, NULL); return 0;
+        SetTimer(w, 1, 250, NULL); SetTimer(w, 2, 50, NULL); return 0;
     }
     case WM_COMMAND:
         if (LOWORD(wp) == 4) save_settings();
         if (LOWORD(wp) == 5) DestroyWindow(w);
         if (LOWORD(wp) == 7) edit_details();
         return 0;
-    case WM_TIMER: tick(); return 0;
-    case WM_DESTROY: KillTimer(w, 1); clear_presence(); PostQuitMessage(0); return 0;
+    case WM_TIMER: if (wp == 2) poll_resume_key(); else if (wp == 1) tick(); return 0;
+    case WM_DESTROY: KillTimer(w, 1); KillTimer(w, 2); clear_presence(); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(w, msg, wp, lp);
 }
