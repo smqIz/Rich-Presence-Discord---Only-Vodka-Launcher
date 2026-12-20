@@ -21,7 +21,7 @@ Exemples illustratifs. Discord gère les retours à la ligne et le délai d’af
 
 1. Ferme le jeu. Installe le MSI sous Windows x64 avec WebView2 Runtime et .NET Framework 4.8.
 2. Active le partage d’activité dans Discord sur ordinateur. Ouvre **GTA VI Discord Presence** depuis le Bureau.
-3. Choisis ton lanceur compatible. S’il manque, indique son dossier. Démarre le jeu normalement.
+3. Choisis un lanceur prêt dans la liste détectée. S’il manque, sélectionne son exécutable ou son dossier. Démarre le jeu normalement.
 4. Pour changer de lanceur, utilise **Configurer un autre lanceur** dans l’application.
 
 ## Données disponibles

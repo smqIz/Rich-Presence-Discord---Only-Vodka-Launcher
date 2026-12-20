@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Linq;
+using System.Collections.Generic;
 
 internal static class Setup
 {
@@ -56,6 +57,18 @@ internal static class Setup
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }
+    static string LauncherLabel(string mods)
+    {
+        string name;
+        if (LauncherNames.TryGetValue(mods, out name)) return name;
+        var parent = Directory.GetParent(mods);
+        if (parent == null) return mods;
+        if ((parent.Name.Equals("runtime", StringComparison.OrdinalIgnoreCase) ||
+             parent.Name.Equals("engine", StringComparison.OrdinalIgnoreCase) ||
+             parent.Name.Equals("bin", StringComparison.OrdinalIgnoreCase)) && parent.Parent != null)
+            parent = parent.Parent;
+        return parent.Name;
+    }
     static bool ConfirmInstall(bool configure = false)
     {
         ShowProgress(L("Recherche des lanceurs", "Searching for launchers"));
@@ -63,67 +76,105 @@ internal static class Setup
         CloseProgress();
         using (var form = MakeWindow("Discord Presence"))
         {
-            form.ClientSize = new Size(680, 420);
-            var title = new Label { Text = "Discord Presence", Font = new Font("Segoe UI", 22, FontStyle.Bold),
+            form.ClientSize = new Size(760, 480);
+            var title = new Label { Text = L("Choisir un lanceur", "Choose a launcher"), Font = new Font("Segoe UI", 22, FontStyle.Bold),
                 AutoSize = true, Left = 24, Top = 20 };
             var description = new Label {
                 Text = configure
-                    ? L("Sélectionnez un autre lanceur à configurer. Les modules déjà installés seront conservés. Fermez GTA VI avant la configuration.",
-                        "Select another launcher to configure. Existing modules will be kept. Close GTA VI before configuring.")
-                    : L("Les lanceurs détectés apparaissent ci-dessous. Sélectionnez celui que vous utilisez. Fermez GTA VI avant l’installation.",
-                        "Detected launchers appear below. Select the one you use. Close GTA VI before installing."),
-                Left = 26, Top = 72, Width = 625, Height = 50, ForeColor = Color.FromArgb(215, 218, 234)
+                    ? L("Choisissez le lanceur que vous souhaitez ajouter. Les autres installations sont conservées.",
+                        "Choose the launcher you want to add. Existing installations are kept.")
+                    : L("Choisissez votre lanceur. Vous pouvez aussi indiquer son exécutable ou son dossier.",
+                        "Choose your launcher. You can also browse to its executable or folder."),
+                Left = 26, Top = 72, Width = 700, Height = 46, ForeColor = Color.FromArgb(215, 218, 234)
             };
-            var list = new ListView { Left = 26, Top = 128, Width = 628, Height = 194,
-                View = View.Details, CheckBoxes = true, FullRowSelect = true };
-            list.Columns.Add(L("Dossier du lanceur", "Launcher folder"), 465);
-            list.Columns.Add(L("État", "Status"), 145);
+            var list = new ListView { Left = 26, Top = 124, Width = 708, Height = 187,
+                View = View.Details, MultiSelect = false, FullRowSelect = true, HideSelection = false,
+                BackColor = Color.FromArgb(35, 38, 53), ForeColor = Color.White };
+            list.Columns.Add(L("Lanceur", "Launcher"), 190);
+            list.Columns.Add(L("Compatibilité", "Compatibility"), 154);
+            list.Columns.Add(L("Dossier", "Folder"), 360);
+            var selection = new Label { Left = 26, Top = 318, Width = 708, Height = 44,
+                ForeColor = Color.FromArgb(215, 218, 234), AutoEllipsis = true };
             string selectionFile = Path.Combine(Folder, "selected-launcher.txt");
             string previousSelection = File.Exists(selectionFile) ? File.ReadAllText(selectionFile).Trim() : null;
-            Action<string> add = delegate(string path) {
-                if (list.Items.Cast<ListViewItem>().Any(item => String.Equals((string)item.Tag, path, StringComparison.OrdinalIgnoreCase))) return;
-                bool ready = CanConfigure(path);
-                bool selected = ready && (previousSelection == null
-                    ? !list.Items.Cast<ListViewItem>().Any(item => item.Checked)
-                    : String.Equals(previousSelection, path, StringComparison.OrdinalIgnoreCase));
-                var row = new ListViewItem(path) { Tag = path, Checked = selected };
-                row.SubItems.Add(ready ? L("Chargeur détecté", "Loader found") : L("Chargeur indisponible", "Loader unavailable"));
-                list.Items.Add(row);
+            var install = new Button { Text = configure ? L("Configurer", "Configure") : L("Continuer", "Continue"),
+                Left = 610, Top = 426, Width = 124, Height = 34, FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(93, 82, 205), ForeColor = Color.White, Enabled = false };
+            Action showSelection = delegate {
+                string path = list.SelectedItems.Count == 1 ? (string)list.SelectedItems[0].Tag : "";
+                bool ready = path.Length > 0 && CanConfigure(path);
+                install.Enabled = ready;
+                selection.Text = path.Length == 0 ? L("Sélectionnez un lanceur disponible dans la liste.", "Select an available launcher from the list.")
+                    : ready ? path : L("Chargeur absent ou incompatible. Choisissez un autre dossier compatible.", "Loader missing or incompatible. Choose another compatible folder.") + "\n" + path;
             };
-            foreach (string path in candidates.OrderBy(p => p, StringComparer.OrdinalIgnoreCase)) add(path);
-            bool changing = false;
-            list.ItemCheck += delegate(object sender, ItemCheckEventArgs e) {
-                if (changing) return;
-                if (!CanConfigure((string)list.Items[e.Index].Tag)) { e.NewValue = CheckState.Unchecked; return; }
-                if (e.NewValue == CheckState.Checked) {
-                    changing = true;
-                    try {
-                        foreach (ListViewItem item in list.Items)
-                            if (item.Index != e.Index && item.Checked) item.Checked = false;
-                    } finally { changing = false; }
+            Action<string, bool> add = delegate(string path, bool select) {
+                var existing = list.Items.Cast<ListViewItem>().FirstOrDefault(item =>
+                    String.Equals((string)item.Tag, path, StringComparison.OrdinalIgnoreCase));
+                if (existing != null) {
+                    if (select) { existing.Selected = true; existing.EnsureVisible(); }
+                    return;
                 }
+                bool ready = CanConfigure(path);
+                var row = new ListViewItem(LauncherLabel(path)) { Tag = path };
+                row.SubItems.Add(ready ? L("Prêt", "Ready") : L("À vérifier", "Check loader"));
+                row.SubItems.Add(path);
+                list.Items.Add(row);
+                if (select) { row.Selected = true; row.EnsureVisible(); }
             };
-            var browse = new Button { Text = L("Ajouter un dossier…", "Add folder…"), Left = 26, Top = 336, Width = 170, Height = 34 };
+            Action refresh = delegate {
+                string keep = list.SelectedItems.Count == 1 ? (string)list.SelectedItems[0].Tag : previousSelection;
+                list.BeginUpdate();
+                try {
+                    list.Items.Clear();
+                    foreach (string path in candidates.OrderByDescending(CanConfigure).ThenBy(p => LauncherLabel(p), StringComparer.OrdinalIgnoreCase))
+                        add(path, String.Equals(keep, path, StringComparison.OrdinalIgnoreCase));
+                    var ready = list.Items.Cast<ListViewItem>().Where(item => CanConfigure((string)item.Tag)).ToArray();
+                    if (list.SelectedItems.Count == 0 && ready.Length == 1) ready[0].Selected = true;
+                } finally { list.EndUpdate(); }
+                showSelection();
+            };
+            list.SelectedIndexChanged += delegate { showSelection(); };
+            var browse = new Button { Text = L("Choisir un dossier…", "Choose folder…"), Left = 26, Top = 373, Width = 174, Height = 34 };
             browse.Click += delegate {
                 using (var picker = new FolderBrowserDialog()) {
                     picker.Description = L("Sélectionnez le dossier du lanceur ou son dossier mods.", "Select the launcher folder or its mods folder.");
                     if (picker.ShowDialog(form) != DialogResult.OK) return;
-                    string path = ResolveModsSelection(picker.SelectedPath);
-                    Custom.Add(path); add(path);
+                    foreach (string path in ManualModsCandidates(picker.SelectedPath).OrderBy(CanConfigure)) {
+                        Custom.Add(path); candidates.Add(path); add(path, true);
+                    }
                 }
             };
-            var install = new Button { Text = configure ? L("Configurer", "Configure") : L("Installer", "Install"), DialogResult = DialogResult.OK,
-                Left = 530, Top = 372, Width = 124, Height = 34, FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(93, 82, 205), ForeColor = Color.White };
+            var executable = new Button { Text = L("Choisir un launcher…", "Choose launcher…"), Left = 210, Top = 373, Width = 174, Height = 34 };
+            executable.Click += delegate {
+                using (var picker = new OpenFileDialog()) {
+                    picker.Title = L("Sélectionnez l’exécutable du lanceur", "Select the launcher executable");
+                    picker.Filter = L("Applications (*.exe)|*.exe", "Applications (*.exe)|*.exe");
+                    picker.CheckFileExists = true;
+                    if (picker.ShowDialog(form) != DialogResult.OK) return;
+                    AddLauncherCandidate(candidates, picker.FileName);
+                    foreach (string path in ManualModsCandidates(picker.FileName).OrderBy(CanConfigure)) {
+                        Custom.Add(path); candidates.Add(path); add(path, true);
+                    }
+                    refresh();
+                }
+            };
+            var rescan = new Button { Text = L("Actualiser la liste", "Rescan launchers"), Left = 394, Top = 373, Width = 162, Height = 34 };
+            rescan.Click += delegate { candidates.UnionWith(FindMods()); refresh(); };
+            install.Click += delegate {
+                if (!install.Enabled || list.SelectedItems.Count != 1) return;
+                SelectedLauncher = (string)list.SelectedItems[0].Tag;
+                if (CanConfigure(SelectedLauncher)) form.DialogResult = DialogResult.OK;
+            };
+            list.DoubleClick += delegate { if (install.Enabled) install.PerformClick(); };
+            var skip = new Button { Text = L("Continuer sans lanceur", "Continue without launcher"), Left = 26, Top = 426, Width = 200, Height = 34, Visible = !configure };
+            skip.Click += delegate { SelectedLauncher = ""; form.DialogResult = DialogResult.OK; };
             var cancel = new Button { Text = L("Annuler", "Cancel"), DialogResult = DialogResult.Cancel,
-                Left = 422, Top = 372, Width = 98, Height = 34 };
-            form.Controls.AddRange(new Control[] { title, description, list, browse, install, cancel });
+                Left = 502, Top = 426, Width = 98, Height = 34 };
+            form.Controls.AddRange(new Control[] { title, description, list, selection, browse, executable, rescan, skip, install, cancel });
             form.AcceptButton = install; form.CancelButton = cancel;
-            if (form.ShowDialog() != DialogResult.OK) return false;
             SelectedLauncher = "";
-            foreach (ListViewItem row in list.Items)
-                if (row.Checked && CanConfigure((string)row.Tag)) { SelectedLauncher = (string)row.Tag; break; }
-            return true;
+            form.Shown += delegate { refresh(); };
+            return form.ShowDialog() == DialogResult.OK;
         }
     }
     static void ShowProgress(string title)
@@ -237,14 +288,37 @@ internal static class Setup
     static bool KnownLauncher(string name)
     {
         name = name.ToLowerInvariant();
-        return name == "vodka" || name == "vodka-launcher" || name == "victory" ||
-            name.StartsWith("vodka-rdna") || name.StartsWith("nerr") ||
+        return name.StartsWith("vodka") || name.StartsWith("victory") || name.StartsWith("v1ctory") ||
+            name.StartsWith("americas") || name.StartsWith("revive") || name.StartsWith("kerosene") ||
+            name.StartsWith("nerr") ||
             name.StartsWith("shadder") || name.StartsWith("bandaid") || name.StartsWith("minixs") ||
             name.StartsWith("gimzzy") || name.StartsWith("oceandrive") || name.StartsWith("foxhound") ||
             name.StartsWith("larp") || name.StartsWith("darner");
     }
     static readonly System.Collections.Generic.Dictionary<string,string> LoaderDirectories =
         new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Generic.Dictionary<string,string> LauncherNames =
+        new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+    static IEnumerable<string> ManualModsCandidates(string selection)
+    {
+        string full = Path.GetFullPath(selection);
+        if (!String.Equals(full, Path.GetPathRoot(full), StringComparison.OrdinalIgnoreCase))
+            full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        bool executable = File.Exists(full) && Path.GetExtension(full).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+        string directory = executable ? Path.GetDirectoryName(full) : full;
+        if (String.Equals(Path.GetFileName(directory), "mods", StringComparison.OrdinalIgnoreCase)) {
+            yield return directory;
+            yield break;
+        }
+        string preferred = executable ? ResolveLauncherMods(directory, Path.GetFileNameWithoutExtension(full))
+            : ResolveModsSelection(directory);
+        var choices = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase) { preferred };
+        foreach (string layout in new[] {"mods", "runtime\\mods", "engine\\mods", "bin\\mods"}) {
+            string path = Path.Combine(directory, layout);
+            if (Directory.Exists(path)) choices.Add(path);
+        }
+        foreach (string path in choices) yield return path;
+    }
     static void AddLauncherCandidate(System.Collections.Generic.HashSet<string> candidates, string executable)
     {
         try
@@ -252,10 +326,15 @@ internal static class Setup
             if (String.IsNullOrEmpty(executable) || !File.Exists(executable)) return;
             string directory = Path.GetDirectoryName(Path.GetFullPath(executable));
             string name = Path.GetFileNameWithoutExtension(executable);
-            string mods = ResolveLauncherMods(directory, name);
-            if (KnownLauncher(name) || (Directory.Exists(mods) && File.Exists(Path.Combine(mods, "ViceHook.dll"))))
+            bool known = KnownLauncher(name);
+            string[] paths = ManualModsCandidates(executable).ToArray();
+            if (known || paths.Any(p => File.Exists(Path.Combine(p, "ViceHook.dll"))))
             {
-                candidates.Add(mods);
+                foreach (string path in paths)
+                    if (known || File.Exists(Path.Combine(path, "ViceHook.dll"))) {
+                        candidates.Add(path);
+                        LauncherNames[path] = name;
+                    }
                 // Only GIMZZY's larp build is documented to require the optional loader.
                 if (directory.IndexOf("gimzzy", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     name.StartsWith("gimzzy", StringComparison.OrdinalIgnoreCase))
@@ -263,9 +342,10 @@ internal static class Setup
                     string program = File.Exists(Path.Combine(directory, "larp.exe")) ? directory : Path.Combine(directory, "bin");
                     if (File.Exists(Path.Combine(program, "larp.exe")))
                     {
-                        mods = Path.Combine(program, "mods");
+                        string mods = Path.Combine(program, "mods");
                         candidates.Add(mods);
                         LoaderDirectories[mods] = program;
+                        LauncherNames[mods] = name;
                     }
                 }
             }
@@ -330,8 +410,17 @@ internal static class Setup
             {
                 string path = Path.Combine(directory, sub);
                 if (!Directory.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+                bool compatibleFolder = false;
+                foreach (string layout in new[] {"mods", "runtime\\mods", "engine\\mods", "bin\\mods"}) {
+                    string mods = Path.Combine(path, layout);
+                    if (File.Exists(Path.Combine(mods, "ViceHook.dll"))) {
+                        compatibleFolder = true;
+                        candidates.Add(mods);
+                    }
+                }
                 foreach (string exe in Directory.GetFiles(path, "*.exe"))
-                    if (KnownLauncher(Path.GetFileNameWithoutExtension(exe))) AddLauncherCandidate(candidates, exe);
+                    if (KnownLauncher(Path.GetFileNameWithoutExtension(exe)) || compatibleFolder)
+                        AddLauncherCandidate(candidates, exe);
             }
         }
         catch (IOException) { }
@@ -376,6 +465,30 @@ internal static class Setup
             catch (UnauthorizedAccessException) { }
         }
     }
+    static void FindPortableLaunchers(string root, System.Collections.Generic.HashSet<string> candidates)
+    {
+        if (String.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+        var pending = new System.Collections.Generic.Queue<System.Tuple<string, int>>();
+        pending.Enqueue(System.Tuple.Create(root, 0));
+        int visited = 0;
+        while (pending.Count > 0 && visited++ < 180) {
+            var item = pending.Dequeue();
+            try {
+                if ((File.GetAttributes(item.Item1) & FileAttributes.ReparsePoint) != 0) continue;
+                InspectLauncherDirectory(item.Item1, candidates);
+                if (item.Item2 >= 4) continue;
+                foreach (string path in Directory.GetDirectories(item.Item1)) {
+                    if (pending.Count >= 180) break;
+                    string name = Path.GetFileName(path);
+                    if (name.StartsWith(".") || name.Equals("node_modules", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("mods", StringComparison.OrdinalIgnoreCase)) continue;
+                    pending.Enqueue(System.Tuple.Create(path, item.Item2 + 1));
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
     static System.Collections.Generic.HashSet<string> FindMods()
     {
         var candidates = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -389,11 +502,24 @@ internal static class Setup
         }
         FindShortcutCandidates(candidates);
         FindInstalledLaunchers(candidates);
+        foreach (string root in new[] {
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games") })
+            FindPortableLaunchers(root, candidates);
         string customFile = Path.Combine(Folder, "custom-locations.txt");
         if (File.Exists(customFile))
             foreach (string custom in File.ReadAllLines(customFile))
                 if (Path.IsPathRooted(custom) && Directory.Exists(custom))
-                    candidates.Add(ResolveModsSelection(custom));
+                    foreach (string path in ManualModsCandidates(custom)) candidates.Add(path);
+        string selectionFile = Path.Combine(Folder, "selected-launcher.txt");
+        if (File.Exists(selectionFile)) {
+            string saved = File.ReadAllText(selectionFile).Trim();
+            if (Path.IsPathRooted(saved) && Directory.Exists(saved)) candidates.Add(saved);
+        }
+        foreach (string managed in ReadModuleRecords(Path.Combine(Folder, "module-install.txt")).Keys)
+            if (Path.IsPathRooted(managed) && Directory.Exists(managed)) candidates.Add(managed);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!String.IsNullOrEmpty(local))
         {
@@ -453,7 +579,7 @@ internal static class Setup
     {
         string lower = (name ?? "").ToLowerInvariant();
         string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (lower.StartsWith("victory") || lower.StartsWith("foxhound"))
+        if (lower.StartsWith("victory") || lower.StartsWith("v1ctory") || lower.StartsWith("foxhound"))
         {
             string home = Environment.GetEnvironmentVariable("VICTORY_HOME");
             if (String.IsNullOrEmpty(home) || !Path.IsPathRooted(home)) home = Path.Combine(localData, "victory");
@@ -809,6 +935,26 @@ internal static class Setup
                     "{\"hash\":\"invalid\",\"displayName\":\"Invalid\"}]}");
                 if (testNames.Count != 1 || testNames["0x12345678"].Name != "Test store")
                     throw new InvalidDataException("Interior catalogue parsing");
+                var testFolder = Path.Combine(Path.GetTempPath(), "presence-launcher-" + Guid.NewGuid().ToString("N"));
+                try {
+                    string engineMods = Path.Combine(testFolder, "engine", "mods");
+                    Directory.CreateDirectory(engineMods);
+                    string testExe = Path.Combine(testFolder, "PortableLauncher.exe");
+                    File.WriteAllText(testExe, "fixture");
+                    File.WriteAllBytes(Path.Combine(engineMods, "ViceHook.dll"), Resource("ViceHook.dll"));
+                    var discovered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    AddLauncherCandidate(discovered, testExe);
+                    if (!discovered.Contains(engineMods) || !CanConfigure(engineMods) ||
+                        !ManualModsCandidates(testFolder).Contains(engineMods) ||
+                        !ManualModsCandidates(testExe).Contains(engineMods) ||
+                        LauncherLabel(engineMods) != "PortableLauncher")
+                        throw new InvalidDataException("Portable launcher discovery");
+                    if (!ManualModsCandidates(Path.GetPathRoot(testFolder)).Any())
+                        throw new InvalidDataException("Custom drive-root selection");
+                } finally {
+                    // This is a private, uniquely named test fixture.
+                    if (Directory.Exists(testFolder)) Directory.Delete(testFolder, true);
+                }
             }
             catch { Environment.ExitCode = 1; }
             return;

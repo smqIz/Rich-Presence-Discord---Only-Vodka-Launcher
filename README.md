@@ -21,7 +21,7 @@ Examples only. Discord controls wrapping and refresh timing. The corner portrait
 
 1. Close the game. Install the MSI on Windows x64 with WebView2 Runtime and .NET Framework 4.8.
 2. Open Discord desktop and enable activity sharing. Start **GTA VI Discord Presence** from the desktop.
-3. Choose your compatible launcher. If missing, browse to its folder. Start the game normally.
+3. Choose a ready launcher from the detected list. If it is missing, browse to its executable or folder, then start the game normally.
 4. To switch launchers later, use **Configure another launcher** in the app.
 
 ## What the game can report

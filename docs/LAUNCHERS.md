@@ -1,12 +1,12 @@
 # Launcher notes / Notes sur les lanceurs
 
-The installer searches running processes and Windows shortcuts. It installs into the selected compatible launcher folder and creates missing `mods` folders. If discovery fails, select the launcher folder or its existing `mods` folder. Run the setup again to add a launcher installed later. Updates preserve the list of previously installed folders.
+The installer searches running processes, Windows shortcuts, installed application locations, and a bounded set of common portable launcher folders. The selection window shows launcher names, compatibility and full paths. Select a compatible launcher, browse to its executable or folder, or refresh the detected list. Updates preserve the selected and previously installed folders. An unknown launcher requires a compatible ViceHook installation or a documented loader layout.
 
 The desktop app runs independently of the launcher. It checks the registered folders for a fresh game feed and selects the most recently written one. Presence is cleared when the game is no longer detected.
 
 Some documented layouts differ. Nerr can use `runtime/mods`, SHADDER can use `engine/mods`, and Darner can use `DARNER_HOME/mods` or its local application data folder. The installer checks these locations when applicable. Custom layouts can require selecting the actual `mods` folder.
 
-Le setup recherche les processus et raccourcis Windows. Il installe le module dans le dossier compatible sélectionné et crée les dossiers `mods` manquants. En cas d’échec, sélectionnez le dossier du lanceur ou son dossier `mods`. Relancez le setup pour ajouter un lanceur installé plus tard. Certains lanceurs utilisent un emplacement particulier, notamment Nerr, SHADDER et Darner.
+Le setup recherche les processus, raccourcis Windows, applications installées et dossiers habituels de lanceurs portables. La fenêtre indique les noms, la compatibilité et le chemin complet. Choisissez un lanceur compatible, son exécutable ou son dossier, ou actualisez la détection. Le choix précédent et les installations déjà configurées sont conservés. Un lanceur inconnu nécessite un ViceHook compatible ou une disposition de chargement documentée. Certains lanceurs utilisent un emplacement particulier, notamment Nerr, SHADDER et Darner.
 
 L’application sélectionne le flux le plus récent parmi les dossiers enregistrés. La présence est effacée lorsque le jeu n’est plus détecté.
 
