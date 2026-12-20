@@ -3,7 +3,10 @@ $ErrorActionPreference = 'Stop'
 $package = (Resolve-Path -LiteralPath $Msi).Path
 $install = Join-Path $env:LOCALAPPDATA 'DiscordPresence'
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'GTA VI Discord Presence.lnk'
-if (Test-Path -LiteralPath $install) { throw 'MSI smoke test requires a fresh runner profile.' }
+if ((Test-Path -LiteralPath (Join-Path $install 'DiscordPresence.exe')) -or
+    (Test-Path -LiteralPath (Join-Path $install 'LauncherManager.exe'))) {
+    throw 'MSI smoke test requires a runner without an existing installation.'
+}
 
 $mods = Join-Path $env:RUNNER_TEMP 'presence-smoke/mods'
 New-Item -ItemType Directory -Force $mods | Out-Null
