@@ -490,6 +490,18 @@ int main(void) {
     compose_snapshot(&place_feed,L"",details,256,state,256);
     assert((wcsstr(details,L"Bravado Bison")||wcsstr(state,L"Bravado Bison")) && (wcsstr(details,L"Jason")||wcsstr(state,L"Jason")));
     assert(!wcsstr(details,L"🚗") && !wcsstr(state,L"🚗"));
+    int saved_lang = language_index;
+    for (int lang=0;lang<25;++lang) {
+        language_index=lang;
+        for (size_t type=0;type<sizeof extended_vehicle_types/sizeof extended_vehicle_types[0];++type) {
+            const wchar_t *label=vehicle_type_label(extended_vehicle_types[type].mode);
+            assert(label && wcsstr(label,extended_vehicle_types[type].icon) && wcsstr(label,extended_vehicle_types[type].labels[lang]));
+        }
+    }
+    language_index=0;
+    assert(!wcscmp(vehicle_type_label(L"kick_scooter"),L"🛴 En trottinette"));
+    assert(!wcscmp(vehicle_type_label(L"truck"),L"🚚 En camion"));
+    language_index=saved_lang;
     reset_preferences(); assert(prefs.flags == PREF_ALL && !(prefs.flags & (PREF_MONEY | PREF_PROGRESS | PREF_SPEED)));
     GameFeed supplemental = {0}; supplemental.health = FEED_READY;
     wcscpy_s(supplemental.activity, 100, L"car");

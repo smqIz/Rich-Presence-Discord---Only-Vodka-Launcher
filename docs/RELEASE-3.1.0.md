@@ -5,6 +5,7 @@
 - 19 configurable visibility options, with automatic saving and a single restore-defaults button.
 - District and city are independently selectable and both enabled by default. Place, character name, vehicle model, money, saved story completion and vehicle speed are optional and off by default.
 - Keep the character portrait and vehicle type in the normal compact layout. Choose extra details only when you want them.
+- Distinguish trucks, buses, kick scooters, motor scooters, jet skis and other recognized special vehicles using their exact model keys.
 - Existing preferences migrate automatically. Default layout, mission names, wanted levels, menu detection, the game clock and the session timer continue to use the established presence logic.
 - Weather recognizes 168 identifiers and uses compact emojis. Swimming now includes 🏊.
 

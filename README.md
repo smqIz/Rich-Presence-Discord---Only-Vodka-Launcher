@@ -59,7 +59,7 @@ Run **Uninstall Discord Presence** from the Start menu or use `DiscordPresence-U
 | Signal | What appears |
 |---|---|
 | Position | Estimated district and city, indoors or outdoors. District and city are separate default options. The optional Place field uses the same named-location lookup as the app. |
-| Activity | Walking and recognized vehicle types have a compact icon and label, including car, motorcycle, bicycle, quad, helicopter, airplane and boat. Swimming is displayed as 🏊 Swimming. Unknown categories use a generic vehicle label. |
+| Activity | Walking and recognized vehicle types have a compact icon and label, including cars, trucks, buses, kick scooters, motorcycles, bicycles, quads, helicopters, airplanes, jet skis and boats. Swimming is displayed as 🏊 Swimming. Unknown categories use a generic vehicle label. |
 | Character | Jason or Lucia in the corner portrait when the supplied character is recognized. |
 | Wanted level | Up to six wanted levels. Levels 5 and 6 use `5★` and `6★` in the automatic card. |
 | Mission | A recognized title when the module reports an active mission. A nearby marker is insufficient. |

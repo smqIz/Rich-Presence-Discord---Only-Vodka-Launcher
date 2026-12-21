@@ -3,7 +3,7 @@
 ## 3.1.0 · Fully customizable presence
 
 - Separate district, city, place, character name, vehicle type and vehicle model choices. District and city remain enabled by default; place, character name and vehicle model start off. Existing settings migrate automatically.
-- Recognize 327 vehicle display labels from checked 64-bit model keys, with unknown names omitted.
+- Recognize 325 vehicle display labels from checked 64-bit model keys, with unknown names omitted. Refine 45 exact model classifications, including trucks, kick scooters, buses, motor scooters, jet skis and other special vehicle types.
 - Remove automatic Windows startup and the owned legacy Startup shortcut.
 - Extend launcher discovery and recognize documented Ravana mod paths. Preserve existing loaders and unknown files.
 - Add security documentation, SHA-256 verification and GitHub build provenance attestations.

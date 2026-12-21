@@ -44,6 +44,7 @@ static wchar_t last_location[256];
 #include "presence_preferences.h"
 #include "translations.h"
 #include "special_activities.h"
+#include "extended_vehicle_types.h"
 #include "menu_titles.h"
 static void consider_runner_feeds(const wchar_t *image_path);
 
@@ -483,6 +484,14 @@ static int generic_vehicle_name(const wchar_t *name) {
            !_wcsicmp(name, L"vehicle unknown");
 }
 static const wchar_t *vehicle_type_label(const wchar_t *value) {
+    for (size_t i = 0; i < sizeof extended_vehicle_types / sizeof extended_vehicle_types[0]; ++i) {
+        if (!_wcsicmp(value, extended_vehicle_types[i].mode)) {
+            static wchar_t label[100];
+            int lang = language_index >= 0 && language_index < 25 ? language_index : 1;
+            swprintf_s(label, 100, L"%ls %ls", extended_vehicle_types[i].icon, extended_vehicle_types[i].labels[lang]);
+            return label;
+        }
+    }
     struct VehicleTypeLabel { const wchar_t *mode, *alias, *fr, *en, *translated; };
     static const struct VehicleTypeLabel types[] = {
         {L"driving", L"car", L"🚗 En voiture", L"🚗 In a car", L"🚗 Conduite"},
