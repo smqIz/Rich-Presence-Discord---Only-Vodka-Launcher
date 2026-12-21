@@ -471,6 +471,16 @@ int main(void) {
     set_preferences(PREF_CITY, 0, L""); set_templates(L"",L"");
     assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
     assert(prefs.flags == PREF_CITY);
+    assert(WritePrivateProfileStringW(L"presence", L"schema", L"2", preference_path));
+    assert(WritePrivateProfileStringW(L"presence", L"flags", L"2", preference_path));
+    load_preferences(preference_path);
+    assert(prefs.flags == (PREF_ACTIVITY | PREF_FOOT));
+    assert(WritePrivateProfileStringW(L"presence", L"flags", L"0", preference_path));
+    load_preferences(preference_path);
+    assert(prefs.flags == 0);
+    set_preferences(PREF_ALL & ~PREF_FOOT, 0, L"");
+    assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
+    assert(prefs.flags == (PREF_ALL & ~PREF_FOOT));
     GameFeed place_feed = {0}; place_feed.health = FEED_READY;
     wcscpy_s(place_feed.activity, 100, L"on_foot"); wcscpy_s(place_feed.district, 100, L"Little Cuba");
     wcscpy_s(place_feed.city, 100, L"Vice City"); wcscpy_s(place_feed.venue, 100, L"Y Hotel");
@@ -482,6 +492,23 @@ int main(void) {
         assert(!!wcsstr(details,L"Vice City") == !!(place_flags[i]&PREF_CITY));
         assert(!!wcsstr(details,L"Y Hotel") == !!(place_flags[i]&PREF_PLACE));
     }
+    prefs.flags = PREF_LOCATION | PREF_ACTIVITY | PREF_FOOT;
+    compose_snapshot(&place_feed,L"",details,256,state,256);
+    assert(wcsstr(state,L"À pied"));
+    prefs.flags &= ~PREF_FOOT;
+    compose_snapshot(&place_feed,L"",details,256,state,256);
+    assert(!wcsstr(details,L"À pied") && !wcsstr(state,L"À pied"));
+    set_templates(L"{location}",L"{activity}");
+    compose_snapshot(&place_feed,L"",details,256,state,256);
+    assert(!wcsstr(state,L"À pied"));
+    prefs.flags = PREF_LOCATION | PREF_FOOT;
+    compose_snapshot(&place_feed,L"",details,256,state,256);
+    assert(wcsstr(state,L"À pied"));
+    set_templates(L"",L"");
+    wcscpy_s(place_feed.activity,100,L"swimming");
+    prefs.flags = PREF_LOCATION | PREF_ACTIVITY;
+    compose_snapshot(&place_feed,L"",details,256,state,256);
+    assert(wcsstr(state,L"🏊"));
     wcscpy_s(place_feed.activity,100,L"car"); wcscpy_s(place_feed.character,100,L"Jason"); wcscpy_s(place_feed.vehicle_model,100,L"Bravado Bison");
     prefs.flags = PREF_ACTIVITY | PREF_VEHICLE;
     compose_snapshot(&place_feed,L"",details,256,state,256);
@@ -607,4 +634,3 @@ int main(void) {
     puts("PASS: landmarks, roads, coordinates, game feed");
     return 0;
 }
-

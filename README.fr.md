@@ -1,6 +1,6 @@
 <p align="center"><img src="art/gta-vi.png" width="100" alt="GTA VI"></p>
 <h1 align="center">GTA VI Discord Rich Presence</h1>
-<p align="center">Ta partie, ton profil Discord. Une présence entièrement personnalisable avec 19 options d’affichage.</p>
+<p align="center">Ta partie, ton profil Discord. Une présence entièrement personnalisable avec 20 options d’affichage.</p>
 <p align="center">
   <a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest/download/DiscordPresence-Setup.msi"><img alt="Télécharger Windows x64" src="https://img.shields.io/badge/Télécharger-Windows_x64-7154cd?style=for-the-badge"></a>
 </p>
@@ -24,7 +24,7 @@ Choisis les informations visibles sur ton profil. Les cases sont enregistrées a
 
 | Activé par défaut | Facultatif, décoché par défaut |
 |---|---|
-| Quartier et ville, type de véhicule, portrait, missions, étoiles, activité, heure, météo et chronomètre | Endroit, nom du personnage, modèle du véhicule, argent (liquide, banque et transporté), progression sauvegardée et vitesse |
+| Quartier et ville, type de véhicule, portrait, missions, étoiles, statut à pied, activité, heure, météo et chronomètre | Endroit, nom du personnage, modèle du véhicule, argent (liquide, banque et transporté), progression sauvegardée et vitesse |
 
 Chaque information peut être choisie séparément et les deux lignes peuvent être personnalisées. Le logiciel ne se lance plus automatiquement au démarrage de Windows. [Sources des données et limites](docs/OPTIONAL-DATA.md) · [Compatibilité des lanceurs](docs/LAUNCHERS.md) · [Sécurité et signalements antivirus](SECURITY.md).
 

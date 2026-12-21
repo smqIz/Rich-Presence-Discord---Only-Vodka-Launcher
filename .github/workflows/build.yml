@@ -66,31 +66,43 @@ jobs:
             .build/DiscordPresence-Uninstall.exe
             .build/DiscordPresence-Uninstall.exe.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.0.0'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.1.1'
     needs: windows
     runs-on: windows-latest
     permissions:
       contents: write
+      attestations: read
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: windows-msi
           path: package
-      - name: Publish release
+      - name: Verify and publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in @('DiscordPresence-Setup.msi','DiscordPresence-Uninstall.exe')) {
+            $path = Join-Path package $file
+            if ((Get-FileHash $path).Hash -ne (Get-Content "$path.sha256" -Raw).Trim()) { throw "Checksum mismatch: $file" }
+            gh attestation verify $path --repo "$env:GH_REPO"
+            if ($LASTEXITCODE -ne 0) { throw "Attestation failed: $file" }
+          }
           $notes = @'
-          GTA VI Discord Rich Presence 3.0.0
+          ## GTA VI Discord Rich Presence 3.1.1
 
-          Consistent activity snapshots, priority menu transitions and smaller telemetry allocations. See CHANGELOG.md for compatibility and validation details.
+          - New independent On foot checkbox, enabled by default.
+          - 20 customizable display preferences, automatically saved.
+          - The checkbox also controls custom Discord lines. Existing settings, vehicle types, missions, menu transitions, locations and weather remain available.
+          - Available in all 25 languages.
 
-          Windows Installer package. Close the game before installing.
+          Close GTA VI before installing the MSI. The published package passed the Windows build, preference and installation tests. SHA-256 files and build attestations accompany the downloads.
 
-          Verify the MSI using the attached SHA-256 file.
+          ## Français
+
+          La case À pied est désormais indépendante et cochée par défaut. Les utilisateurs peuvent la décocher à tout moment. Les autres préférences sont conservées et les choix sont sauvegardés automatiquement.
           '@
-          gh release create v3.0.0 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 3.0.0 — Stable presence updates' --notes "$notes"
-          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
-
+          gh release create v3.1.1 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 package/DiscordPresence-Uninstall.exe package/DiscordPresence-Uninstall.exe.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 3.1.1 — Independent walking preference' --notes "$notes"
+          if ($LASTEXITCODE -ne 0) { throw 'Release failed' }

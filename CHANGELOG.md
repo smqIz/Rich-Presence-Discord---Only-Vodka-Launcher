@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.1 · Independent walking preference
+
+- Add an independent, enabled-by-default on-foot visibility checkbox. Retain the previous visibility choice when migrating existing preferences. The setting controls both automatic and custom Discord lines and preserves vehicle, menu and other display settings.
+
 ## 3.1.0 · Fully customizable presence
 
 - Separate district, city, place, character name, vehicle type and vehicle model choices. District and city remain enabled by default; place, character name and vehicle model start off. Existing settings migrate automatically.

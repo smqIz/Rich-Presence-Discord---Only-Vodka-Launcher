@@ -527,14 +527,18 @@ static const wchar_t *vehicle_type_label(const wchar_t *value) {
     }
     return NULL;
 }
+static int is_foot_activity(const wchar_t *value) {
+    return !_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
+        !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam") ||
+        !_wcsicmp(value, L"Exploring on foot") || !_wcsicmp(value, L"Exploration à pied") ||
+        !_wcsicmp(value, L"À pied") || !_wcsicmp(value, L"On foot");
+}
 static const wchar_t *activity_label(const wchar_t *value) {
     const wchar_t *type = vehicle_type_label(value);
     if (type) return type;
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
-    if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
-          !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam") ||
-          !_wcsicmp(value, L"Exploring on foot") || !_wcsicmp(value, L"Exploration à pied")) return translate(L"🚶 Exploration à pied");
+    if (is_foot_activity(value)) return translate(L"🚶 Exploration à pied");
     if (!_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater")) {
         static wchar_t swimming[100];
         swprintf_s(swimming, 100, L"🏊 %ls", translate(L"Natation"));
@@ -558,6 +562,12 @@ static const wchar_t *short_foot_label(void) {
     static wchar_t result[100];
     swprintf_s(result, 100, L"🚶 %ls", labels[language_index >= 0 && language_index < 25 ? language_index : 1]);
     return result;
+}
+static const wchar_t *preferred_activity_label(const wchar_t *mode) {
+    const wchar_t *vehicle = vehicle_type_label(mode);
+    if (vehicle) return (prefs.flags & PREF_VEHICLE) ? vehicle : L"";
+    if (is_foot_activity(mode)) return (prefs.flags & PREF_FOOT) ? short_foot_label() : L"";
+    return (prefs.flags & PREF_ACTIVITY) ? activity_label(mode) : L"";
 }
 static const wchar_t *localized_short_label(const wchar_t *const labels[25]) {
     return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
@@ -892,9 +902,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         append_part(details, dc, exact_place, L" · "); append_part(details, dc, areas, L" · ");
     }
     if (prefs.flags & (PREF_LOCATION | PREF_PLACE)) wcsncpy_s(place_out, 256, details, _TRUNCATE);
-    const wchar_t *vehicle_type = vehicle_type_label(raw_activity);
-    const wchar_t *a = vehicle_type ? ((prefs.flags & PREF_VEHICLE) ? vehicle_type : L"") :
-        ((prefs.flags & PREF_ACTIVITY) ? activity_label(raw_activity) : L"");
+    const wchar_t *a = preferred_activity_label(raw_activity);
     /* Do not replace an unresolved mission title with a generic activity label. */
     if (!m[0] && (!_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission"))) a = L"";
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
@@ -952,7 +960,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         else if (wcslen(details) + 3 + wcslen(optional[i]) <= 55 && !m[0] && !special[0]) append_part(details, dc, optional[i], L" · ");
         else if (!(prefs.flags & PREF_IMAGE) && wcslen(state) + 3 + wcslen(optional[i]) <= 120) append_part(state, sc, optional[i], L" · ");
     }
-    if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion) {
+    if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion && !is_foot_activity(raw_activity)) {
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
@@ -1017,7 +1025,7 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
         TemplatePart parts[] = {
             {L"details", original_details}, {L"state", original_state},
             {L"location", location}, {L"coordinates", prefs.flags & PREF_LOCATION ? coordinates : L""},
-            {L"activity", special[0] ? special : (vehicle_type ? ((prefs.flags & PREF_VEHICLE) ? vehicle_type : L"") : (prefs.flags & PREF_ACTIVITY ? activity_label(feed.activity[0] ? feed.activity : activity) : L""))},
+            {L"activity", special[0] ? special : preferred_activity_label(feed.activity[0] ? feed.activity : activity)},
             {L"character", prefs.flags & PREF_CHARACTER_NAME ? (feed.character[0] ? feed.character : character) : L""},
             {L"vehicle", (prefs.flags & PREF_VEHICLE) && vehicle_type ? vehicle_type : L""},
             {L"model", (prefs.flags & PREF_VEHICLE_MODEL) && vehicle_type && feed.vehicle_model[0] && !generic_vehicle_name(feed.vehicle_model) && !vehicle_type_label(feed.vehicle_model) ? feed.vehicle_model : L""},
@@ -1368,4 +1376,3 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { if (details_window && IsDialogMessageW(details_window, &msg)) continue; TranslateMessage(&msg); DispatchMessageW(&msg); }
     return (int)msg.wParam;
 }
-
