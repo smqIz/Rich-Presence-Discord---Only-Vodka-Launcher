@@ -456,6 +456,35 @@ int main(void) {
     assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
     assert(prefs.flags == (PREF_CHARACTER | PREF_STARS) && prefs.compact && !wcscmp(prefs.prefix, L"Test"));
     assert(!wcscmp(prefs.line2, L"{character} · {stars}"));
+    set_preferences(PREF_CHARACTER | PREF_MONEY | PREF_PROGRESS | PREF_SPEED, 1, L"Test");
+    assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
+    assert(prefs.flags == (PREF_CHARACTER | PREF_MONEY | PREF_PROGRESS | PREF_SPEED));
+    assert(prefs.compact && !wcscmp(prefs.prefix, L"Test"));
+    assert(!wcscmp(prefs.line2, L"{character} · {stars}"));
+    reset_preferences(); assert(prefs.flags == PREF_ALL && !(prefs.flags & (PREF_MONEY | PREF_PROGRESS | PREF_SPEED)));
+    GameFeed supplemental = {0}; supplemental.health = FEED_READY;
+    wcscpy_s(supplemental.activity, 100, L"car");
+    wcscpy_s(supplemental.cash, 24, L"1250"); wcscpy_s(supplemental.bank, 24, L"9500");
+    wcscpy_s(supplemental.bag, 24, L"480"); wcscpy_s(supplemental.progress, 24, L"45.5");
+    wcscpy_s(supplemental.speed, 24, L"72"); wcscpy_s(supplemental.clock, 100, L"10:56");
+    wchar_t money_label[100], progress_label[32], speed_label[32], weather_label[120];
+    telemetry_labels(&supplemental, money_label, progress_label, speed_label);
+    assert(!money_label[0] && !progress_label[0] && !speed_label[0]);
+    prefs.flags = PREF_ALL | PREF_MONEY;
+    telemetry_labels(&supplemental, money_label, progress_label, speed_label);
+    assert(wcsstr(money_label, L"$1250") && wcsstr(money_label, L"$9500") && wcsstr(money_label, L"$480") && !progress_label[0] && !speed_label[0]);
+    prefs.flags = PREF_ALL | PREF_PROGRESS | PREF_SPEED;
+    telemetry_labels(&supplemental, money_label, progress_label, speed_label);
+    assert(!money_label[0] && wcsstr(progress_label, L"45.5%") && !wcscmp(speed_label, L"72 km/h"));
+    wcscpy_s(supplemental.activity, 100, L"on_foot"); wcscpy_s(supplemental.progress, 24, L"101");
+    telemetry_labels(&supplemental, money_label, progress_label, speed_label);
+    assert(!progress_label[0] && !speed_label[0]);
+    wcscpy_s(supplemental.weather_type, 32, L"Hurricane");
+    display_weather_clock(&supplemental, supplemental.clock, weather_label, 120);
+    assert(wcsstr(weather_label, L"🌀") && wcsstr(weather_label, L"10:56"));
+    prefs.flags &= ~PREF_WEATHER;
+    display_weather_clock(&supplemental, supplemental.clock, weather_label, 120);
+    assert(wcsstr(weather_label, L"☀️") && !wcsstr(weather_label, L"🌀"));
     DeleteFileW(preference_path); reset_preferences();
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *position = "{\"position\":{\"x\":12000.24,\"y\":12000.5,\"z\":42.76}}";
@@ -532,3 +561,4 @@ int main(void) {
     puts("PASS: landmarks, roads, coordinates, game feed");
     return 0;
 }
+

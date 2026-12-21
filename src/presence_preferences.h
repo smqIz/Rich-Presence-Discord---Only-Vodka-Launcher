@@ -3,7 +3,9 @@ enum {
     PREF_LOCATION = 1, PREF_ACTIVITY = 2, PREF_CHARACTER = 4, PREF_STARS = 8,
     PREF_VEHICLE = 16, PREF_MISSION = 32, PREF_TIME = 64, PREF_WEATHER = 128,
     PREF_SESSION = 256, PREF_IMAGE = 512, PREF_TIMER = 1024, PREF_BUTTON = 2048,
-    PREF_ALL = 4095
+    PREF_ALL = 4095,
+    PREF_MONEY = 4096, PREF_PROGRESS = 8192, PREF_SPEED = 16384,
+    PREF_SUPPORTED = PREF_ALL | PREF_MONEY | PREF_PROGRESS | PREF_SPEED
 };
 typedef struct {
     unsigned flags;
@@ -29,7 +31,7 @@ static void clean_text(const wchar_t *input, wchar_t *out, size_t limit) {
     out[n] = 0;
 }
 static int set_preferences(unsigned flags, int compact, const wchar_t *prefix) {
-    prefs.flags = flags & PREF_ALL; prefs.compact = compact != 0;
+    prefs.flags = flags & PREF_SUPPORTED; prefs.compact = compact != 0;
     clean_text(prefix, prefs.prefix, 48);
     return 1;
 }
@@ -75,3 +77,4 @@ static int persist_preferences(void) {
     }
     return save_preferences(preferences_file);
 }
+

@@ -4,13 +4,32 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <cwctype>
 #include <cstdarg>
+#include <cstddef>
+#include <string>
 #include "../src/game_language.h"
 #include "../src/vehicle_classes.h"
 #include "vehicle_identities.h"
+#include "weather_types.h"
 
 static wchar_t destination[MAX_PATH];
 static const char *current_language = nullptr;
+static unsigned optional_preferences() {
+    static ULONGLONG next = 0;
+    static unsigned flags = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now < next) return flags;
+    next = now + 1000;
+    wchar_t path[MAX_PATH] = {};
+    const DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+    flags = 0;
+    if (len && len + 34 < MAX_PATH) {
+        wcscat_s(path, L"\\DiscordPresence\\preferences.ini");
+        flags = GetPrivateProfileIntW(L"presence", L"flags", 0, path);
+    }
+    return flags;
+}
 static bool append_json(char *buffer, size_t capacity, const char *format, ...) {
     size_t used = strlen(buffer);
     if (used >= capacity) return false;
@@ -57,6 +76,7 @@ static uint32_t model_hash(const char *s) {
     return h;
 }
 #include "mission_reader.h"
+#include "optional_game_data.h"
 // Character identifiers documented by VI-Presence and VISE for build 1.0.2.1.
 static const char *character_name() {
     uint32_t character = (uint32_t)PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX());
@@ -185,8 +205,16 @@ static void publish(bool paused) {
     bool on_mission = false;
     const char *mission = mission_reader::current(on_mission);
     const char *mode = nullptr;
+    const unsigned preferences = optional_preferences();
+    float speed = -1;
     Vehicle car = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
     if (car.valid()) {
+        constexpr uint64_t speed_native = 0x5ACC207E04945AEFull;
+        static const bool speed_available = nativeExists(speed_native);
+        if ((preferences & 16384) && speed_available) {
+            const float mps = ENTITY::GET_ENTITY_SPEED(car);
+            if (std::isfinite(mps) && mps >= 0 && mps <= 300) speed = mps * 3.6f;
+        }
         // GTA VI returns a 64-bit model key. The SDK's Hash wrapper truncates it.
         constexpr uint64_t model_native = 0x6DEF2C9A2589560Cull;
         static const bool model_available = nativeExists(model_native);
@@ -217,6 +245,20 @@ static void publish(bool paused) {
     }
     if (mission) { if (!append_json(json, sizeof json, "%s\"mission\":\"%s\"", comma ? "," : "", mission)) return; comma = true; }
     if (wanted >= 0 && wanted <= 6) { if (!append_json(json, sizeof json, "%s\"wanted\":%d", comma ? "," : "", wanted)) return; comma = true; }
+    if (speed >= 0) { if (!append_json(json, sizeof json, "%s\"speed_kmh\":%.0f", comma ? "," : "", speed)) return; comma = true; }
+    optional_game_data::Money money{};
+    if (optional_game_data::money(money, (preferences & 4096) != 0)) {
+        if (!append_json(json, sizeof json, "%s\"cash\":%d,\"bank\":%d,\"bag\":%d", comma ? "," : "", money.cash, money.bank, money.bag)) return;
+        comma = true;
+    }
+    const float progress = optional_game_data::saved_progress((preferences & 8192) != 0, destination);
+    if (progress >= 0) { if (!append_json(json, sizeof json, "%s\"progress\":%.2f", comma ? "," : "", progress)) return; comma = true; }
+    constexpr uint64_t weather_native = 0x4358CD16B414BD51ull;
+    static const bool weather_available = nativeExists(weather_native);
+    if (weather_available) {
+        const char *weather = weather_name(static_cast<unsigned>(MISC::GET_PREV_WEATHER_TYPE_HASH_NAME()));
+        if (weather) { if (!append_json(json, sizeof json, "%s\"weather_type\":\"%s\"", comma ? "," : "", weather)) return; comma = true; }
+    }
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;
     if (!append_json(json, sizeof json, "}")) return;
@@ -264,3 +306,4 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     }
     return TRUE;
 }
+

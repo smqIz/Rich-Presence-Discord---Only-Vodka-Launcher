@@ -94,7 +94,7 @@ int bridge_save(const wchar_t *id) {
 }
 int bridge_check_discord(void) {
     if (!valid_id(PRESENCE_DEFAULT_ID)) return 4;
-    if (pipe != INVALID_HANDLE_VALUE) return 0;
+    if (transport_connected()) return 0;
     int ok = connect_discord(PRESENCE_DEFAULT_ID);
     int result = ok ? 0 : discord_error;
     disconnect();
@@ -191,3 +191,4 @@ void bridge_shutdown(void) {
     clear_presence();
     if (engine) { DestroyWindow(engine); engine = NULL; }
 }
+

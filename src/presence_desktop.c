@@ -1,6 +1,8 @@
 /* Standalone Windows Discord presence. No game code is loaded. */
 #define UNICODE
 #define _UNICODE
+#include <winsock2.h>
+#include <afunix.h>
 #include <windows.h>
 #include <tlhelp32.h>
 
@@ -10,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 #include <stdlib.h>
+#pragma comment(lib, "Ws2_32.lib")
 
 static HWND app, id_box, title_box, location_box, status;
 static wchar_t config[MAX_PATH];
@@ -17,6 +20,9 @@ static wchar_t selected_language[32] = L"auto";
 static const wchar_t *language_source = L"windows";
 static wchar_t data_file[MAX_PATH];
 static HANDLE pipe = INVALID_HANDLE_VALUE;
+static SOCKET unix_socket = INVALID_SOCKET;
+static int transport_connected(void) { return pipe != INVALID_HANDLE_VALUE || unix_socket != INVALID_SOCKET; }
+static int running_on_wine(void) { return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != NULL; }
 static int discord_error;
 static int optional_assets_rejected;
 static ULONGLONG started, sent;
@@ -28,6 +34,8 @@ static ULONGLONG activity_attempts[5];
 static unsigned next_activity_attempt;
 static wchar_t connected_id[64];
 static wchar_t last_details[256], last_state[256], last_clock[100];
+static wchar_t last_core_details[256], last_core_state[256];
+static wchar_t last_optional_data[160];
 static int language_dirty;
 static wchar_t last_character[100];
 static wchar_t last_menu[100];
@@ -290,6 +298,12 @@ static int game_running_cached(void) {
 }
 
 static int pipe_io(void *buffer, DWORD size, DWORD *done, int writing) {
+    if (unix_socket != INVALID_SOCKET) {
+        int n = writing ? send(unix_socket, (const char *)buffer, (int)size, 0) :
+            recv(unix_socket, (char *)buffer, (int)size, 0);
+        if (n <= 0) return 0;
+        *done = (DWORD)n; return 1;
+    }
     OVERLAPPED operation = {0};
     operation.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!operation.hEvent) return 0;
@@ -393,8 +407,12 @@ static ULONGLONG rpc_retry_delay(const char *reply, unsigned failures) {
 
 static void disconnect(void) {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
+    if (unix_socket != INVALID_SOCKET) closesocket(unix_socket);
+    unix_socket = INVALID_SOCKET;
     pipe = INVALID_HANDLE_VALUE; connected_id[0] = 0; sent = 0;
     last_details[0] = 0; last_state[0] = 0; last_clock[0] = 0;
+    last_core_details[0] = last_core_state[0] = 0;
+    last_optional_data[0] = 0;
     last_menu[0] = 0;
     last_location[0] = 0;
 }
@@ -419,6 +437,36 @@ static void record_activity_attempt(ULONGLONG now) {
     activity_attempts[next_activity_attempt] = now ? now : 1;
     next_activity_attempt = (next_activity_attempt + 1) % 5;
 }
+/* Linux Discord and arRPC expose AF_UNIX sockets. Wine maps the host's runtime
+   directory through Z:. Keep the regular Windows named-pipe transport first. */
+static int connect_wine_socket(void) {
+    static int initialized;
+    if (!running_on_wine()) return 0;
+    if (!initialized) { WSADATA data; if (WSAStartup(MAKEWORD(2, 2), &data)) return 0; initialized = 1; }
+    const char *variables[] = {"XDG_RUNTIME_DIR", "TMPDIR", NULL};
+    const char *subdirs[] = {"", "\\app\\com.discordapp.Discord", "\\app\\dev.vencord.Vesktop", "\\.flatpak\\dev.vencord.Vesktop\\xdg-run", "\\snap.discord"};
+    for (int root = 0; root < 3; ++root) {
+        char path[MAX_PATH] = "/tmp";
+        if (variables[root]) {
+            DWORD length = GetEnvironmentVariableA(variables[root], path, MAX_PATH);
+            if (!length || length >= MAX_PATH || path[0] != '/') continue;
+        }
+        for (char *p = path; *p; ++p) if (*p == '/') *p = '\\';
+        for (size_t sub = 0; sub < sizeof subdirs / sizeof subdirs[0]; ++sub) for (int i = 0; i < 10; ++i) {
+            SOCKADDR_UN address = {0}; address.sun_family = AF_UNIX;
+            int n = snprintf(address.sun_path, sizeof address.sun_path, "Z:%s%s\\discord-ipc-%d", path, subdirs[sub], i);
+            if (n <= 0 || n >= (int)sizeof address.sun_path) continue;
+            SOCKET candidate = socket(AF_UNIX, SOCK_STREAM, 0);
+            if (candidate == INVALID_SOCKET) return 0;
+            DWORD timeout = 2000;
+            setsockopt(candidate, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
+            setsockopt(candidate, SOL_SOCKET, SO_SNDTIMEO, (const char *)&timeout, sizeof timeout);
+            if (connect(candidate, (const struct sockaddr *)&address, sizeof address) == 0) { unix_socket = candidate; return 1; }
+            closesocket(candidate);
+        }
+    }
+    return 0;
+}
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
     char json[128], reply[8192];
@@ -427,7 +475,7 @@ static int connect_discord(const wchar_t *id) {
         pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
         if (pipe != INVALID_HANDLE_VALUE) break;
     }
-    if (pipe == INVALID_HANDLE_VALUE) { discord_error = 1; return 0; }
+    if (!transport_connected() && !connect_wine_socket()) { discord_error = 1; return 0; }
     char id8[64];
     WideCharToMultiByte(CP_UTF8, 0, id, -1, id8, sizeof id8, NULL, NULL);
     snprintf(json, sizeof json, "{\"v\":1,\"client_id\":\"%s\"}", id8);
@@ -638,6 +686,45 @@ static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
             hour >= 8 && hour < 18 ? L"☀️" : hour >= 18 && hour < 21 ? L"🌇" : L"🌙";
         swprintf_s(out, cap, L"%ls %ls", icon, clock);
     } else wcsncpy_s(out, cap, clock, _TRUNCATE);
+}
+static void display_weather_clock(const GameFeed *feed, const wchar_t *clock, wchar_t *out, size_t cap) {
+    display_clock(clock, out, cap);
+    if (!(prefs.flags & PREF_WEATHER) || !out[0] || feed->health != FEED_READY || !clock[0]) return;
+    const wchar_t *type = feed->weather_type;
+    const wchar_t *icon = NULL;
+    if (!_wcsicmp(type, L"Hurricane") || !_wcsicmp(type, L"Tropical storm")) icon = L"🌀";
+    else if (!_wcsicmp(type, L"Thunder") || !_wcsicmp(type, L"Thunderstorm") || !_wcsicmp(type, L"Lightning")) icon = L"⛈️";
+    else if (!_wcsicmp(type, L"Rainy") || !_wcsicmp(type, L"Heavy rain") || !_wcsicmp(type, L"Showers") || !_wcsicmp(type, L"Drizzle")) icon = L"🌧️";
+    else if (!_wcsicmp(type, L"Foggy") || !_wcsicmp(type, L"Misty") || !_wcsicmp(type, L"Hazy") || !_wcsicmp(type, L"Sandstorm")) icon = L"🌫️";
+    else if (!_wcsicmp(type, L"Overcast") || !_wcsicmp(type, L"Cloudy")) icon = L"☁️";
+    else if (!_wcsicmp(type, L"Partly cloudy")) icon = L"⛅";
+    else if (!_wcsicmp(type, L"Hail")) icon = L"🌨️";
+    if (icon) swprintf_s(out, cap, L"%ls %ls", icon, clock);
+}
+static int telemetry_number(const wchar_t *value, double max, double *out) {
+    if (!value[0] || (value[0] < L'0' || value[0] > L'9')) return 0;
+    wchar_t *end = NULL;
+    double n = wcstod(value, &end);
+    if (*end || !(n >= 0 && n <= max)) return 0;
+    *out = n;
+    return 1;
+}
+static void telemetry_labels(const GameFeed *feed, wchar_t *money, wchar_t *progress, wchar_t *speed) {
+    money[0] = progress[0] = speed[0] = 0;
+    if (feed->health != FEED_READY) return;
+    double n;
+    if (prefs.flags & PREF_MONEY) {
+        const wchar_t *values[] = {feed->cash, feed->bank, feed->bag};
+        const wchar_t *icons[] = {L"💵", L"🏦", L"💼"};
+        for (int i = 0; i < 3; ++i) if (telemetry_number(values[i], 2147483647.0, &n) && n == (unsigned long)n) {
+            wchar_t part[32]; swprintf_s(part, 32, L"%ls$%lu", icons[i], (unsigned long)n);
+            append_part(money, 100, part, L" ");
+        }
+    }
+    if ((prefs.flags & PREF_PROGRESS) && telemetry_number(feed->progress, 100.0, &n))
+        swprintf_s(progress, 32, L"📊%.1f%%", n);
+    if ((prefs.flags & PREF_SPEED) && vehicle_type_label(feed->activity) && telemetry_number(feed->speed, 1080.0, &n))
+        swprintf_s(speed, 32, L"%.0f km/h", n);
 }
 static void display_coordinates(const GameFeed *feed, wchar_t *out, size_t cap) {
     out[0] = 0;
@@ -854,10 +941,20 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     append_part(state, sc, w, L" · ");
     if (m[0] || special[0]) append_part(state, sc, location, L" · ");
     wchar_t time_label[120];
-    display_clock(cl, time_label, 120);
+    display_weather_clock(&feed, cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
     if (prefs.flags & PREF_WEATHER) append_part(state, sc, feed.weather, L" · ");
     if (prefs.flags & PREF_SESSION) append_part(state, sc, feed.session, L" · ");
+    wchar_t money[100], progress[32], speed[32];
+    telemetry_labels(&feed, money, progress, speed);
+    /* Whole fields only: avoid cutting a displayed dollar amount or speed. The
+       image tooltip carries the full set when the card's two lines are crowded. */
+    const wchar_t *optional[] = {speed, progress, money};
+    for (int i = 0; i < 3; ++i) if (optional[i][0]) {
+        if (wcslen(state) + 3 + wcslen(optional[i]) <= 55) append_part(state, sc, optional[i], L" · ");
+        else if (wcslen(details) + 3 + wcslen(optional[i]) <= 55 && !m[0] && !special[0]) append_part(details, dc, optional[i], L" · ");
+        else if (!(prefs.flags & PREF_IMAGE) && wcslen(state) + 3 + wcslen(optional[i]) <= 120) append_part(state, sc, optional[i], L" · ");
+    }
     if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion) {
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
@@ -912,7 +1009,9 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
         if (wanted[0] >= L'1' && wanted[0] <= L'6' && !wanted[1]) {
             for (int i = 0; i < wanted[0] - L'0'; ++i) stars[i] = L'★';
         } else if (wcscmp(wanted, L"0")) wcsncpy_s(stars, 7, wanted, _TRUNCATE);
-        display_clock(feed.clock[0] ? feed.clock : clock, time_text, 120);
+        display_weather_clock(&feed, feed.clock[0] ? feed.clock : clock, time_text, 120);
+        wchar_t money[100], progress[32], speed[32];
+        telemetry_labels(&feed, money, progress, speed);
         display_coordinates(&feed, coordinates, 100);
         wchar_t original_details[256], original_state[256];
         wcscpy_s(original_details, 256, details); wcscpy_s(original_state, 256, state);
@@ -927,7 +1026,8 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
             {L"mission", prefs.flags & PREF_MISSION ? (feed.mission[0] ? feed.mission : mission) : L""},
             {L"stars", prefs.flags & PREF_STARS ? stars : L""}, {L"time", prefs.flags & PREF_TIME ? time_text : L""},
             {L"weather", prefs.flags & PREF_WEATHER ? feed.weather : L""},
-            {L"session", prefs.flags & PREF_SESSION ? feed.session : L""}
+            {L"session", prefs.flags & PREF_SESSION ? feed.session : L""},
+            {L"money", money}, {L"progress", progress}, {L"speed", speed}
         };
         if (prefs.line2[0]) render_template(prefs.line2, parts, sizeof parts / sizeof parts[0], details, dc);
         if (prefs.line3[0]) render_template(prefs.line3, parts, sizeof parts / sizeof parts[0], state, sc);
@@ -949,7 +1049,7 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc, 
 }
 static void clear_presence(void) {
     char reply[8192], json[180];
-    if (pipe != INVALID_HANDLE_VALUE) {
+    if (transport_connected()) {
         snprintf(json, sizeof json, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":null},\"nonce\":\"clear\"}", GetCurrentProcessId());
         frame(1, json, reply, sizeof reply);
     }
@@ -1030,10 +1130,10 @@ static void tick(void) {
     if (!game_found) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
-    if (pipe != INVALID_HANDLE_VALUE && wcscmp(id, connected_id)) clear_presence();
+    if (transport_connected() && wcscmp(id, connected_id)) clear_presence();
     if (!started) started = (ULONGLONG)time(NULL);
     if (GetTickCount64() < discord_retry_at) return;
-    if (pipe == INVALID_HANDLE_VALUE && !connect_discord(id)) {
+    if (!transport_connected() && !connect_discord(id)) {
         discord_retry_at = GetTickCount64() + 1000;
         SetWindowTextW(status, L"Discord indisponible ou Application ID refusé."); return;
     }
@@ -1043,6 +1143,12 @@ static void tick(void) {
     /* Restore the startup and menu presentation used before the MSI migration.
        The composer handles missing and stale feeds and clears old locations. */
     compose_snapshot(&portrait_feed, place, details, 256, state, 256);
+    wchar_t core_details[256], core_state[256];
+    if (prefs.flags & (PREF_MONEY | PREF_PROGRESS | PREF_SPEED)) {
+        GameFeed core = portrait_feed;
+        core.cash[0] = core.bank[0] = core.bag[0] = core.progress[0] = core.speed[0] = 0;
+        compose_snapshot(&core, place, core_details, 256, core_state, 256);
+    } else { wcscpy_s(core_details, 256, details); wcscpy_s(core_state, 256, state); }
     wchar_t configured[100] = L"";
     const wchar_t *menu_page = active_menu_page(&portrait_feed);
     if (portrait_feed.health != FEED_READY) menu_page = L"loading";
@@ -1050,6 +1156,14 @@ static void tick(void) {
        internal page but not the card. Compare the rendered text for subpages. */
     const wchar_t *menu_key = menu_page ? L"menu" : L"";
     const wchar_t *character = menu_page ? L"" : portrait_feed.character;
+    wchar_t optional_data[160] = L"";
+    if (!menu_page) {
+        wchar_t money[100], progress[32], speed[32];
+        telemetry_labels(&portrait_feed, money, progress, speed);
+        append_part(optional_data, 160, money, L" · ");
+        append_part(optional_data, 160, progress, L" · ");
+        append_part(optional_data, 160, speed, L" · ");
+    }
     if (!character[0] && !menu_page) {
         field(L"activity", L"character", configured, 100);
         character = configured;
@@ -1057,11 +1171,11 @@ static void tick(void) {
     int menu_changed = wcscmp(menu_key, last_menu) != 0;
     int changed = wcscmp(details, last_details) || wcscmp(state, last_state) ||
         wcscmp(character, last_character) || wcscmp(presence_location, last_location) ||
-        prefs.flags != last_flags || menu_changed;
+        prefs.flags != last_flags || menu_changed || wcscmp(optional_data, last_optional_data);
     int clock_only = changed && !menu_changed && !language_dirty && prefs.flags == last_flags &&
-        !wcscmp(character, last_character) && !wcscmp(details, last_details) &&
+        !wcscmp(character, last_character) && !wcscmp(core_details, last_core_details) &&
         !wcscmp(presence_location, last_location) &&
-        same_except_clock(last_state, state, last_clock, portrait_feed.clock);
+        (!wcscmp(last_core_state, core_state) || same_except_clock(last_core_state, core_state, last_clock, portrait_feed.clock));
     if (clock_only && sent && now - sent < 5000) return;
     int priority = menu_changed || (changed && !clock_only) || language_dirty || !sent;
     if (presence_update_due(now, sent, changed, priority, language_dirty) &&
@@ -1071,6 +1185,13 @@ static void tick(void) {
         char asset[2200], hover[600];
         wchar_t hover_text[121];
         clean_text(presence_location[0] ? presence_location : L"GTA VI", hover_text, 120);
+        if (!menu_page) {
+            wchar_t money[100], progress[32], speed[32];
+            telemetry_labels(&portrait_feed, money, progress, speed);
+            append_part(hover_text, 121, money, L" · ");
+            append_part(hover_text, 121, progress, L" · ");
+            append_part(hover_text, 121, speed, L" · ");
+        }
         if (!json_text(hover_text, hover, sizeof hover)) wcscpy_s(hover_text, 121, L"GTA VI");
         if (!json_text(hover_text, hover, sizeof hover)) strcpy_s(hover, sizeof hover, "GTA VI");
         const char *portrait = "", *portrait_name = "";
@@ -1096,7 +1217,7 @@ static void tick(void) {
         record_activity_attempt(now);
         int accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
         int limited = rpc_rate_limited(reply);
-        if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected &&
+        if (!accepted && !limited && transport_connected() && strstr(reply, "\"ERROR\"") && !optional_assets_rejected &&
             activity_budget_available(GetTickCount64(), 1)) {
             /* Keep the activity usable if Discord rejects optional assets or buttons. */
             optional_assets_rejected = 1;
@@ -1125,6 +1246,8 @@ static void tick(void) {
         sent = GetTickCount64(); language_dirty = 0;
         wcsncpy_s(last_clock, 100, portrait_feed.clock, _TRUNCATE);
         wcscpy_s(last_details, 256, details); wcscpy_s(last_state, 256, state);
+        wcscpy_s(last_core_details, 256, core_details); wcscpy_s(last_core_state, 256, core_state);
+        wcscpy_s(last_optional_data, 160, optional_data);
         wcscpy_s(last_location, 256, presence_location);
         wcsncpy_s(last_character, 100, character, _TRUNCATE); last_flags = prefs.flags;
         wcsncpy_s(last_menu, 100, menu_key, _TRUNCATE);
@@ -1239,3 +1362,4 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show
     while (GetMessageW(&msg, NULL, 0, 0) > 0) { if (details_window && IsDialogMessageW(details_window, &msg)) continue; TranslateMessage(&msg); DispatchMessageW(&msg); }
     return (int)msg.wParam;
 }
+

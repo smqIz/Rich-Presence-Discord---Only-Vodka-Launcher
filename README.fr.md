@@ -53,3 +53,7 @@ Le module fourni cible le build 1.0.2.1 avec un chargeur ViceHook compatible. La
 [MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Détection des véhicules](docs/VEHICLES.md) · [Recherche sur les activités](docs/ACTIVITIES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
 
 Projet communautaire indépendant de Rockstar Games et Discord.
+
+## Préférences supplémentaires et Linux
+
+L’argent, la progression sauvegardée et la vitesse sont facultatifs, décochés par défaut. L’emoji météo reste compact. [Sources des données et limites](docs/OPTIONAL-DATA.md) · [Installation et validation Wine / Proton](docs/LINUX.md).

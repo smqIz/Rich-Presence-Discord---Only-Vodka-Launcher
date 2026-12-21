@@ -53,3 +53,7 @@ The bundled module targets build 1.0.2.1 with a compatible ViceHook loader. Dete
 [MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Vehicle recognition](docs/VEHICLES.md) · [Activity research and provider contract](docs/ACTIVITIES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
 
 Unofficial community project, independent of Rockstar Games and Discord.
+
+## Additional preferences and Linux support
+
+Money, saved completion and speed are opt-in. Choose them individually in the preferences; automatic presets leave them off for new users. The weather icon retains the existing compact layout. [Data sources and limitations](docs/OPTIONAL-DATA.md) · [Wine / Proton setup and validation](docs/LINUX.md).

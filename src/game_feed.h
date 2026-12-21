@@ -10,6 +10,7 @@ typedef struct {
     wchar_t source[MAX_PATH];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100], language[32];
     wchar_t special_activity[32];
+    wchar_t cash[24], bank[24], bag[24], progress[24], speed[24], weather_type[32];
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100], state[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
@@ -227,6 +228,12 @@ static void load_game_feed(GameFeed *feed) {
         json_clock(activity, L"clock", feed->clock, 100);
         json_named(activity, L"wanted", feed->wanted, 100);
         json_named(activity, L"weather", feed->weather, 100);
+        json_scalar(activity, L"weather_type", feed->weather_type, 32);
+        json_scalar(activity, L"cash", feed->cash, 24);
+        json_scalar(activity, L"bank", feed->bank, 24);
+        json_scalar(activity, L"bag", feed->bag, 24);
+        json_scalar(activity, L"progress", feed->progress, 24);
+        json_scalar(activity, L"speed_kmh", feed->speed, 24);
         json_named(activity, L"session", feed->session, 100);
         json_named(activity, L"menu_page", feed->menu_page, 100);
     }
@@ -258,3 +265,4 @@ static void load_game_feed(GameFeed *feed) {
         cached_size = attributes.nFileSizeLow;
     }
 }
+

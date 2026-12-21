@@ -1,6 +1,10 @@
 # Changelog
 
-## 3.1.0 · Activity presentation and uninstall
+## 3.1.0 · Activity presentation, preferences and uninstall
+
+- Add independent, opt-in money, saved progression and speed fields with preference migration and automatic saving.
+- Recognize 168 weather identifiers using the existing compact clock emoji display.
+- Add a portable Wine package and native Unix-socket transport, with a Wine IPC integration test. Live game validation remains required.
 
 - Add a dedicated Windows Installer uninstaller, shipped both inside the MSI and as a separate download. Remove owned module files and app-generated settings and cache while preserving unrelated files and shared loaders.
 - Restore 🏊 on the existing swimming label, with unchanged native detection and layout.
