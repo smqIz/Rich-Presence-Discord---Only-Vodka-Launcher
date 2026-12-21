@@ -1,0 +1,41 @@
+name: Publish 3.1.0 verified artifacts
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+  attestations: read
+jobs:
+  publish:
+    if: github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.1.0'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50896519271
+          name: windows-msi
+          path: package
+      - name: Verify and publish tested binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = gh api "repos/$env:GH_REPO/actions/runs/50896519271" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -ne '66b5bf1dc48125514ec3cf69001fd8505ffc3da8' -or $run.conclusion -ne 'success') { throw 'Unexpected build' }
+          if ((Get-Content VERSION -Raw).Trim() -ne '3.1.0') { throw 'Unexpected version' }
+          $hashes = @{ 'DiscordPresence-Setup.msi' = '4CA9BEABCDFDDC550ED5ADC3611180C73CB333CB4BA32591A1DA0D83016A4207'; 'DiscordPresence-Uninstall.exe' = 'AB79DB9F1EE29A2F0B87DC0DB7BA73D3D4E7287A4F1CB1FAE7109E5E4EE82B19' }
+          foreach ($file in $hashes.Keys) {
+            $path = Join-Path package $file
+            if ((Get-FileHash $path).Hash -ne $hashes[$file] -or (Get-Content "$path.sha256" -Raw).Trim() -ne $hashes[$file]) { throw "Invalid digest: $file" }
+            gh attestation verify $path --repo "$env:GH_REPO"
+            if ($LASTEXITCODE -ne 0) { throw "Attestation failed: $file" }
+          }
+          Copy-Item docs/RELEASE-3.1.0.md release-notes.md
+          Add-Content release-notes.md "`n## Security verification`nMicrosoft Defender custom scan of the exact published installer and uninstaller reported no threats on December 21, 2026. SHA-256 files and GitHub build attestations are provided. This result is specific to the tested files and scanner."
+          gh release create v3.1.0 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 package/DiscordPresence-Uninstall.exe package/DiscordPresence-Uninstall.exe.sha256 --target '66b5bf1dc48125514ec3cf69001fd8505ffc3da8' --latest --title 'GTA VI Discord Rich Presence 3.1.0 — Fully customizable' --notes-file release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw 'Release failed' }
