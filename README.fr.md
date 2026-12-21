@@ -18,12 +18,35 @@ Le bouton télécharge le dernier MSI public. Aucun compte développeur Discord 
 
 Exemples illustratifs. Discord gère les retours à la ligne et le délai d’affichage. Le portrait identifie Jason ou Lucia.
 
+## Personnalise ton affichage
+
+Choisis les informations visibles sur ton profil. Les cases sont enregistrées automatiquement et un bouton rétablit les paramètres d’origine.
+
+| Activé par défaut | Facultatif, décoché par défaut |
+|---|---|
+| Quartier et ville, type de véhicule, portrait, missions, étoiles, activité, heure, météo et chronomètre | Endroit, nom du personnage, modèle du véhicule, argent (liquide, banque et transporté), progression sauvegardée et vitesse |
+
+Chaque information peut être choisie séparément et les deux lignes peuvent être personnalisées. Le logiciel ne se lance plus automatiquement au démarrage de Windows. [Sources des données et limites](docs/OPTIONAL-DATA.md) · [Compatibilité des lanceurs](docs/LAUNCHERS.md) · [Sécurité et signalements antivirus](SECURITY.md).
+
 ## Installation
 
 1. Ferme le jeu. Installe le MSI sous Windows x64 avec WebView2 Runtime et .NET Framework 4.8.
 2. Active le partage d’activité dans Discord sur ordinateur. Ouvre **GTA VI Discord Presence** depuis le Bureau.
 3. Choisis un lanceur détecté ou sélectionne son exécutable ou son dossier. Un seul lanceur compatible peut être sélectionné automatiquement. Démarre le jeu normalement.
 4. Pour changer de lanceur, utilise **Configurer un autre lanceur** dans l’application.
+
+## Launchers et builds compatibles
+
+**Windows x64 · Données détaillées sur le build 1.0.2.1 avec un chargeur ViceHook compatible.**
+
+| Lanceur | État de la compatibilité |
+|---|---|
+| Tequila | Rich Presence testé en jeu durant la préparation de la 3.1.0, notamment argent, progression et vitesse. |
+| VODKA, LARP (dont GIMZZY / GIMMZY) | Testés en jeu sur les versions stables précédentes. Les configurations compatibles sont conservées. |
+| Nerr, SHADDER, Darner, VIctory, FoxHound, Ocean Drive, MiniXS, Ravana | Dossiers mods documentés pris en charge par le setup. Les données détaillées exigent un build et un chargeur compatibles. Tests en jeu individuels à compléter. |
+| Americas Launcher, Project ReVIve, Tequesta, NVIctory, Port Gellhorn, Sixth Star, VictoryX, MiniVI, VIvidia, VIctibard, Kestrel, Linkoarts, Sixmoon, Vesper, Jaxe et autres | Détectables ou sélectionnables manuellement. Le chargeur de mods doit être reconnu avant l’installation du module. |
+
+Les chemins personnalisés sont acceptés. Les autres builds détectés peuvent afficher une présence générale. Consulte le [guide des lanceurs](docs/LAUNCHERS.md).
 
 ## Désinstallation
 
@@ -53,13 +76,3 @@ Le module fourni cible le build 1.0.2.1 avec un chargeur ViceHook compatible. La
 [MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Détection des véhicules](docs/VEHICLES.md) · [Recherche sur les activités](docs/ACTIVITIES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
 
 Projet communautaire indépendant de Rockstar Games et Discord.
-
-## Personnalise ton affichage
-
-Choisis les informations visibles sur ton profil. Les cases sont enregistrées automatiquement et un bouton rétablit les paramètres d’origine.
-
-| Activé par défaut | Facultatif, décoché par défaut |
-|---|---|
-| Quartier et ville, type de véhicule, portrait, missions, étoiles, activité, heure, météo et chronomètre | Endroit, nom du personnage, modèle du véhicule, argent (liquide, banque et transporté), progression sauvegardée et vitesse |
-
-Chaque information peut être choisie séparément et les deux lignes peuvent être personnalisées. Le logiciel ne se lance plus automatiquement au démarrage de Windows. [Sources des données et limites](docs/OPTIONAL-DATA.md) · [Compatibilité des lanceurs](docs/LAUNCHERS.md) · [Sécurité et signalements antivirus](SECURITY.md).

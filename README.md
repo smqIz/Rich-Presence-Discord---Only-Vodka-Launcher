@@ -20,12 +20,35 @@ The download always points to the latest public MSI. You don't need a Discord de
 
 Examples only. Discord controls wrapping and refresh timing. The corner portrait identifies Jason or Lucia.
 
+## Make it yours
+
+Choose exactly which game information your friends see. All choices save automatically with a restore-defaults button.
+
+| Enabled by default | Optional, off by default |
+|---|---|
+| District and city, vehicle type, character portrait, missions, wanted stars, activity, game clock, weather and session timer | Place, character name, vehicle model, money (cash, bank and carried), saved completion and vehicle speed |
+
+Use the separate checkbox for each item or arrange your own two lines. Windows sign-in does not start the app automatically. [Data sources and limitations](docs/OPTIONAL-DATA.md) · [Launcher compatibility](docs/LAUNCHERS.md) · [Security and antivirus reporting](SECURITY.md).
+
 ## Installation
 
 1. Close the game. Install the MSI on Windows x64 with WebView2 Runtime and .NET Framework 4.8.
 2. Open Discord desktop and enable activity sharing. Start **GTA VI Discord Presence** from the desktop.
 3. Choose a detected launcher or browse to its executable or folder. A single compatible launcher can be selected automatically. Then start the game normally.
 4. To switch launchers later, use **Configure another launcher** in the app.
+
+## Launchers and builds
+
+**Windows x64 · Detailed telemetry on the 1.0.2.1 game build with a compatible ViceHook loader.**
+
+| Launcher / layer | Compatibility status |
+|---|---|
+| Tequila | Live-tested Rich Presence in 3.1.0 development, including money, saved progression and vehicle speed. |
+| VODKA, LARP (including GIMZZY / GIMMZY) | Live-tested with earlier stable versions; existing compatible configuration retained. |
+| Nerr, SHADDER, Darner, VIctory, FoxHound, Ocean Drive, MiniXS, Ravana | Documented mod-loading layouts supported by the installer. Detailed game data requires the supported build and loader; individual live checks are pending. |
+| Americas Launcher, Project ReVIve, Tequesta, NVIctory, Port Gellhorn, Sixth Star, VictoryX, MiniVI, VIvidia, VIctibard, Kestrel, Linkoarts, Sixmoon, Vesper, Jaxe and other discovered runners | Discoverable or manually selectable; compatible mod loading must be verified before installing the game module. |
+
+Custom installation paths are supported. Other game builds can use basic presence when detected. See the [launcher guide](docs/LAUNCHERS.md) for layouts and prerequisites.
 
 ## Uninstall
 
@@ -35,12 +58,12 @@ Run **Uninstall Discord Presence** from the Start menu or use `DiscordPresence-U
 
 | Signal | What appears |
 |---|---|
-| Position | Estimated district and city, indoors or outdoors. Street names and repeated city names are omitted where recognized. |
+| Position | Estimated district and city, indoors or outdoors. District and city are separate default options. The optional Place field uses the same named-location lookup as the app. |
 | Activity | Walking and recognized vehicle types have a compact icon and label, including car, motorcycle, bicycle, quad, helicopter, airplane and boat. Swimming is displayed as 🏊 Swimming. Unknown categories use a generic vehicle label. |
 | Character | Jason or Lucia in the corner portrait when the supplied character is recognized. |
 | Wanted level | Up to six wanted levels. Levels 5 and 6 use `5★` and `6★` in the automatic card. |
 | Mission | A recognized title when the module reports an active mission. A nearby marker is insufficient. |
-| Time | The game clock and the Discord session timer are separate. Sun and moon indicate time of day. |
+| Time | The game clock and the Discord session timer are separate. Compact icons represent recognized weather, with the original time-of-day fallback. |
 | Pause | Loading or menu when reported. Some loaders only provide input events and can miss transitions. |
 | Weather and session | Displayed when provided by a compatible source. |
 
@@ -55,13 +78,3 @@ The bundled module targets build 1.0.2.1 with a compatible ViceHook loader. Dete
 [MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Vehicle recognition](docs/VEHICLES.md) · [Activity research and provider contract](docs/ACTIVITIES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
 
 Unofficial community project, independent of Rockstar Games and Discord.
-
-## Make it yours
-
-Choose exactly which game information your friends see. All choices save automatically with a restore-defaults button.
-
-| Enabled by default | Optional, off by default |
-|---|---|
-| District and city, vehicle type, character portrait, missions, wanted stars, activity, game clock, weather and session timer | Place, character name, vehicle model, money (cash, bank and carried), saved completion and vehicle speed |
-
-Use the separate checkbox for each item or arrange your own two lines. Windows sign-in does not start the app automatically. [Data sources and limitations](docs/OPTIONAL-DATA.md) · [Launcher compatibility](docs/LAUNCHERS.md) · [Security and antivirus reporting](SECURITY.md).
