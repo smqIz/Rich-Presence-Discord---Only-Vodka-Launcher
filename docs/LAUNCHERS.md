@@ -6,6 +6,8 @@ The desktop app runs independently of the launcher. It checks the registered fol
 
 Some documented layouts differ. Nerr can use `runtime/mods`, SHADDER can use `engine/mods`, and Darner can use `DARNER_HOME/mods` or its local application data folder. The installer checks these locations when applicable. Custom layouts can require selecting the actual `mods` folder.
 
+Tequila loads native mods from `mods` beside its engine executable. The installer recognizes both `tequila.exe` and `tequila-launcher.exe`, and can resolve a separate engine path from the launcher's `paths.larpExe` configuration. Ocean Drive and MiniXS use their documented local application data layouts. If mods are disabled in a launcher, enable them there and restart the game.
+
 Le setup recherche les processus, raccourcis Windows, applications installées et dossiers habituels de lanceurs portables. La fenêtre indique les noms, la compatibilité et le chemin complet. Choisissez un lanceur compatible, son exécutable ou son dossier, ou actualisez la détection. Le choix précédent et les installations déjà configurées sont conservés. Un lanceur inconnu nécessite un ViceHook compatible ou une disposition de chargement documentée. Certains lanceurs utilisent un emplacement particulier, notamment Nerr, SHADDER et Darner.
 
 L’application sélectionne le flux le plus récent parmi les dossiers enregistrés. La présence est effacée lorsque le jeu n’est plus détecté.
@@ -27,4 +29,6 @@ and [loader documentation](https://github.com/0x000NULL/vicehook/blob/main/loade
 Le setup inclut ViceHook 0.19.0 et vérifie les dossiers habituels ainsi que les
 variables d’environnement des lanceurs. Pour GIMZZY détecté avec larp.exe,
 il ajoute le chargeur officiel si aucun fichier ne prend sa place.
-Les chargeurs existants et les versions inconnues sont conservés.
+Les chargeurs existants et les versions inconnues sont conservés. Tequila est détecté via son exécutable ou la configuration de son lanceur, y compris avec un dossier moteur personnalisé. Ocean Drive, MiniXS et SHADDER utilisent leurs chemins de mods documentés. Les mods doivent être activés dans le lanceur.
+
+[Tequila mod loading documentation](https://github.com/recompdev/tequila/blob/v0.5.0/docs/mods.md)

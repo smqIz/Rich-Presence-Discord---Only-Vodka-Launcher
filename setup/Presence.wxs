@@ -38,6 +38,10 @@
             <Component Id="ViseLicenseComponent" Guid="B7D1E6C5-8F23-4B0A-9C61-20418A67D3F2" Win64="yes">
               <File Id="ViseLicenseFile" Source="$(var.StageDir)\payload\VISE-LICENSE.txt" />
               <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="ViseLicense" Type="integer" Value="1" KeyPath="yes" /></Component>
+            <Component Id="VehicleLicenseComponent" Guid="99779BCB-161B-4336-97BD-0AEF73999C94" Win64="yes">
+              <File Id="VehicleLicenseFile" Source="$(var.StageDir)\payload\VehicleData-LICENSE.txt" />
+              <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="VehicleLicense" Type="integer" Value="1" KeyPath="yes" />
+            </Component>
             <Component Id="NoticeComponent" Guid="0F5FCA8A-53D2-4E14-BF2F-92551FAE3AE2" Win64="yes">
               <File Id="NoticeFile" Source="$(var.StageDir)\payload\ViceHook-NOTICE.md" />
             <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Notice" Type="integer" Value="1" KeyPath="yes" /></Component>
@@ -70,6 +74,7 @@
       <ComponentRef Id="AppComponent" /><ComponentRef Id="ManagerComponent" />
       <ComponentRef Id="ModuleComponent" /><ComponentRef Id="HookComponent" /><ComponentRef Id="LoaderComponent" />
       <ComponentRef Id="ViseLicenseComponent" /><ComponentRef Id="LicenseComponent" /><ComponentRef Id="NoticeComponent" />
+      <ComponentRef Id="VehicleLicenseComponent" />
       <ComponentRef Id="DesktopShortcut" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="StartupShortcut" />
     </Feature>
     <CustomAction Id="FirstRun" FileKey="ManagerFile" ExeCommand="--msi-first-run" Execute="immediate" Return="asyncNoWait" />

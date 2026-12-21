@@ -13,6 +13,10 @@ $batch = Join-Path $build 'compile-module.cmd'
 @echo off
 call "$vc" >nul
 if errorlevel 1 exit /b 1
+cl /nologo /MT /O2 /EHsc /std:c++17 /utf-8 "$root\game-module\test_vehicle_identities.cpp" /Fo"$build\test_vehicle_identities.obj" /Fe"$build\test_vehicle_identities.exe"
+if errorlevel 1 exit /b 1
+"$build\test_vehicle_identities.exe"
+if errorlevel 1 exit /b 1
 cl /nologo /LD /MT /O2 /EHsc /std:c++17 /utf-8 /I"$sdkRoot\inc" "$root\game-module\presence_data.cpp" /Fo"$build\presence_data.obj" /Fe"$build\DiscordPresenceData.asi" /link /IMPLIB:"$build\DiscordPresenceData.lib" "$sdkRoot\lib\ViceHook.lib"
 exit /b %errorlevel%
 "@ | Set-Content -LiteralPath $batch -Encoding ASCII

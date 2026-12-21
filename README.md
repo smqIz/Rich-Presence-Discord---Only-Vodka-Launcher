@@ -22,19 +22,18 @@ Examples only. Discord controls wrapping and refresh timing. The corner portrait
 
 1. Close the game. Install the MSI on Windows x64 with WebView2 Runtime and .NET Framework 4.8.
 2. Open Discord desktop and enable activity sharing. Start **GTA VI Discord Presence** from the desktop.
-3. Choose a ready launcher from the detected list. If it is missing, browse to its executable or folder, then start the game normally.
+3. Choose a detected launcher or browse to its executable or folder. A single compatible launcher can be selected automatically. Then start the game normally.
 4. To switch launchers later, use **Configure another launcher** in the app.
 
 ## What the game can report
 
 | Signal | What appears |
 |---|---|
-| Position | Estimated district and city where coverage allows. No street in the default layout. |
-| Activity | Walking, swimming or vehicle category. Unknown models can show a generic vehicle label. |
+| Position | Estimated district and city, indoors or outdoors. Street names and repeated city names are omitted where recognized. |
+| Activity | Walking, swimming, car, motorcycle, bicycle, quad, helicopter, airplane, boat and other supported vehicle types. Unknown categories use a generic vehicle label. |
 | Character | Jason or Lucia in the corner portrait when the supplied character is recognized. |
 | Wanted level | Up to six stars as reported by the provider. |
 | Mission | A recognized title when the module reports an active mission. A nearby marker is insufficient. |
-| Interior | Confirmed entry and a known name hash or unique interior origin can identify a venue using the separately downloaded catalogue. On exit, the district and city return. Unknown names use a generic interior label. |
 | Time | The game clock and the Discord session timer are separate. Sun and moon indicate time of day. |
 | Pause | Loading or menu when reported. Some loaders only provide input events and can miss transitions. |
 | Weather and session | Displayed when provided by a compatible source. |
@@ -47,6 +46,6 @@ The bundled module targets build 1.0.2.1 with a compatible ViceHook loader. Dete
 
 ## Credits
 
-[MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
+[MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Vehicle recognition](docs/VEHICLES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
 
 Unofficial community project, independent of Rockstar Games and Discord.

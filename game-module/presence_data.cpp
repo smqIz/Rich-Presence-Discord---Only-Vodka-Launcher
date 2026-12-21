@@ -7,6 +7,7 @@
 #include <cstdarg>
 #include "../src/game_language.h"
 #include "../src/vehicle_classes.h"
+#include "vehicle_identities.h"
 
 static wchar_t destination[MAX_PATH];
 static const char *current_language = nullptr;
@@ -63,31 +64,19 @@ static const char *character_name() {
     if (character == 0xD058819Fu) return "Lucia";
     return nullptr;
 }
-static const char *vehicle_mode(Hash model) {
-    if (VEHICLE::IS_THIS_MODEL_A_BOAT(model)) return "boat";
-    if (model == model_hash("maverick") || model == model_hash("buzzard")) return "helicopter";
-    if (model == model_hash("bati")) return "motorcycle";
-    if (model == model_hash("sultan") || model == model_hash("adder") ||
-        model == model_hash("banshee") || model == model_hash("comet")) return "driving";
-    return "vehicle";
-}
-static const char *classify_vehicle(Vehicle vehicle, Hash model) {
+static const char *classify_vehicle(Vehicle vehicle, uint64_t model) {
     constexpr uint64_t class_native = 0x29439776AAA00A62ull;
     static const bool class_available = nativeExists(class_native);
     if (class_available) {
         const char *mode = presence_vehicle_class_mode(vh::invoke<int>(class_native, vehicle));
         if (mode) return mode;
     }
-    return vehicle_mode(model);
+    constexpr uint64_t boat_native = 0xA48BC4EA86630383ull;
+    static const bool boat_available = nativeExists(boat_native);
+    if (model && boat_available && vh::invoke<BOOL>(boat_native, model)) return "boat";
+    return "vehicle";
 }
-static const char *vehicle_name(Hash model) {
-    struct Name { const char *model; const char *label; };
-    static const Name known[] = {{"sultan", "Sultan"}, {"adder", "Adder"},
-        {"banshee", "Banshee"}, {"comet", "Comet"}, {"bati", "Bati"},
-        {"buzzard", "Buzzard"}, {"dinghy", "Dinghy"}, {"maverick", "Maverick"}};
-    for (const Name &n : known) if (model == model_hash(n.model)) return n.label;
-    return nullptr;
-}
+
 // Some builds do not expose the GTA V pause native. In that case track
 // the game's pause key and controller Start through ViceHook's input API.
 using PauseKeyHandler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL);
@@ -147,36 +136,6 @@ static void publish_loading() { publish_menu("loading"); }
 static int read_wanted_level(Ped player) { 
     return PLAYER::GET_PLAYER_WANTED_LEVEL(player);
 }
-static int player_interior(Ped player) {
-    constexpr uint64_t from_entity = 0xA89B909E4BE89767ull;
-    constexpr uint64_t valid_interior = 0xA6086093FE83E4CEull;
-    static const bool available = nativeExists(from_entity) && nativeExists(valid_interior);
-    if (!available) return 0;
-    int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(player);
-    return interior != 0 && INTERIOR::IS_VALID_INTERIOR(interior) ? interior : 0;
-}
-static Hash interior_name_hash(int interior, Vector3 &origin) {
-    static int previous = 0;
-    static Hash hash = 0;
-    static Vector3 cached_origin = {};
-    constexpr uint64_t native = 0xC3D4FD797BAE1782ull;
-    static const bool available = nativeExists(native);
-    if (interior != previous) {
-        previous = interior;
-        hash = 0;
-        cached_origin = {};
-        if (interior && available) {
-            alignas(16) Vector3 position = {};
-            Any returned_hash = 0;
-            INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH(
-                interior, reinterpret_cast<Any>(&position), reinterpret_cast<Any>(&returned_hash));
-            hash = static_cast<Hash>(returned_hash);
-            cached_origin = position;
-        }
-    }
-    origin = cached_origin;
-    return hash;
-}
 // A controller Back press, a submenu or a missed key-up can desynchronize
 // the input fallback. Only override inferred pause after sustained motion.
 static bool still_paused(bool paused) {
@@ -226,20 +185,24 @@ static void publish(bool paused) {
     bool on_mission = false;
     const char *mission = mission_reader::current(on_mission);
     const char *mode = nullptr;
-    const char *vehicle = nullptr;
     Vehicle car = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
     if (car.valid()) {
-        Hash model = ENTITY::GET_ENTITY_MODEL(car);
-        vehicle = vehicle_name(model);
-        // Prefer the vehicle class, then the bike native and model fallback.
+        // GTA VI returns a 64-bit model key. The SDK's Hash wrapper truncates it.
+        constexpr uint64_t model_native = 0x6DEF2C9A2589560Cull;
+        static const bool model_available = nativeExists(model_native);
+        uint64_t model = model_available ? vh::invoke<uint64_t>(model_native, car) : 0;
+        const VehicleIdentity *identity = vehicle_identity(model);
+        // Prefer an exact model match; use available natives for unknown keys.
         constexpr uint64_t bike_native = 0x94C74948338D2A83ull;
         static const bool bike_available = nativeExists(bike_native);
-        mode = classify_vehicle(car, model);
+        mode = identity && identity->mode[0] ? identity->mode : classify_vehicle(car, model);
         if (!strcmp(mode, "vehicle") && bike_available && PED::IS_PED_ON_ANY_BIKE(player))
             mode = "bike";
     } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
         mode = "swimming";
-    } else if (PED::IS_PED_ON_FOOT(player)) { mode = "on_foot"; }
+    } else {
+        if (PED::IS_PED_ON_FOOT(player)) mode = "on_foot";
+    }
     // Keep the actual movement mode when no confirmed title is available.
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     int wanted = read_wanted_level(player);
@@ -248,7 +211,6 @@ static void publish(bool paused) {
     bool comma = false;
     if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
     if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }
-    if (vehicle) { if (!append_json(json, sizeof json, "%s\"vehicle\":\"%s\"", comma ? "," : "", vehicle)) return; comma = true; }
     if (on_mission && !mission) {
         if (!append_json(json, sizeof json, "%s\"mission_active\":true", comma ? "," : "")) return;
         comma = true;
@@ -258,21 +220,6 @@ static void publish(bool paused) {
     if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60)
         if (!append_json(json, sizeof json, "%s\"clock\":\"%02d:%02d\"", comma ? "," : "", hour, minute)) return;
     if (!append_json(json, sizeof json, "}")) return;
-    /* A valid handle confirms entry. Resolve its stable name hash only on
-       transitions and let the desktop process perform the catalogue lookup. */
-    int interior = player_interior(player);
-    Vector3 origin = {};
-    Hash hash = interior_name_hash(interior, origin);
-    if (interior) {
-        if (!append_json(json, sizeof json, ",\"location\":{\"interior\":\"interior\"")) return;
-        if (hash && !append_json(json, sizeof json, ",\"interior_hash\":\"0x%08lX\"", (unsigned long)hash)) return;
-        if (hash && std::isfinite(origin.x) && std::isfinite(origin.y) && std::isfinite(origin.z) &&
-            (origin.x != 0 || origin.y != 0 || origin.z != 0)) {
-            if (!append_json(json, sizeof json, ",\"interior_origin\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f}",
-                             origin.x, origin.y, origin.z)) return;
-        }
-        if (!append_json(json, sizeof json, "}")) return;
-    }
     if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;
     if (append_json(json, sizeof json, "}")) write_status(json);
 }

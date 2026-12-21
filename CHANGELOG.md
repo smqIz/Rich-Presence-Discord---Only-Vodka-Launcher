@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.1 · Vehicle types and launcher compatibility
+
+- Recognize 329 full-width vehicle keys and 327 known vehicle categories. Use compact localized category labels, with generic fallback and no model names.
+- Keep district and city indoors and outdoors. Resolve hierarchical map descriptions from the last non-duplicate non-street area and remove duplicate city names, including Washington Beach and Little Cuba cases.
+- Recognize Tequila's portable and custom configured engine paths and detect more launcher families. Improve selection of custom folders and documented loader locations.
+- Migrate recognized legacy presence modules and preserve unknown files.
+- Preserve the existing menu, mission, portrait, wanted, clock, session, language and update handling. Gym exercises were investigated live but the signal was not reliable and is deferred.
+- Verify the packaged Windows installer, native and desktop tests, and launcher selection fixtures through the Windows workflow.
+
 ## 3.0.0 · Major update
 
 ### Discord activity

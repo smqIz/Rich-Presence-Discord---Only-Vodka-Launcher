@@ -18,6 +18,31 @@ int main(void) {
     assert(!strcmp(presence_vehicle_class_mode(15), "helicopter"));
     assert(!strcmp(presence_vehicle_class_mode(16), "plane"));
     assert(!presence_vehicle_class_mode(-1) && !presence_vehicle_class_mode(99));
+    select_language(L"fr");
+    assert(!wcscmp(vehicle_type_label(L"driving"), L"En voiture"));
+    assert(!wcscmp(vehicle_type_label(L"motorcycle"), L"À moto"));
+    assert(!wcscmp(vehicle_type_label(L"helicopter"), L"En hélicoptère"));
+    assert(!wcscmp(vehicle_type_label(L"plane"), L"En avion"));
+    assert(!wcscmp(vehicle_type_label(L"boat"), L"En bateau"));
+    assert(!vehicle_type_label(L"on_foot"));
+    {
+        const wchar_t *area = L"Y Vice Beach, Washington Beach, Vice Beach";
+        wchar_t district[100] = L"";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Washington Beach"));
+        area = L"Little Cuba, Vice City";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Little Cuba"));
+        area = L"Little Cuba, Vice City, Vice City";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Little Cuba"));
+        area = L"Crosstown, Catalan Blvd, Vice City";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Crosstown"));
+        area = L"Cicada Ave, Hamlet";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!district[0]);
+    }
     assert(!presence_update_due(1000, 1000, 1, 0, 1));
     assert(presence_update_due(3000, 1000, 0, 0, 1));
     assert(!presence_update_due(1000, 1000, 1, 0, 0));
@@ -216,9 +241,6 @@ int main(void) {
     assert(!wcsstr(state, L"Playing as"));
     assert(!wcsstr(state, L"Jason"));
     assert(activity_text < stars_text && stars_text < clock_text);
-    assert(interior_context(L"Store interior", L"Harbor Shop") == translate(L"En boutique"));
-    assert(!wcscmp(interior_context(L"Garage interior", L""), L"In garage"));
-    assert(!interior_context(L"", L"Harbor Shop"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *broad_location = "{\"location\":{\"city\":\"Vice City\",\"region\":\"Coastal Region\","
         "\"state\":\"Leonida\",\"district\":\"Little Cuba\",\"street\":\"Example Street\"},"
@@ -288,7 +310,7 @@ int main(void) {
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\",\"wanted\":3}}";
     fwrite(resumed, 1, strlen(resumed), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
-    assert(!wcsstr(state, L"Test interior") && wcsstr(details, L"Test interior") &&
+    assert(!wcsstr(state, L"Test interior") && !wcsstr(details, L"Test interior") &&
            !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *menu = "{\"activity\":\"main_menu\"}";
@@ -334,7 +356,7 @@ int main(void) {
     assert(!wcscmp(feed.wanted, L"4"));
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Harbor Run") && !wcsstr(state, L"Lucia") && wcsstr(state, L"★★★★"));
-    assert(wcsstr(state, L"19:05") && wcsstr(state, L"Dinghy"));
+    assert(wcsstr(state, L"19:05") && !wcsstr(state, L"Dinghy"));
     set_preferences(PREF_CHARACTER | PREF_STARS, 1, L"Test");
     set_templates(L"{character} · {stars}", L"{vehicle}");
     compose_display(L"Leonida", details, 256, state, 256);
@@ -368,39 +390,13 @@ int main(void) {
     assert(!wcsstr(coordinates, L"Z"));
     assert(feed.health == FEED_READY);
     {
-        wchar_t catalogue_path[MAX_PATH], saved_config[MAX_PATH];
-        wcscpy_s(saved_config, MAX_PATH, config);
-        assert(GetFullPathNameW(L"interior-names-v2.tsv", MAX_PATH, catalogue_path, NULL));
-        assert(GetFullPathNameW(L"test-presence.ini", MAX_PATH, config, NULL));
-        FILE *catalogue = NULL;
-        assert(!_wfopen_s(&catalogue, catalogue_path, L"wt, ccs=UNICODE") && catalogue);
-        fputws(L"0x12345678\tTest Arms Store\t100\t200\t5\n", catalogue);
-        fputws(L"0x22345678\tOther Store\t300\t400\t5\n", catalogue);
-        fputws(L"0x32345678\tAmbiguous Store\t300\t400\t5\n", catalogue);
-        fclose(catalogue);
-        wchar_t name[100];
-        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 100.5, 200, 5, name, 100);
-        assert(!wcscmp(name, L"Test Arms Store"));
-        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 300, 400, 5, name, 100);
-        assert(!name[0]);
-        interior_name_from_file(catalogue_path, L"0xABCDEF01", 1, 103, 200, 5, name, 100);
-        assert(!name[0]);
         assert(!_wfopen_s(&f, path, L"wb") && f);
-        const char *inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"interior\",\"interior_hash\":\"0x12345678\"},\"activity\":{\"mode\":\"on_foot\",\"wanted\":2}}";
+        const char *inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"Test Gym\",\"venue\":\"Test Gym\"},\"activity\":{\"mode\":\"on_foot\",\"clock\":\"14:27\",\"wanted\":2}}";
         fwrite(inside, 1, strlen(inside), f); fclose(f);
         load_game_feed(&feed);
-        assert(!wcscmp(feed.venue, L"Test Arms Store"));
         compose_snapshot(&feed, L"", details, 256, state, 256);
-        assert(!wcscmp(details, L"Test Arms Store") && wcsstr(state, L"★★"));
-        assert(!_wfopen_s(&f, path, L"wb") && f);
-        const char *outside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mode\":\"on_foot\",\"wanted\":2}}";
-        fwrite(outside, 1, strlen(outside), f); fclose(f);
-        load_game_feed(&feed);
-        compose_snapshot(&feed, L"", details, 256, state, 256);
-        assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"★★"));
-        assert(!feed.interior[0] && !feed.venue[0]);
-        DeleteFileW(catalogue_path);
-        wcscpy_s(config, MAX_PATH, saved_config);
+        assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"14:27") && wcsstr(state, L"★★") && wcsstr(state, L"À pied"));
+        assert(!wcsstr(details,L"Test Gym") && !wcsstr(state,L"Test Gym"));
     }
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char mission_sample[] = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mission_active\":true,\"mode\":\"on_foot\"}}";

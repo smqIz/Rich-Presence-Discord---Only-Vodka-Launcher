@@ -72,7 +72,11 @@ static int launcher_process_name(const wchar_t *name) {
            contains_title(name, L"gimzzy") || contains_title(name, L"oceandrive") ||
            contains_title(name, L"vodka") || contains_title(name, L"nerr") ||
            contains_title(name, L"shadder") || contains_title(name, L"bandaid") ||
-           contains_title(name, L"minixs") || contains_title(name, L"foxhound");
+           contains_title(name, L"minixs") || contains_title(name, L"foxhound") ||
+           contains_title(name, L"tequila") || contains_title(name, L"kestrel") ||
+           contains_title(name, L"linkoarts") || contains_title(name, L"sixmoon") ||
+           contains_title(name, L"revive") || contains_title(name, L"ravana") ||
+           contains_title(name, L"vesper") || contains_title(name, L"jaxe") || contains_title(name, L"americas");
 }
 typedef struct { DWORD pid; int found; } GameWindowCheck;
 /* Some launchers render the game in their own process and append performance
@@ -470,23 +474,43 @@ static int generic_vehicle_name(const wchar_t *name) {
            !_wcsicmp(name, L"véhicule") || !_wcsicmp(name, L"unknown") ||
            !_wcsicmp(name, L"vehicle unknown");
 }
+static const wchar_t *vehicle_type_label(const wchar_t *value) {
+    struct VehicleTypeLabel { const wchar_t *mode, *alias, *fr, *en, *translated; };
+    static const struct VehicleTypeLabel types[] = {
+        {L"driving", L"car", L"En voiture", L"In a car", L"🚗 Conduite"},
+        {L"motorcycle", L"bike", L"À moto", L"On a motorcycle", L"🏍️ Moto"},
+        {L"bicycle", L"cycling", L"À vélo", L"On a bicycle", L"Balade à deux roues"},
+        {L"quad", L"", L"En quad", L"On a quad", L"🚗 Quad"},
+        {L"helicopter", L"", L"En hélicoptère", L"In a helicopter", L"🚁 Vol en hélicoptère"},
+        {L"plane", L"flying", L"En avion", L"In a plane", L"✈️ Vol"},
+        {L"boat", L"sailing", L"En bateau", L"On a boat", L"🚤 Navigation"},
+        {L"canoe", L"", L"En canoë", L"In a canoe", L"🛶 Canoë"},
+        {L"blimp", L"", L"En dirigeable", L"In a blimp", L"🎈 Vol en dirigeable"},
+        {L"vehicle", L"", L"En véhicule", L"In a vehicle", L"À bord d’un véhicule"}
+    };
+    if (!_wcsicmp(value, L"train")) {
+        static const wchar_t *labels[25] = {L"En train",L"On a train",L"Im Zug",L"En tren",L"In treno",L"De trem",L"Pociągiem",L"В поезде",L"У потязі",L"電車で移動",L"기차로 이동",L"乘火车",L"乘火車",L"Trende",L"In de trein",L"I tåg",L"I tog",L"Junassa",L"Ve vlaku",L"Vonaton",L"Cu trenul",L"Đi tàu",L"في القطار",L"ट्रेन में",L"En tren"};
+        return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+    }
+    if (!value[0]) return NULL;
+    for (size_t i = 0; i < sizeof types / sizeof types[0]; ++i) {
+        if (!_wcsicmp(value, types[i].mode) || (types[i].alias[0] && !_wcsicmp(value, types[i].alias))) {
+            if (language_index == 0) return types[i].fr;
+            if (language_index == 1) return types[i].en;
+            return translate(types[i].translated);
+        }
+    }
+    return NULL;
+}
 static const wchar_t *activity_label(const wchar_t *value) {
+    const wchar_t *type = vehicle_type_label(value);
+    if (type) return type;
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
     if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
           !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam") ||
           !_wcsicmp(value, L"Exploring on foot") || !_wcsicmp(value, L"Exploration à pied")) return translate(L"🚶 Exploration à pied");
-    if (!_wcsicmp(value, L"driving") || !_wcsicmp(value, L"car")) return translate(L"🚗 Conduite");
-    if (!_wcsicmp(value, L"bike") || !_wcsicmp(value, L"motorcycle")) return translate(L"🏍️ Moto");
-    if (!_wcsicmp(value, L"quad")) return translate(L"🚗 Quad");
-    if (!_wcsicmp(value, L"flying") || !_wcsicmp(value, L"plane")) return translate(L"✈️ Vol");
-    if (!_wcsicmp(value, L"helicopter")) return translate(L"🚁 Vol en hélicoptère");
-    if (!_wcsicmp(value, L"blimp")) return translate(L"🎈 Vol en dirigeable");
-    if (!_wcsicmp(value, L"sailing") || !_wcsicmp(value, L"boat")) return translate(L"🚤 Navigation");
-    if (!_wcsicmp(value, L"canoe")) return translate(L"🛶 Canoë");
     if (!_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater")) return translate(L"Natation");
-    if (!_wcsicmp(value, L"motorcycle") || !_wcsicmp(value, L"bicycle") ||
-        !_wcsicmp(value, L"cycling")) return translate(L"Balade à deux roues");
     if (!_wcsicmp(value, L"parachuting")) return translate(L"Parachutisme");
     if (!_wcsicmp(value, L"passenger")) return translate(L"Passager");
     if (!_wcsicmp(value, L"cutscene")) return translate(L"Cinématique");
@@ -497,9 +521,7 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"aircraft")) return translate(L"✈️ Vol");
     if (!_wcsicmp(value, L"watercraft")) return translate(L"🚤 Navigation");
     if (!_wcsicmp(value, L"walking")) return translate(L"🚶 Exploration à pied");
-    if (!_wcsicmp(value, L"interior")) return translate(L"À l’intérieur");
-    if (!_wcsicmp(value, L"vehicle")) return translate(L"À bord d’un véhicule");
-    if (!_wcsicmp(value, L"helicopter")) return L"Vol en hélicoptère";
+    if (!_wcsicmp(value, L"interior")) return L"";
     return value;
 }
 static const wchar_t *short_foot_label(void) {
@@ -518,29 +540,6 @@ static const wchar_t *car_short_label(void) {
 static const wchar_t *vehicle_short_label(void) {
     static const wchar_t *labels[25] = {L"En véhicule",L"In vehicle",L"Im Fahrzeug",L"En vehículo",L"Su un veicolo",L"Em veículo",L"W pojeździe",L"В транспорте",L"У транспорті",L"乗り物で移動",L"차량으로 이동",L"乘车",L"乘車",L"Araçta",L"In voertuig",L"I fordon",L"I køretøj",L"Ajoneuvossa",L"Ve vozidle",L"Járműben",L"În vehicul",L"Trong xe",L"في مركبة",L"वाहन में",L"En vehículo"};
     return localized_short_label(labels);
-}
-static int contains_place_word(const wchar_t *text, const wchar_t *word) {
-    size_t n = wcslen(word);
-    for (; *text; ++text) if (!_wcsnicmp(text, word, n)) return 1;
-    return 0;
-}
-static const wchar_t *interior_context(const wchar_t *interior, const wchar_t *venue) {
-    if (!interior[0]) return NULL;
-    if (contains_place_word(interior, L"garage") || contains_place_word(venue, L"garage")) {
-        static const wchar_t *labels[25] = {
-            L"Au garage", L"In garage", L"In der Garage", L"En el garaje", L"In garage",
-            L"Na garagem", L"W garażu", L"В гараже", L"У гаражі", L"ガレージ内",
-            L"차고 안", L"在车库", L"在車庫", L"Garajda", L"In garage",
-            L"I garaget", L"I garagen", L"Tallissa", L"V garáži", L"Garázsban",
-            L"În garaj", L"Trong ga ra", L"في المرآب", L"गैरेज में", L"En el garaje"
-        };
-        return localized_short_label(labels);
-    }
-    const wchar_t *words[] = {L"store", L"shop", L"boutique", L"magasin", L"supermarket"};
-    for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i)
-        if (contains_place_word(interior, words[i]) || contains_place_word(venue, words[i]))
-            return translate(L"En boutique");
-    return translate(L"À l’intérieur");
 }
 /* Keep long names readable across Discord's two text lines. Discord may
    still shorten them on narrow clients. */
@@ -648,6 +647,34 @@ static void first_area_part(wchar_t *name) {
     if (comma) *comma = 0;
     trim_area_name(name);
 }
+static int area_is_street(const wchar_t *name) {
+    static const wchar_t *suffixes[] = {L" St", L" Rd", L" Dr", L" Ave", L" Blvd", L" Ln", L" Way", L" Hwy", L" Ct"};
+    size_t length = wcslen(name);
+    for (size_t i = 0; i < sizeof suffixes / sizeof suffixes[0]; ++i) {
+        size_t suffix = wcslen(suffixes[i]);
+        if (length > suffix && !_wcsicmp(name + length - suffix, suffixes[i])) return 1;
+    }
+    return 0;
+}
+static void district_from_area(const wchar_t *area, const wchar_t *last_comma, wchar_t *district) {
+    wchar_t city[100];
+    wcsncpy_s(city, 100, last_comma + 1, _TRUNCATE);
+    trim_area_name(city);
+    const wchar_t *end = last_comma;
+    do {
+        const wchar_t *start = end;
+        while (start > area && start[-1] != L',') --start;
+        size_t count = (size_t)(end - start);
+        if (count < 100) {
+            wcsncpy_s(district, 100, start, count);
+            trim_area_name(district);
+            if (district[0] && _wcsicmp(district, city) && _wcsicmp(district, L"Leonida") && !area_is_street(district)) return;
+        }
+        if (start == area) break;
+        end = start - 1;
+    } while (end > area);
+    district[0] = 0;
+}
 static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc, wchar_t *place_out) {
     presence_location[0] = 0;
@@ -678,20 +705,19 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     GetSystemTimeAsFileTime(&current_time);
     current.LowPart = current_time.dwLowDateTime; current.HighPart = current_time.dwHighDateTime;
     int motion = update_motion(&motion_tracker, &feed, current.QuadPart);
-    wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100];
+    wchar_t region[100], city[100], district[100], street[100];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100];
     field(L"location", L"region", region, 100); field(L"location", L"city", city, 100);
     field(L"location", L"district", district, 100); field(L"location", L"street", street, 100);
-    field(L"location", L"venue", venue, 100); field(L"location", L"interior", interior, 100);
     field(L"activity", L"mode", activity, 100); field(L"activity", L"character", character, 100);
     field(L"activity", L"vehicle", vehicle, 100); field(L"activity", L"mission", mission, 100);
     field(L"activity", L"clock", clock, 100); field(L"activity", L"wanted", wanted, 100);
-    wchar_t *places[] = {region, city, district, street, venue, interior};
-    const wchar_t *received[] = {feed.region, feed.city, feed.district, feed.street, feed.venue, feed.interior};
-    for (int i = 0; i < 6; ++i)
+    wchar_t *places[] = {region, city, district, street};
+    const wchar_t *received[] = {feed.region, feed.city, feed.district, feed.street};
+    for (int i = 0; i < 4; ++i)
         if (received[i][0]) wcsncpy_s(places[i], 100, received[i], _TRUNCATE);
     /* Providers may include a localized proximity prefix in a place name. */
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 4; ++i) {
         for (int lang = 0; lang < 25; ++lang) {
             const wchar_t *prefix = activity_translations[lang][28];
             size_t n = wcslen(prefix);
@@ -731,11 +757,9 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     /* Area metadata may repeat the city in several comma-separated parts. */
     const Landmark *area_landmark = feed.positioned ? last_area_landmark : landmark;
     if (area_landmark && area_landmark->area[0]) {
-        const wchar_t *first_comma = wcschr(area_landmark->area, L',');
         const wchar_t *last_comma = wcsrchr(area_landmark->area, L',');
-        if (first_comma && last_comma) {
-            if (!district[0] && (size_t)(first_comma - area_landmark->area) < 100)
-                wcsncpy_s(district, 100, area_landmark->area, (size_t)(first_comma - area_landmark->area));
+        if (last_comma) {
+            if (!district[0]) district_from_area(area_landmark->area, last_comma, district);
             if (!city[0]) {
                 ++last_comma; while (*last_comma == L' ') ++last_comma;
                 wcsncpy_s(city, 100, last_comma, _TRUNCATE);
@@ -746,9 +770,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     wchar_t *city_tail = wcsrchr(city, L',');
     if (city_tail) {
-        wchar_t *first_comma = wcschr(city, L',');
-        if (!district[0] && first_comma && (size_t)(first_comma - city) < 100)
-            wcsncpy_s(district, 100, city, (size_t)(first_comma - city));
+        if (!district[0]) district_from_area(city, city_tail, district);
         ++city_tail; while (*city_tail == L' ') ++city_tail;
         memmove(city, city_tail, (wcslen(city_tail) + 1) * sizeof(wchar_t));
     }
@@ -774,20 +796,6 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
-    if ((prefs.flags & PREF_ACTIVITY) && interior[0]) {
-        /* An explicit interior report confirms entry. Prefer its venue name
-           over a generic category; never infer entry from a nearby map point. */
-        const wchar_t *context = interior_context(interior, venue);
-        int generic = !_wcsicmp(interior, L"interior") ||
-            !_wcsicmp(interior, L"store") || !_wcsicmp(interior, L"shop") ||
-            !_wcsicmp(interior, L"garage") || !_wcsicmp(interior, L"intérieur") ||
-            !_wcsicmp(interior, L"magasin") || !_wcsicmp(interior, L"boutique");
-        a = venue[0] ? venue : generic ? context : interior;
-    }
-
-    const wchar_t *v = (prefs.flags & PREF_VEHICLE) ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L"";
-    /* A generic vehicle type adds no information beside the activity label. */
-    if (generic_vehicle_name(v)) v = L"";
     const wchar_t *cl = (prefs.flags & PREF_TIME) ? (feed.clock[0] ? feed.clock : clock) : L"";
     const wchar_t *w = (prefs.flags & PREF_STARS) ? (feed.wanted[0] ? feed.wanted : wanted) : L"";
     wchar_t stars[7] = L"";
@@ -801,7 +809,6 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     wchar_t location[256];
     wcscpy_s(location, 256, details);
-    if (interior[0] && (prefs.flags & PREF_ACTIVITY) && !m[0]) location[0] = 0;
     if (!(prefs.flags & PREF_LOCATION)) location[0] = 0;
     wcscpy_s(presence_location, 256, location);
     details[0] = 0;
@@ -819,21 +826,18 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         append_part(details, dc, a, L" · ");
     }
     if (location_activity) append_part(state, sc, a, L" · ");
-    if (m[0] && !location[0] && interior[0] && (prefs.flags & PREF_ACTIVITY))
-        append_part(state, sc, a, L" · ");
     append_part(state, sc, w, L" · ");
     if (m[0]) append_part(state, sc, location, L" · ");
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
-    append_part(state, sc, v, L" · ");
     if (prefs.flags & PREF_WEATHER) append_part(state, sc, feed.weather, L" · ");
     if (prefs.flags & PREF_SESSION) append_part(state, sc, feed.session, L" · ");
     if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion) {
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
-    if (m[0] || interior[0]) split_long_title(details, dc, state, sc);
+    if (m[0]) split_long_title(details, dc, state, sc);
     /* Use narrow spaces around separators in the automatic card. */
     wchar_t *lines[] = {details, state};
     for (int i = 0; i < 2; ++i) {
@@ -887,12 +891,13 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
         display_coordinates(&feed, coordinates, 100);
         wchar_t original_details[256], original_state[256];
         wcscpy_s(original_details, 256, details); wcscpy_s(original_state, 256, state);
+        const wchar_t *vehicle_type = vehicle_type_label(feed.activity[0] ? feed.activity : activity);
         TemplatePart parts[] = {
             {L"details", original_details}, {L"state", original_state},
             {L"location", location}, {L"coordinates", prefs.flags & PREF_LOCATION ? coordinates : L""},
             {L"activity", prefs.flags & PREF_ACTIVITY ? activity_label(feed.activity[0] ? feed.activity : activity) : L""},
             {L"character", prefs.flags & PREF_CHARACTER ? (feed.character[0] ? feed.character : character) : L""},
-            {L"vehicle", prefs.flags & PREF_VEHICLE ? (feed.vehicle[0] ? feed.vehicle : vehicle) : L""},
+            {L"vehicle", (prefs.flags & PREF_VEHICLE) && vehicle_type ? vehicle_type : L""},
             {L"mission", prefs.flags & PREF_MISSION ? (feed.mission[0] ? feed.mission : mission) : L""},
             {L"stars", prefs.flags & PREF_STARS ? stars : L""}, {L"time", prefs.flags & PREF_TIME ? time_text : L""},
             {L"weather", prefs.flags & PREF_WEATHER ? feed.weather : L""},

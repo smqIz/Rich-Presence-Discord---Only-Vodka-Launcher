@@ -1,0 +1,41 @@
+name: Publish verified 3.0.1
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.0.1'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tested build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = gh api "repos/$env:GH_REPO/actions/runs/50777642289" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $test.conclusion -ne 'success' -or $test.head_sha -ne '0de7da31d8e8317039f6f0c021026182c618f084') { throw 'Verified CI run missing' }
+          if ((Get-Content VERSION -Raw).Trim() -ne '3.0.1' -or (Get-Content CHANNEL -Raw).Trim() -ne 'stable') { throw 'Version or channel mismatch' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-msi
+          path: package
+          run-id: 50777642289
+          github-token: ${{ github.token }}
+      - name: Publish exact tested installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = 'package/DiscordPresence-Setup.msi'
+          $expected = '6C9F46807C11478165A8653ADF806DC2ABF4CB4324641BEA56AB1EE6E6A5B343'
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $expected -or (Get-Content "$msi.sha256" -Raw).Trim() -ne $expected) { throw 'Checksum mismatch' }
+          gh release create v3.0.1 $msi "$msi.sha256" --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 3.0.1 — Vehicles & Launcher Compatibility' --notes-file docs/RELEASE-3.0.1.md
+          if ($LASTEXITCODE -ne 0) { throw 'Publication failed' }
