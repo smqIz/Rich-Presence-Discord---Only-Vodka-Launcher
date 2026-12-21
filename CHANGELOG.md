@@ -1,8 +1,15 @@
 # Changelog
 
-## 3.0.0 · Candidate
+## 3.0.1 · Vehicle types and launcher compatibility
 
-The stable download stays on the latest published MSI until gameplay validation is complete.
+- Recognize 329 full-width vehicle keys and 327 known vehicle categories. Use compact localized category labels, with generic fallback and no model names.
+- Keep district and city indoors and outdoors. Resolve hierarchical map descriptions from the last non-duplicate non-street area and remove duplicate city names, including Washington Beach and Little Cuba cases.
+- Recognize Tequila's portable and custom configured engine paths and detect more launcher families. Improve selection of custom folders and documented loader locations.
+- Migrate recognized legacy presence modules and preserve unknown files.
+- Preserve the existing menu, mission, portrait, wanted, clock, session, language and update handling. Gym exercises were investigated live but the signal was not reliable and is deferred.
+- Verify the packaged Windows installer, native and desktop tests, and launcher selection fixtures through the Windows workflow.
+
+## 3.0.0 · Major update
 
 ### Discord activity
 
@@ -27,16 +34,15 @@ The stable download stays on the latest published MSI until gameplay validation 
 
 ### Installation and support
 
+- Launcher selection now displays the name, compatibility and full path in a single-choice list. Browse to an executable or folder, refresh detection, or continue with general presence. Detection covers saved paths, shortcuts, installed applications and bounded searches for portable launchers.
+- The Windows workflow installs the MSI, verifies the desktop shortcut and installed executables, synchronizes a test provider, checks the local interior catalogue and confirms removal preserves unrelated files.
+
 Use Windows x64, WebView2 Runtime, .NET Framework 4.8 and Discord desktop. Close the game before updating. Detailed telemetry requires a compatible provider. The included module targets build 1.0.2.1. No universal launcher or mission coverage is claimed.
 
 ### Verification
 
 Automated checks cover card composition, repeated pause/resume, mission fallback, invalid feed data, coordinates, language selection, vehicle labels, wanted stars, packaging and updater simulation. See [the Windows workflow](.github/workflows/build.yml) for pinned dependencies, build steps and checksums.
 
-Release checks still required on Windows with the game running:
+The release MSI passed a clean installation, provider synchronization and removal on Windows CI. The same MSI was installed on the developer's Windows PC, verified against the package hash and tested with the game running. Repeated menu transitions, background suspension, Y Hotel and returning to the district were confirmed on Discord.
 
-1. Install on a clean profile, upgrade an existing installation, then uninstall with and without the helper. Confirm shortcuts and unrelated mods survive as appropriate.
-2. Check keyboard and controller pause/resume repeatedly, including submenus. Compare timestamps from game feed, Discord acknowledgement and the visible profile.
-3. Enter and leave a mission, pass a marker without starting it, enter a building, change vehicle and lose wanted stars. Check both character portraits.
-4. Switch languages repeatedly. Restart Discord and exit the game with the launcher open.
-5. Record RAM, CPU, frame times and VRAM under identical gameplay conditions with and without the module.
+The precise public refresh interval, all mission names, all interiors, other game builds and performance under other hardware configurations remain dependent on the environment. The user confirmed improved response time during gameplay; Discord's delivery timing can still vary. One startup sample exceeded five milliseconds in the module, so universal FPS or VRAM improvements are not claimed.

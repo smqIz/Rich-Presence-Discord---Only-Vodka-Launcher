@@ -11,6 +11,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Linq;
 using System.Collections.Generic;
+using System.Web.Script.Serialization;
 
 internal static class Setup
 {
@@ -90,6 +91,8 @@ internal static class Setup
         "C39DAD07BA4F89A68F63EBAA99E454F1BD89282E2F557DD529D24B1F942DB4C5", // v2.4.4
         "8475655D2E3EEE7E37FCE0F71EB5124C7C2E31B7D5F4E3533CC056CE51522782", // v2.4.3
         "D906B51BE3E89463EFAED63042BD078D3D1B5E5ADE65B33151BC6B2500B552F9", // v3.0.0
+        "B0FD28BBD18C2FDE55B04600474DF118A5E842CCA0DE5D51133A37CA6960E274", // tested 3.0.1 candidate
+        "782D5456D65FBAACBC2B07B76BC5A97C948C3C308DC00DDE63AE2A16E444A928", // local workout diagnostic
     };
     static bool IsOwnedModule(string mods, byte[] module, Dictionary<string,string> records)
     {
@@ -199,9 +202,10 @@ internal static class Setup
                 using (var picker = new FolderBrowserDialog()) {
                     picker.Description = L("Sélectionnez le dossier du lanceur ou son dossier mods.", "Select the launcher folder or its mods folder.");
                     if (picker.ShowDialog(form) != DialogResult.OK) return;
-                    foreach (string path in ManualModsCandidates(picker.SelectedPath).OrderBy(CanConfigure)) {
+                    foreach (string path in RegisterManualSelection(picker.SelectedPath).OrderBy(CanConfigure)) {
                         Custom.Add(path); candidates.Add(path); add(path, true);
                     }
+                    refresh();
                 }
             };
             var executable = new Button { Text = L("Choisir un launcher…", "Choose launcher…"), Left = 210, Top = 373, Width = 174, Height = 34 };
@@ -211,8 +215,7 @@ internal static class Setup
                     picker.Filter = L("Applications (*.exe)|*.exe", "Applications (*.exe)|*.exe");
                     picker.CheckFileExists = true;
                     if (picker.ShowDialog(form) != DialogResult.OK) return;
-                    AddLauncherCandidate(candidates, picker.FileName);
-                    foreach (string path in ManualModsCandidates(picker.FileName).OrderBy(CanConfigure)) {
+                    foreach (string path in RegisterManualSelection(picker.FileName).OrderBy(CanConfigure)) {
                         Custom.Add(path); candidates.Add(path); add(path, true);
                     }
                     refresh();
@@ -353,7 +356,10 @@ internal static class Setup
             name.StartsWith("nerr") ||
             name.StartsWith("shadder") || name.StartsWith("bandaid") || name.StartsWith("minixs") ||
             name.StartsWith("gimzzy") || name.StartsWith("oceandrive") || name.StartsWith("foxhound") ||
-            name.StartsWith("larp") || name.StartsWith("darner");
+            name.StartsWith("larp") || name.StartsWith("darner") || name.StartsWith("tequila") ||
+            name.StartsWith("gimmzy") || name.StartsWith("cnf") || name.StartsWith("linkoarts") ||
+            name.StartsWith("kestrel") || name.StartsWith("sixmoon") || name.StartsWith("vesper") ||
+            name.StartsWith("jaxe") || name.StartsWith("ravana");
     }
     static readonly System.Collections.Generic.Dictionary<string,string> LoaderDirectories =
         new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -365,7 +371,9 @@ internal static class Setup
         string lower = name.ToLowerInvariant();
         return lower.StartsWith("victory") || lower.StartsWith("v1ctory") ||
             lower.StartsWith("foxhound") || lower.StartsWith("darner") ||
-            lower.StartsWith("larp") || lower.StartsWith("vodka") || lower.StartsWith("nerr");
+            lower.StartsWith("larp") || lower.StartsWith("vodka") || lower.StartsWith("nerr") ||
+            lower.StartsWith("tequila") || lower.StartsWith("oceandrive") || lower.StartsWith("minixs") ||
+            lower.StartsWith("shadder");
     }
     static readonly System.Collections.Generic.Dictionary<string,string> LauncherNames =
         new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -389,6 +397,23 @@ internal static class Setup
         }
         foreach (string path in choices) yield return path;
     }
+    static IEnumerable<string> RegisterManualSelection(string selection)
+    {
+        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (File.Exists(selection)) AddLauncherCandidate(candidates, selection);
+        else {
+            string directory = Path.GetFullPath(selection);
+            bool mods = Path.GetFileName(directory.TrimEnd('\\')).Equals("mods", StringComparison.OrdinalIgnoreCase);
+            if (mods) {
+                var parent = Directory.GetParent(directory);
+                if (parent != null) InspectLauncherDirectory(parent.FullName, candidates);
+                if (parent != null && parent.Parent != null) InspectLauncherDirectory(parent.Parent.FullName, candidates);
+                candidates.Clear(); // The user selected this exact mods directory.
+            } else InspectLauncherDirectory(directory, candidates);
+        }
+        foreach (string path in ManualModsCandidates(selection)) candidates.Add(path);
+        return candidates;
+    }
     static void AddLauncherCandidate(System.Collections.Generic.HashSet<string> candidates, string executable, bool running = false)
     {
         try
@@ -398,7 +423,9 @@ internal static class Setup
             string name = Path.GetFileNameWithoutExtension(executable);
             bool known = KnownLauncher(name);
             bool needsOptionalLoader = directory.IndexOf("gimzzy", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                name.StartsWith("gimzzy", StringComparison.OrdinalIgnoreCase);
+                directory.IndexOf("gimmzy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.StartsWith("gimzzy", StringComparison.OrdinalIgnoreCase) || name.StartsWith("gimmzy", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("bandaid", StringComparison.OrdinalIgnoreCase);
             string[] paths = ManualModsCandidates(executable).ToArray();
             if (known || paths.Any(p => File.Exists(Path.Combine(p, "ViceHook.dll"))))
             {
@@ -408,14 +435,16 @@ internal static class Setup
                         LauncherNames[path] = name;
                         if (running) RunningLauncherFolders.Add(path);
                         if (!needsOptionalLoader && HasDocumentedNativeLoader(name) &&
+                            (!name.StartsWith("tequila", StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(Path.GetDirectoryName(path), "tequila.exe"))) &&
                             String.Equals(path, ResolveLauncherMods(directory, name), StringComparison.OrdinalIgnoreCase))
                             NativeLoaderDirectories.Add(path);
                     }
-                // Only GIMZZY's larp build is documented to require the optional loader.
+                // GIMZZY and bandaid require the optional loader in their documented layouts.
                 if (needsOptionalLoader)
                 {
-                    string program = File.Exists(Path.Combine(directory, "larp.exe")) ? directory : Path.Combine(directory, "bin");
-                    if (File.Exists(Path.Combine(program, "larp.exe")))
+                    bool bandaid = name.StartsWith("bandaid", StringComparison.OrdinalIgnoreCase);
+                    string program = bandaid || File.Exists(Path.Combine(directory, "larp.exe")) ? directory : Path.Combine(directory, "bin");
+                    if (bandaid || File.Exists(Path.Combine(program, "larp.exe")))
                     {
                         string mods = Path.Combine(program, "mods");
                         candidates.Add(mods);
@@ -579,6 +608,8 @@ internal static class Setup
         }
         FindShortcutCandidates(candidates);
         FindInstalledLaunchers(candidates);
+        string tequila = ReadTequilaEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "app.tequila.launcher", "launcher-config.json"));
+        if (tequila != null) AddLauncherCandidate(candidates, tequila);
         foreach (string root in new[] {
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -589,7 +620,7 @@ internal static class Setup
         if (File.Exists(customFile))
             foreach (string custom in File.ReadAllLines(customFile))
                 if (Path.IsPathRooted(custom) && Directory.Exists(custom))
-                    foreach (string path in ManualModsCandidates(custom)) candidates.Add(path);
+                    foreach (string path in RegisterManualSelection(custom)) candidates.Add(path);
         string selectionFile = Path.Combine(Folder, "selected-launcher.txt");
         if (File.Exists(selectionFile)) {
             string saved = File.ReadAllText(selectionFile).Trim();
@@ -663,7 +694,13 @@ internal static class Setup
     {
         string lower = (name ?? "").ToLowerInvariant();
         string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (lower.StartsWith("victory") || lower.StartsWith("v1ctory") || lower.StartsWith("foxhound"))
+        if (lower.StartsWith("tequila")) {
+            string engine = Path.Combine(directory, "tequila.exe");
+            if (!File.Exists(engine)) engine = ReadTequilaEngine(Path.Combine(directory, "launcher-config.json")) ??
+                ReadTequilaEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "app.tequila.launcher", "launcher-config.json"));
+            return Path.Combine(engine != null && File.Exists(engine) ? Path.GetDirectoryName(engine) : directory, "mods");
+        }
+        if (lower.StartsWith("victory") || lower.StartsWith("v1ctory") || lower.StartsWith("foxhound") || lower.StartsWith("oceandrive"))
         {
             string home = Environment.GetEnvironmentVariable("VICTORY_HOME");
             if (String.IsNullOrEmpty(home) || !Path.IsPathRooted(home)) home = Path.Combine(localData, "victory");
@@ -673,6 +710,7 @@ internal static class Setup
             return Path.Combine(directory, "runtime", "mods");
         if (lower.StartsWith("shadder") && Directory.Exists(Path.Combine(directory, "engine")))
             return Path.Combine(directory, "engine", "mods");
+        if (lower.StartsWith("minixs")) return Path.Combine(localData, "larp", "mods");
         if (lower.StartsWith("darner"))
         {
             string home = Environment.GetEnvironmentVariable("DARNER_HOME");
@@ -692,6 +730,23 @@ internal static class Setup
                 if (File.Exists(Path.Combine(candidate, "ViceHook.dll"))) return candidate;
         }
         return Path.Combine(directory, "mods");
+    }
+    static string ReadTequilaEngine(string config)
+    {
+        try {
+            if (!File.Exists(config) || new FileInfo(config).Length > 1024 * 1024) return null;
+            var root = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(config));
+            object value;
+            if (root == null || !root.TryGetValue("paths", out value)) return null;
+            var paths = value as Dictionary<string, object>;
+            if (paths == null || !paths.TryGetValue("larpExe", out value)) return null;
+            string engine = value as string;
+            return engine != null && Path.IsPathRooted(engine) && Path.GetFileName(engine).Equals("tequila.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(engine)
+                ? Path.GetFullPath(engine) : null;
+        } catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
     }
     static string ResolveModsSelection(string selected)
     {
@@ -1001,7 +1056,7 @@ internal static class Setup
                 foreach (string name in new string[] { "DiscordPresence.exe", "DiscordPresenceData.asi", "ViceHook.dll", "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md", "ViceHookLoader.dll" })
                     if (Resource(name).Length == 0) throw new InvalidDataException(name);
                 if (Languages.Codes.Length != Languages.Names.Length || Languages.Codes.Length < 20) throw new InvalidDataException("Languages");
-                foreach (string name in new string[] { "larp", "darner", "victory", "vodka-launcher", "gimzzy", "nerr", "shadder", "bandaid", "minixs", "foxhound" })
+                foreach (string name in new string[] { "larp", "darner", "victory", "vodka-launcher", "gimzzy", "nerr", "shadder", "bandaid", "minixs", "foxhound", "tequila-launcher", "oceandrive", "kestrel", "linkoarts" })
                     if (!KnownLauncher(name)) throw new InvalidDataException("Launcher detection");
                 var records = ParseModuleRecords(new string[] { "first", "hash1", "second", "hash2", "incomplete" });
                 if (records.Count != 2 || records["FIRST"] != "hash1" || records["second"] != "hash2")
@@ -1047,6 +1102,23 @@ internal static class Setup
                     if (!fresh.Contains(expected) || !NativeLoaderDirectories.Contains(expected) ||
                         !RunningLauncherFolders.Contains(expected) || !CanConfigure(expected))
                         throw new InvalidDataException("Automatic documented launcher setup");
+                    string tequilaRoot = Path.Combine(testFolder, "Custom engine folder");
+                    string launcherRoot = Path.Combine(testFolder, "Custom front end");
+                    Directory.CreateDirectory(tequilaRoot);
+                    Directory.CreateDirectory(launcherRoot);
+                    string tequilaExe = Path.Combine(tequilaRoot, "tequila.exe");
+                    string frontend = Path.Combine(launcherRoot, "tequila-launcher.exe");
+                    string tequilaMods = Path.Combine(tequilaRoot, "mods");
+                    File.WriteAllText(tequilaExe, "fixture");
+                    File.WriteAllText(frontend, "fixture");
+                    string configPath = Path.Combine(launcherRoot, "launcher-config.json");
+                    File.WriteAllText(configPath, new JavaScriptSerializer().Serialize(new { paths = new { larpExe = tequilaExe } }));
+                    if (ReadTequilaEngine(configPath) != tequilaExe || !RegisterManualSelection(frontend).Contains(tequilaMods) ||
+                        !RegisterManualSelection(tequilaRoot).Contains(tequilaMods) || !CanConfigure(tequilaMods))
+                        throw new InvalidDataException("Tequila custom engine selection");
+                    Directory.CreateDirectory(tequilaMods);
+                    if (!RegisterManualSelection(tequilaMods).Contains(tequilaMods) || !CanConfigure(tequilaMods))
+                        throw new InvalidDataException("Tequila manual mods selection");
                 } finally {
                     // This is a private, uniquely named test fixture.
                     if (Directory.Exists(testFolder)) Directory.Delete(testFolder, true);

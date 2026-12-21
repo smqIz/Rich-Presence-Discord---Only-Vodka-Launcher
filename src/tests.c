@@ -1,7 +1,6 @@
 #include "presence_desktop.c"
 #include "game_language.h"
 #include "vehicle_classes.h"
-#include "../game-module/strength_exercise.h"
 #include <assert.h>
 #include "rpc_tests.h"
 int main(void) {
@@ -26,10 +25,24 @@ int main(void) {
     assert(!wcscmp(vehicle_type_label(L"plane"), L"En avion"));
     assert(!wcscmp(vehicle_type_label(L"boat"), L"En bateau"));
     assert(!vehicle_type_label(L"on_foot"));
-    assert(strength_exercise_scenario(0x81BDCA66u));
-    assert(strength_exercise_scenario(0x77702E02u));
-    assert(!strength_exercise_scenario(0));
-    assert(!wcscmp(activity_label(L"strength_training"), L"🏋️ Fait de la musculation"));
+    {
+        const wchar_t *area = L"Y Vice Beach, Washington Beach, Vice Beach";
+        wchar_t district[100] = L"";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Washington Beach"));
+        area = L"Little Cuba, Vice City";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Little Cuba"));
+        area = L"Little Cuba, Vice City, Vice City";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Little Cuba"));
+        area = L"Crosstown, Catalan Blvd, Vice City";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!wcscmp(district, L"Crosstown"));
+        area = L"Cicada Ave, Hamlet";
+        district_from_area(area, wcsrchr(area, L','), district);
+        assert(!district[0]);
+    }
     assert(!presence_update_due(1000, 1000, 1, 0, 1));
     assert(presence_update_due(3000, 1000, 0, 0, 1));
     assert(!presence_update_due(1000, 1000, 1, 0, 0));
@@ -378,15 +391,12 @@ int main(void) {
     assert(feed.health == FEED_READY);
     {
         assert(!_wfopen_s(&f, path, L"wb") && f);
-        const char *inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"Test Gym\",\"venue\":\"Test Gym\"},\"activity\":{\"mode\":\"strength_training\",\"clock\":\"14:27\",\"wanted\":2}}";
+        const char *inside = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\",\"interior\":\"Test Gym\",\"venue\":\"Test Gym\"},\"activity\":{\"mode\":\"on_foot\",\"clock\":\"14:27\",\"wanted\":2}}";
         fwrite(inside, 1, strlen(inside), f); fclose(f);
         load_game_feed(&feed);
         compose_snapshot(&feed, L"", details, 256, state, 256);
-        assert(!wcscmp(details, L"🏋️ Fait de la musculation") && wcsstr(state, L"Vice City") && wcsstr(state, L"14:27") && wcsstr(state,L"★★"));
+        assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"14:27") && wcsstr(state, L"★★") && wcsstr(state, L"À pied"));
         assert(!wcsstr(details,L"Test Gym") && !wcsstr(state,L"Test Gym"));
-        wcscpy_s(feed.activity, 100, L"on_foot");
-        compose_snapshot(&feed, L"", details, 256, state, 256);
-        assert(!wcscmp(details, L"Little Cuba, Vice City") && !wcsstr(state, L"Fait de la musculation"));
     }
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char mission_sample[] = "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mission_active\":true,\"mode\":\"on_foot\"}}";

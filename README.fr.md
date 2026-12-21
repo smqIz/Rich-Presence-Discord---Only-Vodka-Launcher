@@ -5,6 +5,7 @@
   <a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest/download/DiscordPresence-Setup.msi"><img alt="Télécharger Windows x64" src="https://img.shields.io/badge/Télécharger-Windows_x64-7154cd?style=for-the-badge"></a>
 </p>
 <p align="center"><a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher?label=stable"></a> · <a href="README.md">English</a> · <a href="CHANGELOG.md">Nouveautés</a> · <a href="https://ko-fi.com/smqked_">Ko-fi</a></p>
+<p align="center"><img alt="25 langues de présence" src="https://img.shields.io/badge/Langues-25-7154cd"> <img alt="Windows x64" src="https://img.shields.io/badge/Plateforme-Windows_x64-3f536f"> <a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml"><img alt="Compilation et tests Windows" src="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/actions/workflows/build.yml/badge.svg"></a></p>
 
 Le bouton télécharge le dernier MSI public. Aucun compte développeur Discord à créer.
 
@@ -21,19 +22,23 @@ Exemples illustratifs. Discord gère les retours à la ligne et le délai d’af
 
 1. Ferme le jeu. Installe le MSI sous Windows x64 avec WebView2 Runtime et .NET Framework 4.8.
 2. Active le partage d’activité dans Discord sur ordinateur. Ouvre **GTA VI Discord Presence** depuis le Bureau.
-3. Choisis un lanceur prêt dans la liste détectée. S’il manque, sélectionne son exécutable ou son dossier. Démarre le jeu normalement.
+3. Choisis un lanceur détecté ou sélectionne son exécutable ou son dossier. Un seul lanceur compatible peut être sélectionné automatiquement. Démarre le jeu normalement.
 4. Pour changer de lanceur, utilise **Configurer un autre lanceur** dans l’application.
 
 ## Données disponibles
 
 | Signal | Affichage |
 |---|---|
-| Position | Quartier et ville estimés selon la couverture. Aucune rue par défaut. |
-| Activité | Marche, nage ou catégorie du véhicule. Un modèle inconnu peut afficher « En véhicule ». |
+| Position | Quartier et ville estimés, en intérieur et en extérieur. Les rues et les répétitions de villes reconnues sont écartées. |
+| Activité | À pied, nage, voiture, moto, vélo, quad, hélicoptère, avion, bateau et autres types pris en charge. Les catégories inconnues affichent « En véhicule ». |
+| Personnage | Portrait de Jason ou Lucia lorsque le personnage transmis est reconnu. |
+| Recherche | Jusqu’à six étoiles selon le niveau transmis par le module. |
 | Mission | Titre reconnu quand le module confirme une mission active. Un marqueur proche ne suffit pas. |
-| Intérieur | Une entrée confirmée et un identifiant reconnu affichent le nom de l’établissement si le catalogue local est disponible. En sortant, le quartier et la ville reviennent. |
 | Heure | L’heure du jeu et la durée de session Discord sont distinctes. Soleil et lune indiquent le cycle jour/nuit. |
 | Pause | Chargement ou menu selon le signal reçu. Certains chargeurs transmettent uniquement les touches et peuvent manquer une transition. |
+| Météo et session | Affichées lorsqu’une source compatible les transmet. |
+
+L’application Windows propose 25 langues de présence, des champs personnalisables, un fonctionnement en arrière-plan et des notifications de releases GitHub. Les préférences et les choix de lanceur compatibles sont conservés lors des mises à jour.
 
 Le module fourni cible le build 1.0.2.1 avec un chargeur ViceHook compatible. La détection du jeu seule ne fournit aucun détail. Si les informations manquent, vérifie le dossier du lanceur et l’état de la source, puis relance le jeu après installation du module.
 
@@ -41,6 +46,6 @@ Le module fourni cible le build 1.0.2.1 avec un chargeur ViceHook compatible. La
 
 ## Crédits
 
-[MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
+[MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Détection des véhicules](docs/VEHICLES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
 
 Projet communautaire indépendant de Rockstar Games et Discord.

@@ -8,7 +8,6 @@
 #include "../src/game_language.h"
 #include "../src/vehicle_classes.h"
 #include "vehicle_identities.h"
-#include "strength_exercise.h"
 
 static wchar_t destination[MAX_PATH];
 static const char *current_language = nullptr;
@@ -77,6 +76,7 @@ static const char *classify_vehicle(Vehicle vehicle, uint64_t model) {
     if (model && boat_available && vh::invoke<BOOL>(boat_native, model)) return "boat";
     return "vehicle";
 }
+
 // Some builds do not expose the GTA V pause native. In that case track
 // the game's pause key and controller Start through ViceHook's input API.
 using PauseKeyHandler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL);
@@ -201,12 +201,7 @@ static void publish(bool paused) {
     } else if (PED::IS_PED_SWIMMING(player) || PED::IS_PED_SWIMMING_UNDER_WATER(player)) {
         mode = "swimming";
     } else {
-        constexpr uint64_t scenario_native = 0xAA78625DD2FA8E44ull;
-        static const bool scenario_available = nativeExists(scenario_native);
-        const uint32_t scenario = scenario_available
-            ? static_cast<uint32_t>(TASK::_GET_SCENARIO_POINT_TYPE_PED_IS_USING(player)) : 0;
-        if (strength_exercise_scenario(scenario)) mode = "strength_training";
-        else if (PED::IS_PED_ON_FOOT(player)) mode = "on_foot";
+        if (PED::IS_PED_ON_FOOT(player)) mode = "on_foot";
     }
     // Keep the actual movement mode when no confirmed title is available.
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();

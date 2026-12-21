@@ -72,7 +72,11 @@ static int launcher_process_name(const wchar_t *name) {
            contains_title(name, L"gimzzy") || contains_title(name, L"oceandrive") ||
            contains_title(name, L"vodka") || contains_title(name, L"nerr") ||
            contains_title(name, L"shadder") || contains_title(name, L"bandaid") ||
-           contains_title(name, L"minixs") || contains_title(name, L"foxhound");
+           contains_title(name, L"minixs") || contains_title(name, L"foxhound") ||
+           contains_title(name, L"tequila") || contains_title(name, L"kestrel") ||
+           contains_title(name, L"linkoarts") || contains_title(name, L"sixmoon") ||
+           contains_title(name, L"revive") || contains_title(name, L"ravana") ||
+           contains_title(name, L"vesper") || contains_title(name, L"jaxe") || contains_title(name, L"americas");
 }
 typedef struct { DWORD pid; int found; } GameWindowCheck;
 /* Some launchers render the game in their own process and append performance
@@ -501,12 +505,6 @@ static const wchar_t *vehicle_type_label(const wchar_t *value) {
 static const wchar_t *activity_label(const wchar_t *value) {
     const wchar_t *type = vehicle_type_label(value);
     if (type) return type;
-    if (!_wcsicmp(value, L"strength_training")) {
-        static const wchar_t *labels[25] = {L"Fait de la musculation",L"Weight training",L"Krafttraining",L"Entrenando fuerza",L"Allenamento di forza",L"Musculação",L"Trening siłowy",L"Силовая тренировка",L"Силове тренування",L"筋力トレーニング",L"근력 운동",L"力量训练",L"重量訓練",L"Kuvvet antrenmanı",L"Krachttraining",L"Styrketräning",L"Styrketræning",L"Voimaharjoittelu",L"Silový trénink",L"Erősítő edzés",L"Antrenament de forță",L"Tập sức mạnh",L"تمارين القوة",L"शक्ति प्रशिक्षण",L"Entrenamiento de fuerza"};
-        static wchar_t result[100];
-        swprintf_s(result, 100, L"🏋️ %ls", labels[language_index >= 0 && language_index < 25 ? language_index : 1]);
-        return result;
-    }
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
     if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
@@ -649,6 +647,34 @@ static void first_area_part(wchar_t *name) {
     if (comma) *comma = 0;
     trim_area_name(name);
 }
+static int area_is_street(const wchar_t *name) {
+    static const wchar_t *suffixes[] = {L" St", L" Rd", L" Dr", L" Ave", L" Blvd", L" Ln", L" Way", L" Hwy", L" Ct"};
+    size_t length = wcslen(name);
+    for (size_t i = 0; i < sizeof suffixes / sizeof suffixes[0]; ++i) {
+        size_t suffix = wcslen(suffixes[i]);
+        if (length > suffix && !_wcsicmp(name + length - suffix, suffixes[i])) return 1;
+    }
+    return 0;
+}
+static void district_from_area(const wchar_t *area, const wchar_t *last_comma, wchar_t *district) {
+    wchar_t city[100];
+    wcsncpy_s(city, 100, last_comma + 1, _TRUNCATE);
+    trim_area_name(city);
+    const wchar_t *end = last_comma;
+    do {
+        const wchar_t *start = end;
+        while (start > area && start[-1] != L',') --start;
+        size_t count = (size_t)(end - start);
+        if (count < 100) {
+            wcsncpy_s(district, 100, start, count);
+            trim_area_name(district);
+            if (district[0] && _wcsicmp(district, city) && _wcsicmp(district, L"Leonida") && !area_is_street(district)) return;
+        }
+        if (start == area) break;
+        end = start - 1;
+    } while (end > area);
+    district[0] = 0;
+}
 static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc, wchar_t *place_out) {
     presence_location[0] = 0;
@@ -731,11 +757,9 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     /* Area metadata may repeat the city in several comma-separated parts. */
     const Landmark *area_landmark = feed.positioned ? last_area_landmark : landmark;
     if (area_landmark && area_landmark->area[0]) {
-        const wchar_t *first_comma = wcschr(area_landmark->area, L',');
         const wchar_t *last_comma = wcsrchr(area_landmark->area, L',');
-        if (first_comma && last_comma) {
-            if (!district[0] && (size_t)(first_comma - area_landmark->area) < 100)
-                wcsncpy_s(district, 100, area_landmark->area, (size_t)(first_comma - area_landmark->area));
+        if (last_comma) {
+            if (!district[0]) district_from_area(area_landmark->area, last_comma, district);
             if (!city[0]) {
                 ++last_comma; while (*last_comma == L' ') ++last_comma;
                 wcsncpy_s(city, 100, last_comma, _TRUNCATE);
@@ -746,9 +770,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     wchar_t *city_tail = wcsrchr(city, L',');
     if (city_tail) {
-        wchar_t *first_comma = wcschr(city, L',');
-        if (!district[0] && first_comma && (size_t)(first_comma - city) < 100)
-            wcsncpy_s(district, 100, city, (size_t)(first_comma - city));
+        if (!district[0]) district_from_area(city, city_tail, district);
         ++city_tail; while (*city_tail == L' ') ++city_tail;
         memmove(city, city_tail, (wcslen(city_tail) + 1) * sizeof(wchar_t));
     }
@@ -760,8 +782,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
     int in_mission = feed.mission_active || feed.mission[0] || mission[0] ||
         !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
-    int workout = (prefs.flags & PREF_ACTIVITY) && !_wcsicmp(raw_activity, L"strength_training");
-    const wchar_t *local_area = in_mission || workout ? L"" : (district[0] ? district : region);
+    const wchar_t *local_area = in_mission ? L"" : (district[0] ? district : region);
     if (local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
         _wcsicmp(local_area, L"Leonida")) append_part(details, dc, local_area, L", ");
     if (city[0] && _wcsicmp(city, L"Leonida")) append_part(details, dc, city, L", ");
@@ -797,8 +818,6 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         wchar_t mission_label[160];
         swprintf_s(mission_label, 160, L"🎯 %ls", m);
         append_part(details, dc, mission_label, L" · ");
-    } else if (workout) {
-        append_part(details, dc, a, L" · ");
     } else if (location[0]) {
         /* Keep the city and state together on the first line. */
         append_part(details, dc, location, L" · ");
@@ -808,7 +827,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     if (location_activity) append_part(state, sc, a, L" · ");
     append_part(state, sc, w, L" · ");
-    if (m[0] || workout) append_part(state, sc, location, L" · ");
+    if (m[0]) append_part(state, sc, location, L" · ");
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");

@@ -33,7 +33,7 @@ foreach ($name in $payloads.Keys) {
     } finally { $input.Dispose() }
     $resources += "/resource:$compressed,$name.gz"
 }
-& $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.dll /reference:System.Core.dll @resources "/out:$output" $source (Join-Path $root 'setup\Languages.cs') (Join-Path $build 'BuildVersion.cs')
+& $compiler /nologo /target:winexe /platform:anycpu /optimize+ /utf8output /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.dll /reference:System.Core.dll /reference:System.Web.Extensions.dll @resources "/out:$output" $source (Join-Path $root 'setup\Languages.cs') (Join-Path $build 'BuildVersion.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Compilation du setup impossible.' }
 if (-not (Test-Path -LiteralPath $output -PathType Leaf)) { throw 'Setup missing after compilation. Check security protection history.' }
 $test = Start-Process -FilePath $output -ArgumentList '--self-test' -Wait -PassThru
