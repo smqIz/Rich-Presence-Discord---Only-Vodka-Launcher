@@ -207,6 +207,7 @@ static void publish(bool paused) {
     bool on_mission = false;
     const char *mission = mission_reader::current(on_mission);
     const char *mode = nullptr;
+    const char *vehicle_name = nullptr;
     const unsigned preferences = optional_preferences();
     float speed = -1;
     Vehicle car = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
@@ -222,6 +223,7 @@ static void publish(bool paused) {
         static const bool model_available = nativeExists(model_native);
         uint64_t model = model_available ? vh::invoke<uint64_t>(model_native, car) : 0;
         const VehicleIdentity *identity = vehicle_identity(model);
+        if ((preferences & 131072) && identity) vehicle_name = identity->name;
         // Prefer an exact model match; use available natives for unknown keys.
         constexpr uint64_t bike_native = 0x94C74948338D2A83ull;
         static const bool bike_available = nativeExists(bike_native);
@@ -240,6 +242,7 @@ static void publish(bool paused) {
     if (!append_json(json, sizeof json, "{\"provider\":\"DiscordPresenceData\",\"position\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f},\"activity\":{", pos.x, pos.y, pos.z)) return;
     bool comma = false;
     if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
+    if (vehicle_name) { if (!append_json(json, sizeof json, "%s\"vehicle_model\":\"%s\"", comma ? "," : "", vehicle_name)) return; comma = true; }
     if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }
     if (on_mission && !mission) {
         if (!append_json(json, sizeof json, "%s\"mission_active\":true", comma ? "," : "")) return;

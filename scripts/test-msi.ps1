@@ -4,16 +4,23 @@ $package = (Resolve-Path -LiteralPath $Msi).Path
 $install = Join-Path $env:LOCALAPPDATA 'DiscordPresence'
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'GTA VI Discord Presence.lnk'
 $uninstallMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Uninstall Discord Presence.lnk'
+$startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Discord Presence.lnk'
 if ((Test-Path -LiteralPath (Join-Path $install 'DiscordPresence.exe')) -or
     (Test-Path -LiteralPath (Join-Path $install 'LauncherManager.exe'))) {
     throw 'MSI smoke test requires a runner without an existing installation.'
 }
+if (Test-Path -LiteralPath $startup) { throw 'MSI smoke test requires no pre-existing startup shortcut.' }
 
 $mods = Join-Path $env:RUNNER_TEMP 'presence-smoke/mods'
 $web = Join-Path $env:LOCALAPPDATA 'DiscordPresenceWeb'
 New-Item -ItemType Directory -Force $mods | Out-Null
 $installed = $false
 try {
+    $startupShell = New-Object -ComObject WScript.Shell
+    $legacy = $startupShell.CreateShortcut($startup)
+    $legacy.TargetPath = Join-Path $install 'DiscordPresence.exe'
+    $legacy.Arguments = '--background'
+    $legacy.Save()
     $result = Start-Process msiexec.exe -ArgumentList "/i `"$package`" /qn /norestart" -PassThru -Wait
     if ($result.ExitCode -ne 0) { throw "Fresh installation failed: $($result.ExitCode)" }
     $installed = $true
@@ -22,6 +29,7 @@ try {
     }
     if (!(Test-Path -LiteralPath $desktop)) { throw 'Desktop shortcut missing.' }
     if (!(Test-Path -LiteralPath $uninstallMenu)) { throw 'Uninstall Start menu shortcut missing.' }
+    if (Test-Path -LiteralPath $startup) { throw 'Legacy startup shortcut was not removed.' }
     foreach ($exe in @('DiscordPresence.exe', 'LauncherManager.exe', 'DiscordPresence-Uninstall.exe')) {
         $result = Start-Process (Join-Path $install $exe) -ArgumentList '--self-test' -PassThru -Wait
         if ($result.ExitCode -ne 0) { throw "$exe failed its installed self-test." }
@@ -80,3 +88,4 @@ finally {
             (Test-Path -LiteralPath $desktop)) { throw 'MSI removal did not preserve unrelated files or remove owned components.' }
     }
 }
+

@@ -151,7 +151,7 @@ void bridge_visuals(wchar_t *character, wchar_t *vehicle, wchar_t *wanted,
         return;
     }
     const wchar_t *keys[] = {L"character", L"vehicle", L"wanted", L"mission", L"mode"};
-    const wchar_t *values[] = {feed.character, feed.vehicle, feed.wanted, feed.mission, feed.activity};
+    const wchar_t *values[] = {feed.character, feed.vehicle_model[0] ? feed.vehicle_model : feed.vehicle, feed.wanted, feed.mission, feed.activity};
     wchar_t *outputs[] = {character, vehicle, wanted, mission, activity};
     for (int i = 0; i < 5; ++i) {
         if (values[i][0]) wcsncpy_s(outputs[i], 100, values[i], _TRUNCATE);

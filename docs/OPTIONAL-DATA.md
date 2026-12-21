@@ -1,6 +1,6 @@
 # Optional game information
 
-Money, story progress and vehicle speed are independent preferences and default to off. The original 12 preference bits retain their previous meaning. Existing configuration files therefore keep all saved settings. The automatic and essential presets preserve the user's choices for the three new options. Restore defaults is an explicit reset. Checkboxes save automatically.
+Money, story progress and vehicle speed are independent preferences and default to off. Existing configuration files retain their saved settings. The previous location switch is migrated to both District and City; an explicit custom character template retains its selected name. The automatic and essential presets preserve optional fields. Restore defaults is an explicit reset. Checkboxes save automatically.
 
 | Field | Source | When the value is omitted |
 |---|---|---|

@@ -8,7 +8,7 @@ typedef struct {
     double x, y, z;
     ULONGLONG updated;
     wchar_t source[MAX_PATH];
-    wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100], language[32];
+    wchar_t activity[100], character[100], vehicle[100], vehicle_model[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100], language[32];
     wchar_t special_activity[32];
     wchar_t cash[24], bank[24], bag[24], progress[24], speed[24], weather_type[32];
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100], state[100];
@@ -215,6 +215,8 @@ static void load_game_feed(GameFeed *feed) {
         if (!feed->activity[0]) json_named(activity, L"mode", feed->activity, 100);
         json_named(activity, L"character", feed->character, 100);
         json_named(activity, L"vehicle", feed->vehicle, 100);
+        const wchar_t *model = json_member(activity, L"vehicle_model");
+        if (model && *model == L'"') json_string_value(model, feed->vehicle_model, 100);
         json_named(activity, L"mission", feed->mission, 100);
         wchar_t flag[12];
         json_scalar(activity, L"mission_active", flag, 12);
@@ -240,6 +242,10 @@ static void load_game_feed(GameFeed *feed) {
     if (!feed->activity[0]) json_scalar(wide, L"mode", feed->activity, 100);
     if (!feed->character[0]) json_named(wide, L"character", feed->character, 100);
     if (!feed->vehicle[0]) json_named(wide, L"vehicle", feed->vehicle, 100);
+    if (!feed->vehicle_model[0]) {
+        const wchar_t *model = json_member(wide, L"vehicle_model");
+        if (model && *model == L'"') json_string_value(model, feed->vehicle_model, 100);
+    }
     if (!feed->mission[0]) json_named(wide, L"mission", feed->mission, 100);
     if (!feed->clock[0]) json_clock(wide, L"clock", feed->clock, 100);
     if (!feed->clock[0]) json_clock(wide, L"time", feed->clock, 100);

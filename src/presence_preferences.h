@@ -1,11 +1,13 @@
 /* Optional Discord card preferences. Defaults keep the automatic display. */
 enum {
-    PREF_LOCATION = 1, PREF_ACTIVITY = 2, PREF_CHARACTER = 4, PREF_STARS = 8,
+    PREF_DISTRICT = 1, PREF_ACTIVITY = 2, PREF_CHARACTER = 4, PREF_STARS = 8,
     PREF_VEHICLE = 16, PREF_MISSION = 32, PREF_TIME = 64, PREF_WEATHER = 128,
     PREF_SESSION = 256, PREF_IMAGE = 512, PREF_TIMER = 1024, PREF_BUTTON = 2048,
-    PREF_ALL = 4095,
     PREF_MONEY = 4096, PREF_PROGRESS = 8192, PREF_SPEED = 16384,
-    PREF_SUPPORTED = PREF_ALL | PREF_MONEY | PREF_PROGRESS | PREF_SPEED
+    PREF_CITY = 32768, PREF_CHARACTER_NAME = 65536, PREF_VEHICLE_MODEL = 131072, PREF_PLACE = 262144,
+    PREF_LOCATION = PREF_DISTRICT | PREF_CITY,
+    PREF_ALL = 4095 | PREF_CITY,
+    PREF_SUPPORTED = PREF_ALL | PREF_MONEY | PREF_PROGRESS | PREF_SPEED | PREF_CHARACTER_NAME | PREF_VEHICLE_MODEL | PREF_PLACE
 };
 typedef struct {
     unsigned flags;
@@ -45,18 +47,23 @@ static int save_preferences(const wchar_t *path) {
         WritePrivateProfileStringW(L"presence", L"compact", compact, path) &&
         WritePrivateProfileStringW(L"presence", L"prefix", prefs.prefix, path) &&
         WritePrivateProfileStringW(L"presence", L"line2", prefs.line2, path) &&
-        WritePrivateProfileStringW(L"presence", L"line3", prefs.line3, path);
+        WritePrivateProfileStringW(L"presence", L"line3", prefs.line3, path) &&
+        WritePrivateProfileStringW(L"presence", L"schema", L"2", path);
 }
 static void load_preferences(const wchar_t *path) {
     reset_preferences();
     wchar_t prefix[49];
     unsigned flags = GetPrivateProfileIntW(L"presence", L"flags", PREF_ALL, path);
+    const unsigned schema = GetPrivateProfileIntW(L"presence", L"schema", 0, path);
+    if (schema < 2 && (flags & PREF_DISTRICT)) flags |= PREF_CITY;
     int compact = GetPrivateProfileIntW(L"presence", L"compact", 0, path);
     GetPrivateProfileStringW(L"presence", L"prefix", L"", prefix, 49, path);
     set_preferences(flags, compact, prefix);
     wchar_t line2[121], line3[121];
     GetPrivateProfileStringW(L"presence", L"line2", L"", line2, 121, path);
     GetPrivateProfileStringW(L"presence", L"line3", L"", line3, 121, path);
+    if (schema < 2 && (flags & PREF_CHARACTER) && (wcsstr(line2, L"{character}") || wcsstr(line3, L"{character}")))
+        prefs.flags |= PREF_CHARACTER_NAME;
     set_templates(line2, line3);
 }
 static void initialize_preferences(void) {

@@ -1,6 +1,12 @@
 # Changelog
 
-## 3.1.0 · Activity presentation, preferences and uninstall
+## 3.1.0 · Fully customizable presence
+
+- Separate district, city, place, character name, vehicle type and vehicle model choices. District and city remain enabled by default; place, character name and vehicle model start off. Existing settings migrate automatically.
+- Recognize 327 vehicle display labels from checked 64-bit model keys, with unknown names omitted.
+- Remove automatic Windows startup and the owned legacy Startup shortcut.
+- Extend launcher discovery and recognize documented Ravana mod paths. Preserve existing loaders and unknown files.
+- Add security documentation, SHA-256 verification and GitHub build provenance attestations.
 
 - Add independent, opt-in money, saved progression and speed fields with preference migration and automatic saving.
 - Recognize 168 weather identifiers using the existing compact clock emoji display. Live Tequila testing confirmed the money, saved progression, and vehicle-speed feed and the user confirmed Discord rendering.

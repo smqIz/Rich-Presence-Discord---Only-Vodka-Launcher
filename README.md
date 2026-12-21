@@ -1,6 +1,6 @@
 <p align="center"><img src="art/gta-vi.png" width="100" alt="GTA VI"></p>
 <h1 align="center">GTA VI Discord Rich Presence</h1>
-<p align="center">Share your district, activity and in-game time on Discord.</p>
+<p align="center">Your game, your Discord profile. Fully customizable Rich Presence with 19 visibility preferences.</p>
 <p align="center">
   <a href="https://github.com/smqIz/Rich-Presence-Discord---Only-Vodka-Launcher/releases/latest/download/DiscordPresence-Setup.msi"><img alt="Download Windows x64" src="https://img.shields.io/badge/Download-Windows_x64-7154cd?style=for-the-badge"></a>
 </p>
@@ -10,6 +10,8 @@
 The download always points to the latest public MSI. You don't need a Discord developer account.
 
 ## On your profile
+
+<p align="center"><img alt="19 configurable visibility options" src="https://img.shields.io/badge/Visibility_preferences-19-7154cd"> <img alt="SHA-256 and provenance" src="https://img.shields.io/badge/Downloads-SHA--256_verified-44846a"></p>
 
 <table>
 <tr><th>Free roam</th><th>Mission</th></tr>
@@ -54,6 +56,12 @@ The bundled module targets build 1.0.2.1 with a compatible ViceHook loader. Dete
 
 Unofficial community project, independent of Rockstar Games and Discord.
 
-## Additional preferences
+## Make it yours
 
-Money, saved completion and speed are opt-in. Choose them individually in the preferences; all three are off by default. Checkboxes save automatically, and the original settings are preserved. The weather icon retains the existing compact layout. [Data sources and limitations](docs/OPTIONAL-DATA.md).
+Choose exactly which game information your friends see. All choices save automatically with a restore-defaults button.
+
+| Enabled by default | Optional, off by default |
+|---|---|
+| District and city, vehicle type, character portrait, missions, wanted stars, activity, game clock, weather and session timer | Place, character name, vehicle model, money (cash, bank and carried), saved completion and vehicle speed |
+
+Use the separate checkbox for each item or arrange your own two lines. Windows sign-in does not start the app automatically. [Data sources and limitations](docs/OPTIONAL-DATA.md) · [Launcher compatibility](docs/LAUNCHERS.md) · [Security and antivirus reporting](SECURITY.md).

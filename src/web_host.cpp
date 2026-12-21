@@ -328,7 +328,7 @@ static void start_web() {
                     else if (msg.rfind(L"prefs:", 0) == 0) {
                         const wchar_t *p = msg.c_str() + 6; wchar_t *end = nullptr;
                         unsigned long flags = wcstoul(p, &end, 10);
-                        if (end != p && *end == L':' && flags <= 32767) {
+                        if (end != p && *end == L':' && flags <= 524287) {
                             p = end + 1; unsigned long compact = wcstoul(p, &end, 10);
                             if (end != p && *end == L':' && compact <= 1) {
                                 std::wstring values = end + 1;

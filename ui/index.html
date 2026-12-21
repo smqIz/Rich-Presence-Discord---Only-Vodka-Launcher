@@ -81,9 +81,9 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <div class="pref-actions"><button class="scene" id="full">Automatique complet</button><button class="scene" id="essential">Essentiel</button></div>
 <p class="muted">Informations principales</p>
 <div class="options" id="options">
-<label><input type="checkbox" data-flag="1"> Localisation</label><label><input type="checkbox" data-flag="2"> Activité et menus</label>
-<label><input type="checkbox" data-flag="4"> Personnage</label><label><input type="checkbox" data-flag="8"> Étoiles</label>
-<label><input type="checkbox" data-flag="16"> Véhicule</label><label><input type="checkbox" data-flag="32"> Mission</label>
+<label><input type="checkbox" data-flag="1"> Quartier</label><label><input type="checkbox" data-flag="32768"> Ville</label><label><input type="checkbox" data-flag="262144"> Endroit</label><label><input type="checkbox" data-flag="2"> Activité et menus</label>
+<label><input type="checkbox" data-flag="4"> Portrait du personnage</label><label><input type="checkbox" data-flag="65536"> Nom du personnage</label><label><input type="checkbox" data-flag="8"> Étoiles</label>
+<label><input type="checkbox" data-flag="16"> Type de véhicule</label><label><input type="checkbox" data-flag="131072"> Modèle du véhicule</label><label><input type="checkbox" data-flag="32"> Mission</label>
 <label><input type="checkbox" data-flag="64"> Heure du jeu</label><label><input type="checkbox" data-flag="128"> Météo</label>
 <label><input type="checkbox" data-flag="256"> Session</label><label><input type="checkbox" data-flag="512"> Images</label>
 <label><input type="checkbox" data-flag="1024"> Chronomètre</label><label><input type="checkbox" data-flag="2048"> Bouton du projet</label>
@@ -100,10 +100,11 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <label for="line2" class="muted">Ligne 2</label><input class="prefix-input" id="line2" maxlength="120" placeholder="{activity} · {location}" autocomplete="off">
 <label for="line3" class="muted">Ligne 3</label><input class="prefix-input" id="line3" maxlength="120" placeholder="{character} · {stars}" autocomplete="off">
 <div class="pref-actions" id="lineFields">
+<button type="button" class="scene" data-field="character">Nom du personnage</button><button type="button" class="scene" data-field="vehicle">Type de véhicule</button><button type="button" class="scene" data-field="model">Modèle du véhicule</button>
 <button type="button" class="scene" data-field="activity">Activité et menus</button><button type="button" class="scene" data-field="location">Localisation</button><button type="button" class="scene" data-field="mission">Mission</button><button type="button" class="scene" data-field="stars">Étoiles</button><button type="button" class="scene" data-field="time">Heure du jeu</button><button type="button" class="scene" data-field="money">Argent</button><button type="button" class="scene" data-field="progress">Progression de l’histoire</button><button type="button" class="scene" data-field="speed">Vitesse du véhicule</button>
 </div>
 <p class="muted">Champs disponibles {activity}, {location}, {coordinates}, {character}, {stars}, {vehicle}, {mission}, {time}, {weather}, {session}, {details}, {state}.</p>
-<p class="muted">{money} · {progress} · {speed}</p>
+<p class="muted">{money} · {progress} · {speed} · {model}</p>
 </details>
 <div class="pref-actions"><button class="scene" id="savePrefs">Enregistrer les préférences</button><button class="scene" id="resetPrefs">Rétablir les paramètres d’origine</button></div>
 </section>
@@ -178,7 +179,7 @@ function showPrefs(flags,compact,prefix,line2='',line3=''){
  el('compact').checked=Boolean(compact);el('prefix').value=prefix||'';
  el('line2').value=line2||'';el('line3').value=line3||'';
 }
-const optionalFlags=()=>options.reduce((n,x)=>n+(x.checked&&Number(x.dataset.flag)>2048?Number(x.dataset.flag):0),0);
+const optionalFlags=()=>options.reduce((n,x)=>n+(x.checked&&[4096,8192,16384,65536,131072,262144].includes(Number(x.dataset.flag))?Number(x.dataset.flag):0),0);
 let prefSaveTimer;
 function savePrefs(){
  clearTimeout(prefSaveTimer);
@@ -186,9 +187,9 @@ function savePrefs(){
  const flags=options.reduce((n,x)=>n+(x.checked?Number(x.dataset.flag):0),0);
  send('prefs:'+flags+':'+Number(el('compact').checked)+':'+[el('prefix').value,el('line2').value,el('line3').value].join('\x1f'));
 }
-el('full').onclick=()=>{showPrefs(4095|optionalFlags(),0,'');savePrefs();};
+el('full').onclick=()=>{showPrefs(36863|optionalFlags(),0,'');savePrefs();};
 el('essential').onclick=()=>{showPrefs(1582|optionalFlags(),1,'');savePrefs();};
-el('resetPrefs').onclick=()=>{showPrefs(4095,0,'');savePrefs();};
+el('resetPrefs').onclick=()=>{showPrefs(36863,0,'');savePrefs();};
 el('savePrefs').onclick=savePrefs;
 for(const checkbox of [...options,el('compact')])checkbox.onchange=savePrefs;
 for(const field of [el('prefix'),el('line2'),el('line3')]){

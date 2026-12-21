@@ -384,7 +384,7 @@ int main(void) {
     }
     select_language(L"fr");
     PresencePreferences saved_preferences = prefs;
-    set_preferences(4095, 0, L"Personal");
+    set_preferences(PREF_ALL, 0, L"Personal");
     set_templates(L"{location} {character}", L"{stars}");
     compose_display(L"", details, 256, state, 256);
     assert(!wcscmp(details, L"Menu carte") && !wcscmp(state, L"Navigue sur la carte"));
@@ -442,7 +442,7 @@ int main(void) {
     compose_display(L"", details, 256, state, 256);
     assert(wcsstr(details, L"Harbor Run") && !wcsstr(state, L"Lucia") && wcsstr(state, L"★★★★"));
     assert(wcsstr(state, L"19:05") && !wcsstr(state, L"Dinghy"));
-    set_preferences(PREF_CHARACTER | PREF_STARS, 1, L"Test");
+    set_preferences(PREF_CHARACTER | PREF_CHARACTER_NAME | PREF_STARS, 1, L"Test");
     set_templates(L"{character} · {stars}", L"{vehicle}");
     compose_display(L"Leonida", details, 256, state, 256);
     assert(wcsstr(details, L"Test") && wcsstr(details, L"Lucia") && wcsstr(details, L"★★★★"));
@@ -454,13 +454,42 @@ int main(void) {
     const unsigned short bom = 0xfeff; DWORD written;
     assert(WriteFile(pf, &bom, sizeof bom, &written, NULL)); CloseHandle(pf);
     assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
-    assert(prefs.flags == (PREF_CHARACTER | PREF_STARS) && prefs.compact && !wcscmp(prefs.prefix, L"Test"));
+    assert(prefs.flags == (PREF_CHARACTER | PREF_CHARACTER_NAME | PREF_STARS) && prefs.compact && !wcscmp(prefs.prefix, L"Test"));
     assert(!wcscmp(prefs.line2, L"{character} · {stars}"));
     set_preferences(PREF_CHARACTER | PREF_MONEY | PREF_PROGRESS | PREF_SPEED, 1, L"Test");
     assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
     assert(prefs.flags == (PREF_CHARACTER | PREF_MONEY | PREF_PROGRESS | PREF_SPEED));
     assert(prefs.compact && !wcscmp(prefs.prefix, L"Test"));
     assert(!wcscmp(prefs.line2, L"{character} · {stars}"));
+    assert(WritePrivateProfileStringW(L"presence", L"schema", NULL, preference_path));
+    assert(WritePrivateProfileStringW(L"presence", L"flags", L"4095", preference_path));
+    load_preferences(preference_path);
+    assert((prefs.flags & PREF_LOCATION) == PREF_LOCATION && (prefs.flags & PREF_CHARACTER_NAME));
+    assert(WritePrivateProfileStringW(L"presence", L"flags", L"4094", preference_path));
+    load_preferences(preference_path);
+    assert(!(prefs.flags & PREF_LOCATION));
+    set_preferences(PREF_CITY, 0, L""); set_templates(L"",L"");
+    assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
+    assert(prefs.flags == PREF_CITY);
+    GameFeed place_feed = {0}; place_feed.health = FEED_READY;
+    wcscpy_s(place_feed.activity, 100, L"on_foot"); wcscpy_s(place_feed.district, 100, L"Little Cuba");
+    wcscpy_s(place_feed.city, 100, L"Vice City"); wcscpy_s(place_feed.venue, 100, L"Y Hotel");
+    const unsigned place_flags[] = {PREF_LOCATION, PREF_DISTRICT, PREF_CITY, 0, PREF_PLACE, PREF_LOCATION | PREF_PLACE};
+    for (size_t i=0; i<sizeof place_flags/sizeof place_flags[0]; ++i) {
+        prefs.flags = PREF_ACTIVITY | place_flags[i];
+        compose_snapshot(&place_feed, L"", details, 256, state, 256);
+        assert(!!wcsstr(details,L"Little Cuba") == !!(place_flags[i]&PREF_DISTRICT));
+        assert(!!wcsstr(details,L"Vice City") == !!(place_flags[i]&PREF_CITY));
+        assert(!!wcsstr(details,L"Y Hotel") == !!(place_flags[i]&PREF_PLACE));
+    }
+    wcscpy_s(place_feed.activity,100,L"car"); wcscpy_s(place_feed.character,100,L"Jason"); wcscpy_s(place_feed.vehicle_model,100,L"Bravado Bison");
+    prefs.flags = PREF_ACTIVITY | PREF_VEHICLE;
+    compose_snapshot(&place_feed,L"",details,256,state,256);
+    assert(!wcsstr(details,L"Bison") && !wcsstr(state,L"Bison") && !wcsstr(state,L"Jason"));
+    prefs.flags = PREF_ACTIVITY | PREF_VEHICLE_MODEL | PREF_CHARACTER_NAME;
+    compose_snapshot(&place_feed,L"",details,256,state,256);
+    assert((wcsstr(details,L"Bravado Bison")||wcsstr(state,L"Bravado Bison")) && (wcsstr(details,L"Jason")||wcsstr(state,L"Jason")));
+    assert(!wcsstr(details,L"🚗") && !wcsstr(state,L"🚗"));
     reset_preferences(); assert(prefs.flags == PREF_ALL && !(prefs.flags & (PREF_MONEY | PREF_PROGRESS | PREF_SPEED)));
     GameFeed supplemental = {0}; supplemental.health = FEED_READY;
     wcscpy_s(supplemental.activity, 100, L"car");

@@ -32,3 +32,10 @@ il ajoute le chargeur officiel si aucun fichier ne prend sa place.
 Les chargeurs existants et les versions inconnues sont conservés. Tequila est détecté via son exécutable ou la configuration de son lanceur, y compris avec un dossier moteur personnalisé. Ocean Drive, MiniXS et SHADDER utilisent leurs chemins de mods documentés. Les mods doivent être activés dans le lanceur.
 
 [Tequila mod loading documentation](https://github.com/recompdev/tequila/blob/v0.5.0/docs/mods.md)
+
+## Extended discovery
+
+The [PortWatch VI public project index](https://portwatch-vi.xyz/) was reviewed for additional Windows runner names. The discovery list now also recognizes Tequesta, NVIctory, Port Gellhorn, Sixth Star, VictoryX, MiniVI, VIvidia and VIctibard. A matching executable or shortcut is a discovery candidate. Native game-data support still requires a compatible loader and game build.
+
+[Ravana documents](https://github.com/iamsandakelum/ravana#mods) native ASI/DLL loading beside its executable or in its user-local mods folder; these layouts are supported by the selector. [Tequesta](https://github.com/0v3rr/Tequesta), [Port Gellhorn](https://github.com/luannzin/port-gellhorn) and [NVIctory](https://github.com/n-romanovich/NVIctory) were reviewed for detection names. The installer will only configure unknown layouts if a compatible loader is present. No launcher or game download is bundled or installed by this project.
+

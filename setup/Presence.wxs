@@ -49,7 +49,6 @@
       </Directory>
       <Directory Id="DesktopFolder" />
       <Directory Id="ProgramMenuFolder" />
-      <Directory Id="StartupFolder" />
     </Directory>
     <DirectoryRef Id="DesktopFolder">
       <Component Id="DesktopShortcut" Guid="DF51D4B5-C496-4859-9848-02E86A99725A" Win64="yes">
@@ -67,26 +66,23 @@
         <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="UninstallMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </DirectoryRef>
-    <DirectoryRef Id="StartupFolder">
-      <Component Id="StartupShortcut" Guid="8230806B-9B9D-41B4-8FC0-27029A88FC68" Win64="yes">
-        <Shortcut Id="StartupLink" Name="Discord Presence" Target="[#AppFile]" Arguments="--background" WorkingDirectory="INSTALLFOLDER" />
-        <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Startup" Type="integer" Value="1" KeyPath="yes" />
-      </Component>
-    </DirectoryRef>
     <Feature Id="Main" Title="Discord Presence" Level="1">
       <ComponentRef Id="AppComponent" /><ComponentRef Id="ManagerComponent" /><ComponentRef Id="UninstallerComponent" />
       <ComponentRef Id="ModuleComponent" /><ComponentRef Id="HookComponent" /><ComponentRef Id="LoaderComponent" />
       <ComponentRef Id="ViseLicenseComponent" /><ComponentRef Id="LicenseComponent" /><ComponentRef Id="NoticeComponent" />
       <ComponentRef Id="VehicleLicenseComponent" />
-      <ComponentRef Id="DesktopShortcut" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="StartupShortcut" /><ComponentRef Id="UninstallMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="UninstallMenuShortcut" />
     </Feature>
     <CustomAction Id="FirstRun" FileKey="ManagerFile" ExeCommand="--msi-first-run" Execute="immediate" Return="asyncNoWait" />
+    <CustomAction Id="DisableStartup" FileKey="ManagerFile" ExeCommand="--disable-startup" Execute="deferred" Impersonate="yes" Return="check" />
     <Binary Id="CleanupManager" SourceFile="$(var.StageDir)\LauncherManager.exe" />
     <CustomAction Id="CleanModules" BinaryKey="CleanupManager" ExeCommand="--msi-clean" Execute="immediate" Return="check" />
     <InstallExecuteSequence>
       <Custom Action="CleanModules" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
       <Custom Action="FirstRun" After="InstallFinalize">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND UILevel &gt;= 3</Custom>
+      <Custom Action="DisableStartup" After="InstallFiles">NOT REMOVE="ALL"</Custom>
     </InstallExecuteSequence>
     <UIRef Id="WixUI_Minimal" />
   </Product>
 </Wix>
+

@@ -79,7 +79,10 @@ static int launcher_process_name(const wchar_t *name) {
            contains_title(name, L"tequila") || contains_title(name, L"kestrel") ||
            contains_title(name, L"linkoarts") || contains_title(name, L"sixmoon") ||
            contains_title(name, L"revive") || contains_title(name, L"ravana") ||
-           contains_title(name, L"vesper") || contains_title(name, L"jaxe") || contains_title(name, L"americas");
+           contains_title(name, L"vesper") || contains_title(name, L"jaxe") || contains_title(name, L"americas") ||
+           contains_title(name, L"tequesta") || contains_title(name, L"port-gellhorn") || contains_title(name, L"portgellhorn") ||
+           contains_title(name, L"sixth-star") || contains_title(name, L"sixthstar") || contains_title(name, L"minivi") ||
+           contains_title(name, L"vividia") || contains_title(name, L"victibard");
 }
 typedef struct { DWORD pid; int found; } GameWindowCheck;
 /* Some launchers render the game in their own process and append performance
@@ -682,6 +685,16 @@ static void telemetry_labels(const GameFeed *feed, wchar_t *money, wchar_t *prog
     if ((prefs.flags & PREF_SPEED) && vehicle_type_label(feed->activity) && telemetry_number(feed->speed, 1080.0, &n))
         swprintf_s(speed, 32, L"%.0f km/h", n);
 }
+static void identity_labels(const GameFeed *feed, const wchar_t *mode, wchar_t *character, wchar_t *model) {
+    character[0] = model[0] = 0;
+    if (feed->health != FEED_READY) return;
+    const wchar_t *name = feed->character;
+    if ((prefs.flags & PREF_CHARACTER_NAME) && (!_wcsicmp(name,L"Jason") || !_wcsicmp(name,L"Lucia") || !_wcsicmp(name,L"Lucía")))
+        swprintf_s(character, 120, L"%ls %ls", language_index == 0 ? L"Joue avec" : translate(L"Incarne"), name);
+    if ((prefs.flags & PREF_VEHICLE_MODEL) && vehicle_type_label(mode) && feed->vehicle_model[0] &&
+        !generic_vehicle_name(feed->vehicle_model) && !vehicle_type_label(feed->vehicle_model))
+        wcsncpy_s(model, 100, feed->vehicle_model, _TRUNCATE);
+}
 static void display_coordinates(const GameFeed *feed, wchar_t *out, size_t cap) {
     out[0] = 0;
     if (!feed->positioned) return;
@@ -848,14 +861,31 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
     const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *special = m[0] ? L"" : confirmed_special_label(&feed);
-    const wchar_t *local_area = in_mission || special[0] ? L"" : (district[0] ? district : region);
-    if (local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
+    const int show_district = (prefs.flags & PREF_DISTRICT) != 0;
+    const int show_city = (prefs.flags & PREF_CITY) != 0;
+    const wchar_t *local_area = (in_mission || special[0]) && show_city && city[0] ? L"" : (district[0] ? district : region);
+    const wchar_t *exact_place = L"";
+    if (prefs.flags & PREF_PLACE) {
+        if (feed.interior[0]) exact_place = feed.interior;
+        else if (feed.venue[0]) exact_place = feed.venue;
+        else if (feed.street[0]) exact_place = feed.street;
+        else if (landmark && landmark->name[0]) exact_place = landmark->name;
+        else if (feed.positioned) { const wchar_t *road = street_near(feed.x, feed.y, 15); if (road) exact_place = road; }
+    }
+    wchar_t areas[256] = L"";
+    if (show_district && local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
         _wcsicmp(local_area, L"Leonida")) append_part(details, dc, local_area, L", ");
-    if (city[0] && _wcsicmp(city, L"Leonida")) append_part(details, dc, city, L", ");
-    if (!details[0] && !in_mission && manual[0] && _wcsicmp(manual, L"Leonida"))
+    if (show_city && city[0] && _wcsicmp(city, L"Leonida")) append_part(details, dc, city, L", ");
+    if (!details[0] && show_city && show_district && !in_mission && manual[0] && _wcsicmp(manual, L"Leonida"))
         append_part(details, dc, manual, L", ");
-    if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
-    const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
+    if (exact_place[0] && _wcsicmp(exact_place, details) && _wcsicmp(exact_place, city) && _wcsicmp(exact_place, district)) {
+        wcscpy_s(areas, 256, details); details[0] = 0;
+        append_part(details, dc, exact_place, L" · "); append_part(details, dc, areas, L" · ");
+    }
+    if (prefs.flags & (PREF_LOCATION | PREF_PLACE)) wcsncpy_s(place_out, 256, details, _TRUNCATE);
+    const wchar_t *vehicle_type = vehicle_type_label(raw_activity);
+    const wchar_t *a = vehicle_type ? ((prefs.flags & PREF_VEHICLE) ? vehicle_type : L"") :
+        ((prefs.flags & PREF_ACTIVITY) ? activity_label(raw_activity) : L"");
     /* Do not replace an unresolved mission title with a generic activity label. */
     if (!m[0] && (!_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission"))) a = L"";
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
@@ -875,7 +905,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     wchar_t location[256];
     wcscpy_s(location, 256, details);
-    if (!(prefs.flags & PREF_LOCATION)) location[0] = 0;
+    if (!(prefs.flags & (PREF_LOCATION | PREF_PLACE))) location[0] = 0;
     wcscpy_s(presence_location, 256, location);
     details[0] = 0;
     state[0] = 0;
@@ -903,10 +933,12 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     if (prefs.flags & PREF_SESSION) append_part(state, sc, feed.session, L" · ");
     wchar_t money[100], progress[32], speed[32];
     telemetry_labels(&feed, money, progress, speed);
+    wchar_t character_label[120], model[100];
+    identity_labels(&feed, raw_activity, character_label, model);
     /* Whole fields only: avoid cutting a displayed dollar amount or speed. The
        image tooltip carries the full set when the card's two lines are crowded. */
-    const wchar_t *optional[] = {speed, progress, money};
-    for (int i = 0; i < 3; ++i) if (optional[i][0]) {
+    const wchar_t *optional[] = {character_label, model, speed, progress, money};
+    for (size_t i = 0; i < sizeof optional / sizeof optional[0]; ++i) if (optional[i][0]) {
         if (wcslen(state) + 3 + wcslen(optional[i]) <= 55) append_part(state, sc, optional[i], L" · ");
         else if (wcslen(details) + 3 + wcslen(optional[i]) <= 55 && !m[0] && !special[0]) append_part(details, dc, optional[i], L" · ");
         else if (!(prefs.flags & PREF_IMAGE) && wcslen(state) + 3 + wcslen(optional[i]) <= 120) append_part(state, sc, optional[i], L" · ");
@@ -976,9 +1008,10 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
         TemplatePart parts[] = {
             {L"details", original_details}, {L"state", original_state},
             {L"location", location}, {L"coordinates", prefs.flags & PREF_LOCATION ? coordinates : L""},
-            {L"activity", special[0] ? special : (prefs.flags & PREF_ACTIVITY ? activity_label(feed.activity[0] ? feed.activity : activity) : L"")},
-            {L"character", prefs.flags & PREF_CHARACTER ? (feed.character[0] ? feed.character : character) : L""},
+            {L"activity", special[0] ? special : (vehicle_type ? ((prefs.flags & PREF_VEHICLE) ? vehicle_type : L"") : (prefs.flags & PREF_ACTIVITY ? activity_label(feed.activity[0] ? feed.activity : activity) : L""))},
+            {L"character", prefs.flags & PREF_CHARACTER_NAME ? (feed.character[0] ? feed.character : character) : L""},
             {L"vehicle", (prefs.flags & PREF_VEHICLE) && vehicle_type ? vehicle_type : L""},
+            {L"model", (prefs.flags & PREF_VEHICLE_MODEL) && vehicle_type && feed.vehicle_model[0] && !generic_vehicle_name(feed.vehicle_model) && !vehicle_type_label(feed.vehicle_model) ? feed.vehicle_model : L""},
             {L"mission", prefs.flags & PREF_MISSION ? (feed.mission[0] ? feed.mission : mission) : L""},
             {L"stars", prefs.flags & PREF_STARS ? stars : L""}, {L"time", prefs.flags & PREF_TIME ? time_text : L""},
             {L"weather", prefs.flags & PREF_WEATHER ? feed.weather : L""},
@@ -1116,6 +1149,10 @@ static void tick(void) {
     if (!menu_page) {
         wchar_t money[100], progress[32], speed[32];
         telemetry_labels(&portrait_feed, money, progress, speed);
+        wchar_t character_label[120], model[100];
+        identity_labels(&portrait_feed, portrait_feed.activity, character_label, model);
+        append_part(optional_data, 160, character_label, L" · ");
+        append_part(optional_data, 160, model, L" · ");
         append_part(optional_data, 160, money, L" · ");
         append_part(optional_data, 160, progress, L" · ");
         append_part(optional_data, 160, speed, L" · ");
@@ -1144,6 +1181,10 @@ static void tick(void) {
         if (!menu_page) {
             wchar_t money[100], progress[32], speed[32];
             telemetry_labels(&portrait_feed, money, progress, speed);
+            wchar_t character_label[120], model[100];
+            identity_labels(&portrait_feed, portrait_feed.activity, character_label, model);
+            append_part(hover_text, 121, character_label, L" · ");
+            append_part(hover_text, 121, model, L" · ");
             append_part(hover_text, 121, money, L" · ");
             append_part(hover_text, 121, progress, L" · ");
             append_part(hover_text, 121, speed, L" · ");

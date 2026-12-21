@@ -362,7 +362,10 @@ internal static class Setup
             name.StartsWith("larp") || name.StartsWith("darner") || name.StartsWith("tequila") ||
             name.StartsWith("gimmzy") || name.StartsWith("cnf") || name.StartsWith("linkoarts") ||
             name.StartsWith("kestrel") || name.StartsWith("sixmoon") || name.StartsWith("vesper") ||
-            name.StartsWith("jaxe") || name.StartsWith("ravana");
+            name.StartsWith("jaxe") || name.StartsWith("ravana") || name.StartsWith("tequesta") ||
+            name.StartsWith("nvictory") || name.StartsWith("port-gellhorn") || name.StartsWith("portgellhorn") ||
+            name.StartsWith("sixth-star") || name.StartsWith("sixthstar") || name.StartsWith("victoryx") ||
+            name.StartsWith("minivi") || name.StartsWith("vividia") || name.StartsWith("victibard");
     }
     static readonly System.Collections.Generic.Dictionary<string,string> LoaderDirectories =
         new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -376,7 +379,7 @@ internal static class Setup
             lower.StartsWith("foxhound") || lower.StartsWith("darner") ||
             lower.StartsWith("larp") || lower.StartsWith("vodka") || lower.StartsWith("nerr") ||
             lower.StartsWith("tequila") || lower.StartsWith("oceandrive") || lower.StartsWith("minixs") ||
-            lower.StartsWith("shadder");
+            lower.StartsWith("shadder") || lower.Equals("ravana") || lower.StartsWith("ravana-");
     }
     static readonly System.Collections.Generic.Dictionary<string,string> LauncherNames =
         new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -634,7 +637,7 @@ internal static class Setup
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (!String.IsNullOrEmpty(local))
         {
-            foreach (string layer in new string[] { "victory", "darner", "larp", "VODKA" })
+            foreach (string layer in new string[] { "victory", "darner", "larp", "VODKA", "Ravana" })
             {
                 string home = Path.Combine(local, layer);
                 if (Directory.Exists(home)) {
@@ -702,6 +705,11 @@ internal static class Setup
             if (!File.Exists(engine)) engine = ReadTequilaEngine(Path.Combine(directory, "launcher-config.json")) ??
                 ReadTequilaEngine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "app.tequila.launcher", "launcher-config.json"));
             return Path.Combine(engine != null && File.Exists(engine) ? Path.GetDirectoryName(engine) : directory, "mods");
+        }
+        if (lower.Equals("ravana") || lower.StartsWith("ravana-")) {
+            string beside = Path.Combine(directory, "mods");
+            string userMods = Path.Combine(localData, "Ravana", "mods");
+            return Directory.Exists(userMods) && !Directory.Exists(beside) ? userMods : beside;
         }
         if (lower.StartsWith("victory") || lower.StartsWith("v1ctory") || lower.StartsWith("foxhound") || lower.StartsWith("oceandrive"))
         {
@@ -1181,6 +1189,23 @@ internal static class Setup
                     Directory.CreateDirectory(tequilaMods);
                     if (!RegisterManualSelection(tequilaMods).Contains(tequilaMods) || !CanConfigure(tequilaMods))
                         throw new InvalidDataException("Tequila manual mods selection");
+                    string ravanaRoot = Path.Combine(testFolder, "Custom Ravana folder");
+                    Directory.CreateDirectory(ravanaRoot);
+                    string ravanaExe = Path.Combine(ravanaRoot, "ravana.exe");
+                    File.WriteAllText(ravanaExe, "fixture");
+                    string ravanaMods = Path.Combine(ravanaRoot, "mods");
+                    Directory.CreateDirectory(ravanaMods);
+                    if (!RegisterManualSelection(ravanaExe).Contains(ravanaMods) || !CanConfigure(ravanaMods))
+                        throw new InvalidDataException("Documented Ravana mod directory");
+                    string tequestaRoot = Path.Combine(testFolder, "Tequesta custom folder");
+                    Directory.CreateDirectory(tequestaRoot);
+                    string tequestaExe = Path.Combine(tequestaRoot, "tequesta.exe");
+                    File.WriteAllText(tequestaExe, "fixture");
+                    var unverified = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    AddLauncherCandidate(unverified, tequestaExe);
+                    string tequestaMods = Path.Combine(tequestaRoot, "mods");
+                    if (!unverified.Contains(tequestaMods) || NativeLoaderDirectories.Contains(tequestaMods))
+                        throw new InvalidDataException("Unverified launcher discovery should not assume mod loading");
                 } finally {
                     // This is a private, uniquely named test fixture.
                     if (Directory.Exists(testFolder)) Directory.Delete(testFolder, true);
@@ -1190,6 +1215,11 @@ internal static class Setup
             return;
         }
         Application.EnableVisualStyles();
+        if (Array.Exists(args, a => a == "--disable-startup")) {
+            try { if (IsOurShortcut(Startup)) File.Delete(Startup); }
+            catch (Exception e) { Log("Startup cleanup failed: " + e.Message); Environment.ExitCode = 1; }
+            return;
+        }
         if (Array.Exists(args, a => a == "--sync-modules"))
         {
             using (var mutex = new System.Threading.Mutex(false, @"Local\DiscordPresenceModuleSync"))
@@ -1264,9 +1294,7 @@ internal static class Setup
                 desktopShortcut.IconLocation = App + ",0";
                 desktopShortcut.Save();
             }
-            dynamic startup = shell.CreateShortcut(Startup);
-            startup.TargetPath = App; startup.WorkingDirectory = Folder;
-            startup.Arguments = "--background"; startup.Save();
+            if (IsOurShortcut(Startup)) File.Delete(Startup);
             using (var key = Registry.CurrentUser.CreateSubKey(Key))
             {
                 key.SetValue("DisplayName", "Discord Presence");

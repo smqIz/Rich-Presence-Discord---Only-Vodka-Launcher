@@ -10,6 +10,10 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - name: Fetch and verify dependencies
@@ -45,6 +49,13 @@ jobs:
       - name: Test fresh MSI installation and cleanup
         shell: pwsh
         run: .\scripts\test-msi.ps1 -Msi .build/DiscordPresence-Setup.msi
+      - name: Attest the installer and uninstaller
+        if: github.event_name == 'push'
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            .build/DiscordPresence-Setup.msi
+            .build/DiscordPresence-Uninstall.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-msi
