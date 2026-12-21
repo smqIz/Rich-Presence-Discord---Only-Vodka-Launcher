@@ -5,11 +5,6 @@
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Discord Presence is already installed." />
     <MediaTemplate EmbedCab="yes" />
-    <Property Id="PRESENCE_MANAGER_FOUND">
-      <DirectorySearch Id="ManagerFolderSearch" Path="[LocalAppDataFolder]DiscordPresence">
-        <FileSearch Id="ManagerSearch" Name="LauncherManager.exe" />
-      </DirectorySearch>
-    </Property>
     <Property Id="ARPPRODUCTICON" Value="PresenceIcon" />
     <Property Id="REINSTALLMODE" Value="amus" />
     <Icon Id="PresenceIcon" SourceFile="$(var.IconFile)" />
@@ -22,6 +17,10 @@
           <Component Id="ManagerComponent" Guid="B453E2DA-62CF-45B4-8AA1-7B7B733FA7B2" Win64="yes">
             <File Id="ManagerFile" Source="$(var.StageDir)\LauncherManager.exe" />
           <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Manager" Type="integer" Value="1" KeyPath="yes" /></Component>
+          <Component Id="UninstallerComponent" Guid="557FF5A8-977E-4609-A179-B7731A581F9B" Win64="yes">
+            <File Id="UninstallerFile" Source="$(var.StageDir)\DiscordPresence-Uninstall.exe" />
+            <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Uninstaller" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
           <Directory Id="PAYLOADFOLDER" Name="payload">
             <Component Id="ModuleComponent" Guid="FEC3AD62-1501-4B05-BEE4-24BC68487745" Win64="yes">
               <File Id="ModuleFile" Source="$(var.StageDir)\payload\DiscordPresenceData.asi" />
@@ -63,6 +62,10 @@
         <Shortcut Id="MenuLink" Name="Discord Presence" Target="[#AppFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
         <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
+      <Component Id="UninstallMenuShortcut" Guid="B8BF25F1-D21C-47C2-A0DB-27FEF26D0668" Win64="yes">
+        <Shortcut Id="UninstallMenuLink" Name="Uninstall Discord Presence" Target="[#UninstallerFile]" WorkingDirectory="INSTALLFOLDER" Icon="PresenceIcon" />
+        <RegistryValue Root="HKCU" Key="Software\DiscordPresence\Installer" Name="UninstallMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
     </DirectoryRef>
     <DirectoryRef Id="StartupFolder">
       <Component Id="StartupShortcut" Guid="8230806B-9B9D-41B4-8FC0-27029A88FC68" Win64="yes">
@@ -71,16 +74,17 @@
       </Component>
     </DirectoryRef>
     <Feature Id="Main" Title="Discord Presence" Level="1">
-      <ComponentRef Id="AppComponent" /><ComponentRef Id="ManagerComponent" />
+      <ComponentRef Id="AppComponent" /><ComponentRef Id="ManagerComponent" /><ComponentRef Id="UninstallerComponent" />
       <ComponentRef Id="ModuleComponent" /><ComponentRef Id="HookComponent" /><ComponentRef Id="LoaderComponent" />
       <ComponentRef Id="ViseLicenseComponent" /><ComponentRef Id="LicenseComponent" /><ComponentRef Id="NoticeComponent" />
       <ComponentRef Id="VehicleLicenseComponent" />
-      <ComponentRef Id="DesktopShortcut" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="StartupShortcut" />
+      <ComponentRef Id="DesktopShortcut" /><ComponentRef Id="MenuShortcut" /><ComponentRef Id="StartupShortcut" /><ComponentRef Id="UninstallMenuShortcut" />
     </Feature>
     <CustomAction Id="FirstRun" FileKey="ManagerFile" ExeCommand="--msi-first-run" Execute="immediate" Return="asyncNoWait" />
-    <CustomAction Id="CleanModules" FileKey="ManagerFile" ExeCommand="--msi-clean" Execute="immediate" Return="check" />
+    <Binary Id="CleanupManager" SourceFile="$(var.StageDir)\LauncherManager.exe" />
+    <CustomAction Id="CleanModules" BinaryKey="CleanupManager" ExeCommand="--msi-clean" Execute="immediate" Return="check" />
     <InstallExecuteSequence>
-      <Custom Action="CleanModules" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND PRESENCE_MANAGER_FOUND</Custom>
+      <Custom Action="CleanModules" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
       <Custom Action="FirstRun" After="InstallFinalize">NOT Installed AND NOT WIX_UPGRADE_DETECTED AND UILevel &gt;= 3</Custom>
     </InstallExecuteSequence>
     <UIRef Id="WixUI_Minimal" />

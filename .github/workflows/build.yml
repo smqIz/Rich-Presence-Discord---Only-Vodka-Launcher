@@ -39,6 +39,8 @@ jobs:
           $msi = '.build/DiscordPresence-Setup.msi'
           if (-not (Test-Path $msi)) { throw 'MSI missing' }
           (Get-FileHash $msi -Algorithm SHA256).Hash | Set-Content "$msi.sha256" -Encoding ascii
+          $uninstaller = '.build/DiscordPresence-Uninstall.exe'
+          (Get-FileHash $uninstaller -Algorithm SHA256).Hash | Set-Content "$uninstaller.sha256" -Encoding ascii
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne ('v' + (Get-Content VERSION -Raw).Trim())) { throw 'Tag does not match VERSION' }
       - name: Test fresh MSI installation and cleanup
         shell: pwsh
@@ -50,6 +52,8 @@ jobs:
           path: |
             .build/DiscordPresence-Setup.msi
             .build/DiscordPresence-Setup.msi.sha256
+            .build/DiscordPresence-Uninstall.exe
+            .build/DiscordPresence-Uninstall.exe.sha256
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.0.0'
     needs: windows

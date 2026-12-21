@@ -25,12 +25,16 @@ Exemples illustratifs. Discord gère les retours à la ligne et le délai d’af
 3. Choisis un lanceur détecté ou sélectionne son exécutable ou son dossier. Un seul lanceur compatible peut être sélectionné automatiquement. Démarre le jeu normalement.
 4. Pour changer de lanceur, utilise **Configurer un autre lanceur** dans l’application.
 
+## Désinstallation
+
+Ouvre **Uninstall Discord Presence** dans le menu Démarrer ou utilise `DiscordPresence-Uninstall.exe` fourni dans la release. [Instructions de désinstallation](docs/UNINSTALL.md).
+
 ## Données disponibles
 
 | Signal | Affichage |
 |---|---|
 | Position | Quartier et ville estimés, en intérieur et en extérieur. Les rues et les répétitions de villes reconnues sont écartées. |
-| Activité | Pictogramme et libellé courts pour la marche et les véhicules reconnus, dont voiture, moto, vélo, quad, hélicoptère, avion et bateau. La nage reste disponible. Les catégories inconnues affichent « En véhicule ». |
+| Activité | Pictogramme et libellé courts pour la marche et les véhicules reconnus, dont voiture, moto, vélo, quad, hélicoptère, avion et bateau. La nage s’affiche avec 🏊. Les catégories inconnues affichent « En véhicule ». |
 | Personnage | Portrait de Jason ou Lucia lorsque le personnage transmis est reconnu. |
 | Recherche | Jusqu’à six niveaux de recherche. Les niveaux 5 et 6 utilisent `5★` et `6★` dans la carte automatique. |
 | Mission | Titre reconnu quand le module confirme une mission active. Un marqueur proche ne suffit pas. |
@@ -46,6 +50,6 @@ Le module fourni cible le build 1.0.2.1 avec un chargeur ViceHook compatible. La
 
 ## Crédits
 
-[MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Détection des véhicules](docs/VEHICLES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
+[MIT](LICENSE-desktop.txt) · [ViceHook](docs/VICEHOOK-LICENSE.txt) · [VISE](docs/VISE-LICENSE.txt) via [VI-Presence](https://github.com/IkBrian/VI-Presence) · [Leonida Presence](https://github.com/erdemcisse/leonida-presence) · [GTA VI Landmarks Data](https://map.gtadb.org) · [GTA6Help](https://gta6help.com/map/data/) · [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) · [Map data](docs/MAP-DATA.md) · [Détection des véhicules](docs/VEHICLES.md) · [Recherche sur les activités](docs/ACTIVITIES.md) · [© OpenGTAMap contributors](docs/OPENGTAMAP.md) · [Artwork](docs/ARTWORK.md) · [Third-party notices](docs/THIRD-PARTY.md)
 
 Projet communautaire indépendant de Rockstar Games et Discord.

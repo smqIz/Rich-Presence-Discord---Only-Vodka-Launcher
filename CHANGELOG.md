@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.0 · Activity presentation and uninstall
+
+- Add a dedicated Windows Installer uninstaller, shipped both inside the MSI and as a separate download. Remove owned module files and app-generated settings and cache while preserving unrelated files and shared loaders.
+- Restore 🏊 on the existing swimming label, with unchanged native detection and layout.
+- Support a validated standalone activity field and localized first-line rendering for nine activity identifiers. The game-side detectors remain under investigation until backed by runtime evidence. See [activity validation](docs/ACTIVITIES.md).
+- Add Windows installer removal checks and simulated activity transitions, including rejection of unconfirmed states.
+
 ## 3.0.2 · Compact activity icons
 
 - Restore the walking icon and vehicle-type icons in the localized Discord card.

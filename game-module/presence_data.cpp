@@ -127,7 +127,7 @@ static void stop_pause_tracking() {
 }
 static void publish_menu(const char *mode) {
     char json[256] = {};
-    if (!append_json(json, sizeof json, "{\"activity\":{\"mode\":\"%s\"}", mode)) return;
+    if (!append_json(json, sizeof json, "{\"provider\":\"DiscordPresenceData\",\"activity\":{\"mode\":\"%s\"}", mode)) return;
     if (current_language && !append_json(json, sizeof json, ",\"language\":\"%s\"", current_language)) return;
     if (append_json(json, sizeof json, "}")) write_status(json);
 }
@@ -207,7 +207,7 @@ static void publish(bool paused) {
     int hour = CLOCK::GET_CLOCK_HOURS(), minute = CLOCK::GET_CLOCK_MINUTES();
     int wanted = read_wanted_level(player);
     char json[1024] = {};
-    if (!append_json(json, sizeof json, "{\"position\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f},\"activity\":{", pos.x, pos.y, pos.z)) return;
+    if (!append_json(json, sizeof json, "{\"provider\":\"DiscordPresenceData\",\"position\":{\"x\":%.3f,\"y\":%.3f,\"z\":%.3f},\"activity\":{", pos.x, pos.y, pos.z)) return;
     bool comma = false;
     if (mode) { if (!append_json(json, sizeof json, "\"mode\":\"%s\"", mode)) return; comma = true; }
     if (character) { if (!append_json(json, sizeof json, "%s\"character\":\"%s\"", comma ? "," : "", character)) return; comma = true; }

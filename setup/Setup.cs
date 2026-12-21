@@ -92,6 +92,7 @@ internal static class Setup
         "8475655D2E3EEE7E37FCE0F71EB5124C7C2E31B7D5F4E3533CC056CE51522782", // v2.4.3
         "D906B51BE3E89463EFAED63042BD078D3D1B5E5ADE65B33151BC6B2500B552F9", // v3.0.0
         "0F2B08103F1DF5998903CC6F0DB257ECAB4946EB80F8E70406AC4FFDDC28FA9A", // v3.0.1
+        "F1084D3AE7E5D7E3BAD4D5E601ECBB2E180CE3A90B797F2944CA72CF370E38B5", // v3.0.2
         "B0FD28BBD18C2FDE55B04600474DF118A5E842CCA0DE5D51133A37CA6960E274", // tested 3.0.1 candidate
         "782D5456D65FBAACBC2B07B76BC5A97C948C3C308DC00DDE63AE2A16E444A928", // local workout diagnostic
     };
@@ -1036,15 +1037,74 @@ internal static class Setup
             if (!mutex.WaitOne(15000)) throw new IOException("Module synchronization is running.");
             try {
                 string record = Path.Combine(Folder, "module-install.txt");
-                foreach (var item in ReadModuleRecords(record)) {
-                    if (!Path.IsPathRooted(item.Key) ||
-                        !String.Equals(Path.GetFileName(item.Key.TrimEnd('\\')), "mods", StringComparison.OrdinalIgnoreCase)) continue;
-                    string module = Path.Combine(item.Key, "DiscordPresenceData.asi");
-                    if (File.Exists(module) && Digest(File.ReadAllBytes(module)) == item.Value) File.Delete(module);
-                }
-                if (File.Exists(record)) File.Delete(record);
+                CleanOwnedModules(ReadModuleRecords(record));
+                CleanLocalProjectData();
             } finally { mutex.ReleaseMutex(); }
         }
+    }
+
+    static bool OrdinaryFile(string path)
+    {
+        return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;
+    }
+    static bool OrdinaryDirectory(string path)
+    {
+        return Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;
+    }
+    static void DeleteProjectFile(string path)
+    {
+        if (OrdinaryFile(path)) File.Delete(path);
+    }
+    static void CleanOwnedModules(Dictionary<string, string> records)
+    {
+        foreach (var item in records) {
+            if (!Path.IsPathRooted(item.Key) || !OrdinaryDirectory(item.Key) ||
+                !String.Equals(Path.GetFileName(item.Key.TrimEnd('\\')), "mods", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (string name in new[] { "DiscordPresenceData.asi", "DiscordPresenceData.asi.previous", "DiscordPresenceData.asi.new" }) {
+                string path = Path.Combine(item.Key, name);
+                if (OrdinaryFile(path) && IsOwnedModule(item.Key, File.ReadAllBytes(path), records)) File.Delete(path);
+            }
+            foreach (string name in new[] { "discord_presence.json", "discord_presence.json.tmp" }) {
+                string path = Path.Combine(item.Key, name);
+                if (!OrdinaryFile(path) || new FileInfo(path).Length > 65536) continue;
+                try {
+                    var feed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+                    object source;
+                    if (feed != null && feed.TryGetValue("provider", out source) && (source as string) == "DiscordPresenceData") File.Delete(path);
+                } catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+            }
+        }
+    }
+    static void DeleteGeneratedTree(string path)
+    {
+        if (!OrdinaryDirectory(path)) return;
+        foreach (string file in Directory.GetFiles(path)) DeleteProjectFile(file);
+        foreach (string child in Directory.GetDirectories(path)) DeleteGeneratedTree(child);
+        if (!Directory.EnumerateFileSystemEntries(path).Any()) Directory.Delete(path);
+    }
+    static void CleanLocalProjectData()
+    {
+        if (OrdinaryDirectory(Folder)) {
+            foreach (string name in new[] { "DiscordPresence.exe.previous", "DiscordPresence.exe.new", "presence-desktop.ini",
+                "presence-data.ini", "presence-position.ini", "preferences.ini", "language.txt", "module-install.txt",
+                "custom-locations.txt", "selected-launcher.txt", "feed-sources.txt", "update-status.txt", "install-log.txt",
+                "ViceHook-LICENSE.txt", "ViceHook-NOTICE.md", "interior-names-v1.tsv", "interior-names-v2.tsv" })
+                DeleteProjectFile(Path.Combine(Folder, name));
+        }
+        string web = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscordPresenceWeb");
+        if (OrdinaryDirectory(web)) {
+            DeleteGeneratedTree(Path.Combine(web, "EBWebView"));
+            foreach (string dir in Directory.GetDirectories(web, "ui-*")) {
+                if (!OrdinaryDirectory(dir) || !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(dir), @"^ui-\d+\.\d+\.\d+$")) continue;
+                foreach (string name in new[] { "index.html", "gta-vi.png", "jason.png", "lucia.png" }) DeleteProjectFile(Path.Combine(dir, name));
+                if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            }
+            foreach (string file in Directory.GetFiles(web, "PresenceUpdater-*.exe"))
+                if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file), @"^PresenceUpdater-\d+\.\d+\.\d+\.exe$")) DeleteProjectFile(file);
+            if (!Directory.EnumerateFileSystemEntries(web).Any()) Directory.Delete(web);
+        }
+        DeleteProjectFile(Path.Combine(Path.GetTempPath(), "DiscordPresence-timing.log"));
     }
 
     [STAThread]

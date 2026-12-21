@@ -3,12 +3,13 @@
 typedef enum { FEED_MISSING, FEED_STALE, FEED_INVALID, FEED_READY } FeedHealth;
 typedef struct {
     FeedHealth health;
-    int mission_active;
+    int mission_active, special_active;
     int positioned, has_z;
     double x, y, z;
     ULONGLONG updated;
     wchar_t source[MAX_PATH];
     wchar_t activity[100], character[100], vehicle[100], mission[100], clock[100], wanted[100], weather[100], session[100], menu_page[100], language[32];
+    wchar_t special_activity[32];
     wchar_t region[100], city[100], district[100], street[100], venue[100], interior[100], state[100];
 } GameFeed;
 static wchar_t discovered_feed_path[MAX_PATH];
@@ -217,6 +218,12 @@ static void load_game_feed(GameFeed *feed) {
         wchar_t flag[12];
         json_scalar(activity, L"mission_active", flag, 12);
         feed->mission_active = !wcscmp(flag, L"true") || !wcscmp(flag, L"1");
+        /* An identifier alone is not evidence that a gameplay activity is active. */
+        const wchar_t *active = json_member(activity, L"activity_active");
+        if (active && !wcsncmp(active, L"true", 4) && json_skip(active, 0) == active + 4) {
+            json_scalar(activity, L"activity_id", feed->special_activity, 32);
+            feed->special_active = feed->special_activity[0] != 0;
+        }
         json_clock(activity, L"clock", feed->clock, 100);
         json_named(activity, L"wanted", feed->wanted, 100);
         json_named(activity, L"weather", feed->weather, 100);

@@ -31,6 +31,14 @@ int main(void) {
     assert(!wcscmp(vehicle_type_label(L"vehicle"), L"🚘 En véhicule"));
     assert(!vehicle_type_label(L"on_foot"));
     assert(!wcscmp(short_foot_label(), L"🚶 À pied"));
+    for (size_t i = 0; i < sizeof special_activity_ids / sizeof special_activity_ids[0]; ++i) {
+        assert(special_activity_index(special_activity_ids[i]) == (int)i);
+        for (int lang = 0; lang < 25; ++lang) {
+            const wchar_t *label = special_activity_label((int)i, lang);
+            assert(!wcsncmp(label, special_activity_icons[i], wcslen(special_activity_icons[i])));
+        }
+    }
+    assert(special_activity_index(L"unknown") == -1);
     {
         const wchar_t *area = L"Y Vice Beach, Washington Beach, Vice Beach";
         wchar_t district[100] = L"";
@@ -155,6 +163,9 @@ int main(void) {
             assert(value && *value && value == activity_translations[i][j]);
         }
         assert(!wcscmp(activity_label(L"on_foot"), translate(L"🚶 Exploration à pied")));
+        assert(!wcsncmp(activity_label(L"swimming"), L"🏊 ", wcslen(L"🏊 ")));
+        assert(!wcscmp(activity_label(L"swimming") + wcslen(L"🏊 "), translate(L"Natation")));
+        assert(!wcsncmp(activity_label(L"underwater"), L"🏊 ", wcslen(L"🏊 ")));
         assert(wcsstr(vehicle_type_label(L"driving"), L"🚗") == vehicle_type_label(L"driving"));
         assert(wcsstr(vehicle_type_label(L"motorcycle"), L"🏍️") == vehicle_type_label(L"motorcycle"));
         assert(wcsstr(vehicle_type_label(L"bicycle"), L"🚲") == vehicle_type_label(L"bicycle"));
@@ -242,8 +253,50 @@ int main(void) {
         wcscpy_s(pursuit.wanted, 100, L"5");
         compose_snapshot(&pursuit, L"", details, 256, state, 256);
         assert(wcsstr(state, L"5★") && wcsstr(state, L"10:56"));
+        wcscpy_s(pursuit.activity, 100, L"swimming");
+        compose_snapshot(&pursuit, L"", details, 256, state, 256);
+        assert(wcsstr(details, L"Vice City") && wcsstr(state, L"🏊") && wcsstr(state, L"10:56") && !wcsstr(state, L"🚶"));
+        wcscpy_s(pursuit.activity, 100, L"on_foot");
+        compose_snapshot(&pursuit, L"", details, 256, state, 256);
+        assert(wcsstr(state, L"🚶") && !wcsstr(state, L"🏊"));
     }
     assert(wcsstr(presence_location, L"Vice City"));
+    {
+        /* Simulate the provider contract, including all nine exact identifiers. */
+        const char *ids[] = {"workout", "car_race", "drone_race", "fishing", "golf", "billiards", "shooting_range", "basketball", "combat"};
+        for (size_t i = 0; i < sizeof ids / sizeof ids[0]; ++i) {
+            char sample[512];
+            snprintf(sample, sizeof sample, "{\"location\":{\"district\":\"Little Cuba\",\"city\":\"Vice City\"},\"activity\":{\"mode\":\"on_foot\",\"activity_id\":\"%s\",\"activity_active\":true,\"wanted\":2,\"clock\":\"14:27\"}}", ids[i]);
+            assert(!_wfopen_s(&f, path, L"wb") && f);
+            fwrite(sample, 1, strlen(sample), f); fclose(f);
+            GameFeed activity_feed; load_game_feed(&activity_feed);
+            assert(activity_feed.special_active && special_activity_index(activity_feed.special_activity) == (int)i);
+            select_language(L"fr");
+            compose_snapshot(&activity_feed, L"", details, 256, state, 256);
+            assert(!wcsncmp(details, special_activity_icons[i], wcslen(special_activity_icons[i])));
+            assert(wcsstr(state, L"Vice City") && wcsstr(state, L"★★") && wcsstr(state, L"14:27") && !wcsstr(state, L"🚶"));
+            char wire[2048]; assert(json_text(details, wire, sizeof wire) && wire[0]);
+            wcscpy_s(activity_feed.mission, 100, L"Bricked Up");
+            compose_snapshot(&activity_feed, L"", details, 256, state, 256);
+            assert(wcsstr(details, L"🎯 Bricked Up") && !wcsstr(details, special_activity_icons[i]));
+            activity_feed.mission[0] = 0;
+            activity_feed.special_active = 0;
+            compose_snapshot(&activity_feed, L"", details, 256, state, 256);
+            assert(!wcscmp(details, L"Little Cuba, Vice City") && wcsstr(state, L"🚶"));
+        }
+        const char *unconfirmed[] = {
+            "{\"activity\":{\"mode\":\"on_foot\",\"activity_id\":\"workout\"}}",
+            "{\"activity\":{\"mode\":\"on_foot\",\"activity_id\":\"workout\",\"activity_active\":false}}",
+            "{\"activity\":{\"mode\":\"on_foot\",\"activity_id\":\"workout\",\"activity_active\":\"true\"}}",
+            "{\"activity\":{\"mode\":\"on_foot\",\"activity_id\":\"invented\",\"activity_active\":true}}"
+        };
+        for (size_t i = 0; i < sizeof unconfirmed / sizeof unconfirmed[0]; ++i) {
+            assert(!_wfopen_s(&f, path, L"wb") && f);
+            fwrite(unconfirmed[i], 1, strlen(unconfirmed[i]), f); fclose(f);
+            GameFeed activity_feed; load_game_feed(&activity_feed);
+            assert(!confirmed_special_label(&activity_feed)[0]);
+        }
+    }
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *long_place = "{\"location\":{\"venue\":\"Harbor Visitor Center East Wing\",\"city\":\"Vice City\"},"
         "\"activity\":{\"mode\":\"on_foot\",\"character\":\"Jason\"}}";

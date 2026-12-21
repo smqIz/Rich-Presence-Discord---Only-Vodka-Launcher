@@ -41,6 +41,7 @@ static wchar_t last_location[256];
 #include "app_defaults.h"
 #include "presence_preferences.h"
 #include "translations.h"
+#include "special_activities.h"
 #include "menu_titles.h"
 static void consider_runner_feeds(const wchar_t *image_path);
 
@@ -518,7 +519,11 @@ static const wchar_t *activity_label(const wchar_t *value) {
     if (!_wcsicmp(value, L"foot") || !_wcsicmp(value, L"on_foot") ||
           !_wcsicmp(value, L"walking") || !_wcsicmp(value, L"free_roam") ||
           !_wcsicmp(value, L"Exploring on foot") || !_wcsicmp(value, L"Exploration à pied")) return translate(L"🚶 Exploration à pied");
-    if (!_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater")) return translate(L"Natation");
+    if (!_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater")) {
+        static wchar_t swimming[100];
+        swprintf_s(swimming, 100, L"🏊 %ls", translate(L"Natation"));
+        return swimming;
+    }
     if (!_wcsicmp(value, L"parachuting")) return translate(L"Parachutisme");
     if (!_wcsicmp(value, L"passenger")) return translate(L"Passager");
     if (!_wcsicmp(value, L"cutscene")) return translate(L"Cinématique");
@@ -687,6 +692,10 @@ static void district_from_area(const wchar_t *area, const wchar_t *last_comma, w
     } while (end > area);
     district[0] = 0;
 }
+static const wchar_t *confirmed_special_label(const GameFeed *feed) {
+    if (feed->health != FEED_READY || !feed->special_active || !(prefs.flags & PREF_ACTIVITY)) return L"";
+    return special_activity_label(special_activity_index(feed->special_activity), language_index);
+}
 static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, wchar_t *details, size_t dc,
                             wchar_t *state, size_t sc, wchar_t *place_out) {
     presence_location[0] = 0;
@@ -794,14 +803,15 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     const wchar_t *raw_activity = feed.activity[0] ? feed.activity : activity;
     int in_mission = feed.mission_active || feed.mission[0] || mission[0] ||
         !_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission");
-    const wchar_t *local_area = in_mission ? L"" : (district[0] ? district : region);
+    const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
+    const wchar_t *special = m[0] ? L"" : confirmed_special_label(&feed);
+    const wchar_t *local_area = in_mission || special[0] ? L"" : (district[0] ? district : region);
     if (local_area[0] && _wcsicmp(local_area, city) && _wcsicmp(local_area, state_name) &&
         _wcsicmp(local_area, L"Leonida")) append_part(details, dc, local_area, L", ");
     if (city[0] && _wcsicmp(city, L"Leonida")) append_part(details, dc, city, L", ");
     if (!details[0] && !in_mission && manual[0] && _wcsicmp(manual, L"Leonida"))
         append_part(details, dc, manual, L", ");
     if (prefs.flags & PREF_LOCATION) wcsncpy_s(place_out, 256, details, _TRUNCATE);
-    const wchar_t *m = (prefs.flags & PREF_MISSION) ? (feed.mission[0] ? feed.mission : mission) : L"";
     const wchar_t *a = (prefs.flags & PREF_ACTIVITY) ? activity_label(feed.activity[0] ? feed.activity : activity) : L"";
     /* Do not replace an unresolved mission title with a generic activity label. */
     if (!m[0] && (!_wcsicmp(raw_activity, L"mission") || !_wcsicmp(raw_activity, L"on_mission"))) a = L"";
@@ -831,6 +841,8 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         wchar_t mission_label[160];
         swprintf_s(mission_label, 160, L"🎯 %ls", m);
         append_part(details, dc, mission_label, L" · ");
+    } else if (special[0]) {
+        append_part(details, dc, special, L" · ");
     } else if (location[0]) {
         /* Keep the city and state together on the first line. */
         append_part(details, dc, location, L" · ");
@@ -840,7 +852,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     }
     if (location_activity) append_part(state, sc, a, L" · ");
     append_part(state, sc, w, L" · ");
-    if (m[0]) append_part(state, sc, location, L" · ");
+    if (m[0] || special[0]) append_part(state, sc, location, L" · ");
     wchar_t time_label[120];
     display_clock(cl, time_label, 120);
     append_part(state, sc, time_label, L" · ");
@@ -850,7 +862,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
-    if (m[0]) split_long_title(details, dc, state, sc);
+    if (m[0] || special[0]) split_long_title(details, dc, state, sc);
     /* Use narrow spaces around separators in the automatic card. */
     wchar_t *lines[] = {details, state};
     for (int i = 0; i < 2; ++i) {
@@ -905,10 +917,11 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
         wchar_t original_details[256], original_state[256];
         wcscpy_s(original_details, 256, details); wcscpy_s(original_state, 256, state);
         const wchar_t *vehicle_type = vehicle_type_label(feed.activity[0] ? feed.activity : activity);
+        const wchar_t *special = (prefs.flags & PREF_MISSION) && (feed.mission[0] || mission[0]) ? L"" : confirmed_special_label(&feed);
         TemplatePart parts[] = {
             {L"details", original_details}, {L"state", original_state},
             {L"location", location}, {L"coordinates", prefs.flags & PREF_LOCATION ? coordinates : L""},
-            {L"activity", prefs.flags & PREF_ACTIVITY ? activity_label(feed.activity[0] ? feed.activity : activity) : L""},
+            {L"activity", special[0] ? special : (prefs.flags & PREF_ACTIVITY ? activity_label(feed.activity[0] ? feed.activity : activity) : L"")},
             {L"character", prefs.flags & PREF_CHARACTER ? (feed.character[0] ? feed.character : character) : L""},
             {L"vehicle", (prefs.flags & PREF_VEHICLE) && vehicle_type ? vehicle_type : L""},
             {L"mission", prefs.flags & PREF_MISSION ? (feed.mission[0] ? feed.mission : mission) : L""},
