@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.2 · Compact activity icons
+
+- Restore the walking icon and vehicle-type icons in the localized Discord card.
+- Show high wanted levels as `5★` and `6★` in the automatic card to leave more room for the clock. Levels 1–4 retain individual stars.
+- Preserve the vehicle-only labels, launcher support and location corrections introduced in 3.0.1.
+- Recognize the exact 3.0.1 game module during upgrades.
+
 ## 3.0.1 · Vehicle types and launcher compatibility
 
 - Recognize 329 full-width vehicle keys and 327 known vehicle categories. Use compact localized category labels, with generic fallback and no model names.

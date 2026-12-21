@@ -477,26 +477,34 @@ static int generic_vehicle_name(const wchar_t *name) {
 static const wchar_t *vehicle_type_label(const wchar_t *value) {
     struct VehicleTypeLabel { const wchar_t *mode, *alias, *fr, *en, *translated; };
     static const struct VehicleTypeLabel types[] = {
-        {L"driving", L"car", L"En voiture", L"In a car", L"🚗 Conduite"},
-        {L"motorcycle", L"bike", L"À moto", L"On a motorcycle", L"🏍️ Moto"},
-        {L"bicycle", L"cycling", L"À vélo", L"On a bicycle", L"Balade à deux roues"},
-        {L"quad", L"", L"En quad", L"On a quad", L"🚗 Quad"},
-        {L"helicopter", L"", L"En hélicoptère", L"In a helicopter", L"🚁 Vol en hélicoptère"},
-        {L"plane", L"flying", L"En avion", L"In a plane", L"✈️ Vol"},
-        {L"boat", L"sailing", L"En bateau", L"On a boat", L"🚤 Navigation"},
-        {L"canoe", L"", L"En canoë", L"In a canoe", L"🛶 Canoë"},
-        {L"blimp", L"", L"En dirigeable", L"In a blimp", L"🎈 Vol en dirigeable"},
-        {L"vehicle", L"", L"En véhicule", L"In a vehicle", L"À bord d’un véhicule"}
+        {L"driving", L"car", L"🚗 En voiture", L"🚗 In a car", L"🚗 Conduite"},
+        {L"motorcycle", L"bike", L"🏍️ À moto", L"🏍️ On a motorcycle", L"🏍️ Moto"},
+        {L"bicycle", L"cycling", L"🚲 À vélo", L"🚲 On a bicycle", L"Balade à deux roues"},
+        {L"quad", L"", L"🚗 En quad", L"🚗 On a quad", L"🚗 Quad"},
+        {L"helicopter", L"", L"🚁 En hélicoptère", L"🚁 In a helicopter", L"🚁 Vol en hélicoptère"},
+        {L"plane", L"flying", L"✈️ En avion", L"✈️ In a plane", L"✈️ Vol"},
+        {L"boat", L"sailing", L"🚤 En bateau", L"🚤 On a boat", L"🚤 Navigation"},
+        {L"canoe", L"", L"🛶 En canoë", L"🛶 In a canoe", L"🛶 Canoë"},
+        {L"blimp", L"", L"🎈 En dirigeable", L"🎈 In a blimp", L"🎈 Vol en dirigeable"},
+        {L"vehicle", L"", L"🚘 En véhicule", L"🚘 In a vehicle", L"À bord d’un véhicule"}
     };
     if (!_wcsicmp(value, L"train")) {
         static const wchar_t *labels[25] = {L"En train",L"On a train",L"Im Zug",L"En tren",L"In treno",L"De trem",L"Pociągiem",L"В поезде",L"У потязі",L"電車で移動",L"기차로 이동",L"乘火车",L"乘火車",L"Trende",L"In de trein",L"I tåg",L"I tog",L"Junassa",L"Ve vlaku",L"Vonaton",L"Cu trenul",L"Đi tàu",L"في القطار",L"ट्रेन में",L"En tren"};
-        return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+        static wchar_t train_label[100];
+        swprintf_s(train_label, 100, L"🚆 %ls", labels[language_index >= 0 && language_index < 25 ? language_index : 1]);
+        return train_label;
     }
     if (!value[0]) return NULL;
     for (size_t i = 0; i < sizeof types / sizeof types[0]; ++i) {
         if (!_wcsicmp(value, types[i].mode) || (types[i].alias[0] && !_wcsicmp(value, types[i].alias))) {
             if (language_index == 0) return types[i].fr;
             if (language_index == 1) return types[i].en;
+            if (!_wcsicmp(types[i].mode, L"bicycle") || !_wcsicmp(types[i].mode, L"vehicle")) {
+                static wchar_t label[100];
+                const wchar_t *icon = !_wcsicmp(types[i].mode, L"bicycle") ? L"🚲" : L"🚘";
+                swprintf_s(label, 100, L"%ls %ls", icon, translate(types[i].translated));
+                return label;
+            }
             return translate(types[i].translated);
         }
     }
@@ -526,7 +534,9 @@ static const wchar_t *activity_label(const wchar_t *value) {
 }
 static const wchar_t *short_foot_label(void) {
     static const wchar_t *labels[25] = {L"À pied",L"On foot",L"Zu Fuß",L"A pie",L"A piedi",L"A pé",L"Pieszo",L"Пешком",L"Пішки",L"徒歩",L"도보",L"步行",L"步行",L"Yaya",L"Te voet",L"Till fots",L"Til fods",L"Jalan",L"Pěšky",L"Gyalog",L"Pe jos",L"Đi bộ",L"سيرًا على الأقدام",L"पैदल",L"A pie"};
-    return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
+    static wchar_t result[100];
+    swprintf_s(result, 100, L"🚶 %ls", labels[language_index >= 0 && language_index < 25 ? language_index : 1]);
+    return result;
 }
 static const wchar_t *localized_short_label(const wchar_t *const labels[25]) {
     return labels[language_index >= 0 && language_index < 25 ? language_index : 1];
@@ -539,7 +549,9 @@ static const wchar_t *car_short_label(void) {
 }
 static const wchar_t *vehicle_short_label(void) {
     static const wchar_t *labels[25] = {L"En véhicule",L"In vehicle",L"Im Fahrzeug",L"En vehículo",L"Su un veicolo",L"Em veículo",L"W pojeździe",L"В транспорте",L"У транспорті",L"乗り物で移動",L"차량으로 이동",L"乘车",L"乘車",L"Araçta",L"In voertuig",L"I fordon",L"I køretøj",L"Ajoneuvossa",L"Ve vozidle",L"Járműben",L"În vehicul",L"Trong xe",L"في مركبة",L"वाहन में",L"En vehículo"};
-    return localized_short_label(labels);
+    static wchar_t result[100];
+    swprintf_s(result, 100, L"🚘 %ls", localized_short_label(labels));
+    return result;
 }
 /* Keep long names readable across Discord's two text lines. Discord may
    still shorten them on narrow clients. */
@@ -801,7 +813,8 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     wchar_t stars[7] = L"";
     if (w[0] >= L'1' && w[0] <= L'6' && !w[1]) {
         int count = w[0] - L'0';
-        for (int i = 0; i < count; ++i) stars[i] = L'★';
+        if (count >= 5) swprintf_s(stars, 7, L"%d★", count);
+        else for (int i = 0; i < count; ++i) stars[i] = L'★';
         w = stars;
     } else w = L"";
     if (!_wcsicmp(a, translate(L"Chargement"))) {
