@@ -13,7 +13,7 @@ The download always points to the latest public MSI. You don't need a Discord de
 
 <table>
 <tr><th>Free roam</th><th>Mission</th></tr>
-<tr><td><img src="art/jason.png" width="58" alt="Jason"><br><b>Grand Theft Auto VI</b><br>Little Cuba, Vice City<br>On foot · ☀️ 10:56</td><td><img src="art/lucia.png" width="58" alt="Lucia"><br><b>Grand Theft Auto VI</b><br>🎯 South Leonida Real Estate<br>Vice City · ★★ · 🌙 22:14</td></tr>
+<tr><td><img src="art/jason.png" width="58" alt="Jason"><br><b>Grand Theft Auto VI</b><br>Little Cuba, Vice City<br>🚶 On foot · ☀️ 10:56</td><td><img src="art/lucia.png" width="58" alt="Lucia"><br><b>Grand Theft Auto VI</b><br>🎯 South Leonida Real Estate<br>Vice City · ★★ · 🌙 22:14</td></tr>
 </table>
 
 Examples only. Discord controls wrapping and refresh timing. The corner portrait identifies Jason or Lucia.
@@ -30,9 +30,9 @@ Examples only. Discord controls wrapping and refresh timing. The corner portrait
 | Signal | What appears |
 |---|---|
 | Position | Estimated district and city, indoors or outdoors. Street names and repeated city names are omitted where recognized. |
-| Activity | Walking, swimming, car, motorcycle, bicycle, quad, helicopter, airplane, boat and other supported vehicle types. Unknown categories use a generic vehicle label. |
+| Activity | Walking and recognized vehicle types have a compact icon and label, including car, motorcycle, bicycle, quad, helicopter, airplane and boat. Swimming remains available. Unknown categories use a generic vehicle label. |
 | Character | Jason or Lucia in the corner portrait when the supplied character is recognized. |
-| Wanted level | Up to six stars as reported by the provider. |
+| Wanted level | Up to six wanted levels. Levels 5 and 6 use `5★` and `6★` in the automatic card. |
 | Mission | A recognized title when the module reports an active mission. A nearby marker is insufficient. |
 | Time | The game clock and the Discord session timer are separate. Sun and moon indicate time of day. |
 | Pause | Loading or menu when reported. Some loaders only provide input events and can miss transitions. |

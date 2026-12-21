@@ -13,7 +13,7 @@ Le bouton télécharge le dernier MSI public. Aucun compte développeur Discord 
 
 <table>
 <tr><th>Exploration</th><th>Mission</th></tr>
-<tr><td><img src="art/jason.png" width="58" alt="Jason"><br><b>Grand Theft Auto VI</b><br>Little Cuba, Vice City<br>À pied · ☀️ 10:56</td><td><img src="art/lucia.png" width="58" alt="Lucia"><br><b>Grand Theft Auto VI</b><br>🎯 South Leonida Real Estate<br>Vice City · ★★ · 🌙 22:14</td></tr>
+<tr><td><img src="art/jason.png" width="58" alt="Jason"><br><b>Grand Theft Auto VI</b><br>Little Cuba, Vice City<br>🚶 À pied · ☀️ 10:56</td><td><img src="art/lucia.png" width="58" alt="Lucia"><br><b>Grand Theft Auto VI</b><br>🎯 South Leonida Real Estate<br>Vice City · ★★ · 🌙 22:14</td></tr>
 </table>
 
 Exemples illustratifs. Discord gère les retours à la ligne et le délai d’affichage. Le portrait identifie Jason ou Lucia.
@@ -30,9 +30,9 @@ Exemples illustratifs. Discord gère les retours à la ligne et le délai d’af
 | Signal | Affichage |
 |---|---|
 | Position | Quartier et ville estimés, en intérieur et en extérieur. Les rues et les répétitions de villes reconnues sont écartées. |
-| Activité | À pied, nage, voiture, moto, vélo, quad, hélicoptère, avion, bateau et autres types pris en charge. Les catégories inconnues affichent « En véhicule ». |
+| Activité | Pictogramme et libellé courts pour la marche et les véhicules reconnus, dont voiture, moto, vélo, quad, hélicoptère, avion et bateau. La nage reste disponible. Les catégories inconnues affichent « En véhicule ». |
 | Personnage | Portrait de Jason ou Lucia lorsque le personnage transmis est reconnu. |
-| Recherche | Jusqu’à six étoiles selon le niveau transmis par le module. |
+| Recherche | Jusqu’à six niveaux de recherche. Les niveaux 5 et 6 utilisent `5★` et `6★` dans la carte automatique. |
 | Mission | Titre reconnu quand le module confirme une mission active. Un marqueur proche ne suffit pas. |
 | Heure | L’heure du jeu et la durée de session Discord sont distinctes. Soleil et lune indiquent le cycle jour/nuit. |
 | Pause | Chargement ou menu selon le signal reçu. Certains chargeurs transmettent uniquement les touches et peuvent manquer une transition. |

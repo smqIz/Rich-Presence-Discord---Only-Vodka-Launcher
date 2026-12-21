@@ -19,12 +19,18 @@ int main(void) {
     assert(!strcmp(presence_vehicle_class_mode(16), "plane"));
     assert(!presence_vehicle_class_mode(-1) && !presence_vehicle_class_mode(99));
     select_language(L"fr");
-    assert(!wcscmp(vehicle_type_label(L"driving"), L"En voiture"));
-    assert(!wcscmp(vehicle_type_label(L"motorcycle"), L"À moto"));
-    assert(!wcscmp(vehicle_type_label(L"helicopter"), L"En hélicoptère"));
-    assert(!wcscmp(vehicle_type_label(L"plane"), L"En avion"));
-    assert(!wcscmp(vehicle_type_label(L"boat"), L"En bateau"));
+    assert(!wcscmp(vehicle_type_label(L"driving"), L"🚗 En voiture"));
+    assert(!wcscmp(vehicle_type_label(L"motorcycle"), L"🏍️ À moto"));
+    assert(!wcscmp(vehicle_type_label(L"bicycle"), L"🚲 À vélo"));
+    assert(!wcscmp(vehicle_type_label(L"quad"), L"🚗 En quad"));
+    assert(!wcscmp(vehicle_type_label(L"helicopter"), L"🚁 En hélicoptère"));
+    assert(!wcscmp(vehicle_type_label(L"plane"), L"✈️ En avion"));
+    assert(!wcscmp(vehicle_type_label(L"boat"), L"🚤 En bateau"));
+    assert(!wcscmp(vehicle_type_label(L"canoe"), L"🛶 En canoë"));
+    assert(!wcscmp(vehicle_type_label(L"train"), L"🚆 En train"));
+    assert(!wcscmp(vehicle_type_label(L"vehicle"), L"🚘 En véhicule"));
     assert(!vehicle_type_label(L"on_foot"));
+    assert(!wcscmp(short_foot_label(), L"🚶 À pied"));
     {
         const wchar_t *area = L"Y Vice Beach, Washington Beach, Vice Beach";
         wchar_t district[100] = L"";
@@ -149,6 +155,14 @@ int main(void) {
             assert(value && *value && value == activity_translations[i][j]);
         }
         assert(!wcscmp(activity_label(L"on_foot"), translate(L"🚶 Exploration à pied")));
+        assert(wcsstr(vehicle_type_label(L"driving"), L"🚗") == vehicle_type_label(L"driving"));
+        assert(wcsstr(vehicle_type_label(L"motorcycle"), L"🏍️") == vehicle_type_label(L"motorcycle"));
+        assert(wcsstr(vehicle_type_label(L"bicycle"), L"🚲") == vehicle_type_label(L"bicycle"));
+        assert(wcsstr(vehicle_type_label(L"helicopter"), L"🚁") == vehicle_type_label(L"helicopter"));
+        assert(wcsstr(vehicle_type_label(L"plane"), L"✈️") == vehicle_type_label(L"plane"));
+        assert(wcsstr(vehicle_type_label(L"boat"), L"🚤") == vehicle_type_label(L"boat"));
+        assert(wcsstr(vehicle_type_label(L"train"), L"🚆") == vehicle_type_label(L"train"));
+        assert(wcsstr(vehicle_type_label(L"vehicle"), L"🚘") == vehicle_type_label(L"vehicle"));
         assert(!wcscmp(menu_label(L"map"), i == 0 ? L"Navigue sur la carte" : translate(L"Navigation sur la carte")));
         assert(!wcscmp(menu_label(L"world_map"), menu_label(L"map")));
         assert(menu_label(L"settings") == translate(L"Dans les paramètres"));
@@ -217,6 +231,18 @@ int main(void) {
     wchar_t details[256], state[256];
     compose_display(L"", details, 256, state, 256);
     assert(!wcsstr(details, L"Harbor Cafe") && !wcsstr(state, L"Jason") && wcsstr(state, L"★★★"));
+    assert(wcsstr(state, L"🚗"));
+    {
+        GameFeed pursuit = feed;
+        wcscpy_s(pursuit.activity, 100, L"on_foot");
+        wcscpy_s(pursuit.clock, 100, L"10:56");
+        wcscpy_s(pursuit.wanted, 100, L"6");
+        compose_snapshot(&pursuit, L"", details, 256, state, 256);
+        assert(wcsstr(state, L"🚶") && wcsstr(state, L"6★") && wcsstr(state, L"10:56"));
+        wcscpy_s(pursuit.wanted, 100, L"5");
+        compose_snapshot(&pursuit, L"", details, 256, state, 256);
+        assert(wcsstr(state, L"5★") && wcsstr(state, L"10:56"));
+    }
     assert(wcsstr(presence_location, L"Vice City"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *long_place = "{\"location\":{\"venue\":\"Harbor Visitor Center East Wing\",\"city\":\"Vice City\"},"
@@ -224,6 +250,7 @@ int main(void) {
     fwrite(long_place, 1, strlen(long_place), f); fclose(f);
     compose_display(L"", details, 256, state, 256);
     assert(!wcsstr(details, L"Harbor Visitor Center East Wing"));
+    assert(wcsstr(state, L"🚶"));
     assert(wcsstr(presence_location, L"Vice City"));
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *layout = "{\"location\":{\"venue\":\"Near Riverbank\",\"city\":\"Little Cuba, Vice City\"},"
@@ -281,7 +308,12 @@ int main(void) {
             compose_display(L"", details, 256, state, 256);
             int count = 0;
             for (const wchar_t *p = state; *p; ++p) if (*p == L'★') ++count;
-            assert(count == level);
+            assert(count == (level >= 5 ? 1 : level));
+            if (level >= 5) {
+                wchar_t compact_wanted[4];
+                swprintf_s(compact_wanted, 4, L"%d★", level);
+                assert(wcsstr(state, compact_wanted));
+            }
         }
     }
     select_language(L"fr");
