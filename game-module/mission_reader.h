@@ -17,6 +17,7 @@ static bool read_bytes(uintptr_t address, void *out, SIZE_T size) {
         out, size, &bytes) && bytes == size;
 }
 static constexpr DWORD image_size = 184995840, timestamp = 0x6AF783D4;
+static uintptr_t validated_image = 0;
 static bool matches_image(uintptr_t base) {
     IMAGE_DOS_HEADER dos = {}; IMAGE_NT_HEADERS64 nt = {};
     return read(base, dos) && dos.e_magic == IMAGE_DOS_SIGNATURE &&
@@ -66,6 +67,7 @@ static const char *current(bool &active) {
         base = find_image(); next_search = now + 30000;
         if (base) flag = resolve_flag(base);
     }
+    validated_image = base;
     unsigned char running = 0;
     const bool flag_active = flag && read(flag, running) && running == 1;
     active = was_active = flag_active;
@@ -111,4 +113,5 @@ static const char *current(bool &active) {
     return nullptr;
 }
 }
+
 

@@ -26,7 +26,10 @@ static bool money(Money &out, bool enabled) {
     static uintptr_t rejected[4096]{};
     if (!enabled) { heap = cursor = end = object = cls = 0; retry = 0; return false; }
     const ULONGLONG now = GetTickCount64();
-    if (!image) image = mission_reader::find_image();
+    if (image != mission_reader::validated_image) {
+        image = mission_reader::validated_image;
+        heap = cursor = end = object = cls = 0; retry = 0;
+    }
     if (!image) return false;
     uintptr_t current_heap = 0;
     if (!mission_reader::read(image + 0xABCE1E8, current_heap) || !current_heap) return false;
@@ -98,13 +101,8 @@ static void newest_save(const std::wstring &dir, const wchar_t *const *pattern, 
     } while (FindNextFileW(search, &data));
     FindClose(search);
 }
-static float saved_progress(bool enabled, const wchar_t *module_path) {
-    static ULONGLONG next = 0;
-    static float progress = -1;
-    if (!enabled) { next = 0; progress = -1; return progress; }
-    const ULONGLONG now = GetTickCount64();
-    if (now < next) return progress;
-    next = now + 30000; progress = -1;
+static float read_saved_progress(const wchar_t *module_path) {
+    float progress = -1;
     wchar_t root[MAX_PATH]{};
     DWORD len = GetEnvironmentVariableW(L"LARP_DATA_DIR", root, MAX_PATH);
     if (!len || len >= MAX_PATH) len = GetEnvironmentVariableW(L"VODKA_DATA_DIR", root, MAX_PATH);
@@ -139,6 +137,47 @@ static float saved_progress(bool enabled, const wchar_t *module_path) {
     }
     CloseHandle(file);
     return progress;
+}
+struct ProgressTask { HMODULE module; unsigned generation; wchar_t path[MAX_PATH]; };
+static std::atomic<float> cached_progress{-1};
+static std::atomic<bool> progress_busy{false};
+static std::atomic<unsigned> progress_generation{0};
+static DWORD WINAPI progress_worker(void *arg) {
+    auto *task = static_cast<ProgressTask *>(arg);
+    float value = -1;
+    try { value = read_saved_progress(task->path); } catch (...) {}
+    if (progress_generation.load() == task->generation) cached_progress.store(value);
+    HMODULE module = task->module;
+    delete task;
+    progress_busy.store(false);
+    FreeLibraryAndExitThread(module, 0);
+    return 0;
+}
+static float saved_progress(bool enabled, const wchar_t *module_path) {
+    static ULONGLONG next = 0;
+    static bool was_enabled = false;
+    if (!enabled) {
+        if (was_enabled) { ++progress_generation; cached_progress.store(-1); }
+        was_enabled = false; next = 0;
+        return -1;
+    }
+    was_enabled = true;
+    const ULONGLONG now = GetTickCount64();
+    if (now >= next && !progress_busy.exchange(true)) {
+        next = now + 30000;
+        HMODULE module = nullptr;
+        auto *task = new(std::nothrow) ProgressTask{};
+        if (task && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            reinterpret_cast<LPCWSTR>(&progress_worker), &module)) {
+            task->module = module; task->generation = progress_generation.load();
+            wcscpy_s(task->path, module_path);
+            HANDLE thread = CreateThread(nullptr, 0, progress_worker, task, 0, nullptr);
+            if (thread) { CloseHandle(thread); return cached_progress.load(); }
+            FreeLibrary(module);
+        }
+        delete task; progress_busy.store(false);
+    }
+    return cached_progress.load();
 }
 }
 

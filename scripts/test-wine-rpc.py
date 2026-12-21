@@ -27,7 +27,8 @@ with tempfile.TemporaryDirectory(prefix="presence-wine-") as temporary:
         server.bind(str(runtime / "discord-ipc-0"))
         server.listen(1)
         server.settimeout(45)
-        process = subprocess.Popen(["wine", str(exe), "--check-discord"], env=env)
+        launcher = Path(__file__).with_name("launch-linux.py")
+        process = subprocess.Popen([sys.executable, str(launcher), "--exe", str(exe), "--", "--check-discord"], env=env)
         try:
             connection, _ = server.accept()
             with connection:

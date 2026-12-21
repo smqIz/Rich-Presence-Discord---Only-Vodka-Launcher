@@ -437,12 +437,37 @@ static void record_activity_attempt(ULONGLONG now) {
     activity_attempts[next_activity_attempt] = now ? now : 1;
     next_activity_attempt = (next_activity_attempt + 1) % 5;
 }
+static int initialize_winsock(void) {
+    static int initialized;
+    if (!initialized) { WSADATA data; if (WSAStartup(MAKEWORD(2, 2), &data)) return 0; initialized = 1; }
+    return 1;
+}
+/* The portable Linux launcher supplies a private, authenticated loopback relay
+   for Wine versions whose AF_UNIX implementation cannot reach native sockets. */
+static int connect_wine_bridge(void) {
+    char port_text[16] = {0}, token[66] = {0};
+    DWORD port_length = GetEnvironmentVariableA("DISCORD_PRESENCE_BRIDGE_PORT", port_text, sizeof port_text);
+    if (!running_on_wine() || !port_length || port_length >= sizeof port_text ||
+        GetEnvironmentVariableA("DISCORD_PRESENCE_BRIDGE_TOKEN", token, sizeof token) != 64 || !initialize_winsock()) return 0;
+    char *end = NULL; unsigned long port = strtoul(port_text, &end, 10);
+    if (*end || !port || port > 65535) return 0;
+    for (int i = 0; i < 64; ++i) if (!((token[i] >= '0' && token[i] <= '9') || (token[i] >= 'a' && token[i] <= 'f'))) return 0;
+    SOCKET candidate = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (candidate == INVALID_SOCKET) return 0;
+    DWORD timeout = 2000;
+    setsockopt(candidate, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
+    setsockopt(candidate, SOL_SOCKET, SO_SNDTIMEO, (const char *)&timeout, sizeof timeout);
+    struct sockaddr_in address = {0}; address.sin_family = AF_INET;
+    address.sin_port = htons((u_short)port); address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(candidate, (const struct sockaddr *)&address, sizeof address) != 0) { closesocket(candidate); return 0; }
+    unix_socket = candidate; token[64] = '\n';
+    if (!write_all(token, 65)) { closesocket(candidate); unix_socket = INVALID_SOCKET; return 0; }
+    return 1;
+}
 /* Linux Discord and arRPC expose AF_UNIX sockets. Wine maps the host's runtime
    directory through Z:. Keep the regular Windows named-pipe transport first. */
 static int connect_wine_socket(void) {
-    static int initialized;
-    if (!running_on_wine()) return 0;
-    if (!initialized) { WSADATA data; if (WSAStartup(MAKEWORD(2, 2), &data)) return 0; initialized = 1; }
+    if (!running_on_wine() || !initialize_winsock()) return 0;
     const char *variables[] = {"XDG_RUNTIME_DIR", "TMPDIR", NULL};
     const char *subdirs[] = {"", "\\app\\com.discordapp.Discord", "\\app\\dev.vencord.Vesktop", "\\.flatpak\\dev.vencord.Vesktop\\xdg-run", "\\snap.discord"};
     for (int root = 0; root < 3; ++root) {
@@ -475,7 +500,7 @@ static int connect_discord(const wchar_t *id) {
         pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
         if (pipe != INVALID_HANDLE_VALUE) break;
     }
-    if (!transport_connected() && !connect_wine_socket()) { discord_error = 1; return 0; }
+    if (!transport_connected() && !connect_wine_bridge() && !connect_wine_socket()) { discord_error = 1; return 0; }
     char id8[64];
     WideCharToMultiByte(CP_UTF8, 0, id, -1, id8, sizeof id8, NULL, NULL);
     snprintf(json, sizeof json, "{\"v\":1,\"client_id\":\"%s\"}", id8);
@@ -695,8 +720,8 @@ static void display_weather_clock(const GameFeed *feed, const wchar_t *clock, wc
     if (!_wcsicmp(type, L"Hurricane") || !_wcsicmp(type, L"Tropical storm")) icon = L"🌀";
     else if (!_wcsicmp(type, L"Thunder") || !_wcsicmp(type, L"Thunderstorm") || !_wcsicmp(type, L"Lightning")) icon = L"⛈️";
     else if (!_wcsicmp(type, L"Rainy") || !_wcsicmp(type, L"Heavy rain") || !_wcsicmp(type, L"Showers") || !_wcsicmp(type, L"Drizzle")) icon = L"🌧️";
-    else if (!_wcsicmp(type, L"Foggy") || !_wcsicmp(type, L"Misty") || !_wcsicmp(type, L"Hazy") || !_wcsicmp(type, L"Sandstorm")) icon = L"🌫️";
-    else if (!_wcsicmp(type, L"Overcast") || !_wcsicmp(type, L"Cloudy")) icon = L"☁️";
+    else if (!_wcsicmp(type, L"Foggy") || !_wcsicmp(type, L"Misty") || !_wcsicmp(type, L"Sandstorm")) icon = L"🌫️";
+    else if (!_wcsicmp(type, L"Overcast") || !_wcsicmp(type, L"Cloudy") || !_wcsicmp(type, L"Hazy")) icon = L"🌥️";
     else if (!_wcsicmp(type, L"Partly cloudy")) icon = L"⛅";
     else if (!_wcsicmp(type, L"Hail")) icon = L"🌨️";
     if (icon) swprintf_s(out, cap, L"%ls %ls", icon, clock);
@@ -722,7 +747,7 @@ static void telemetry_labels(const GameFeed *feed, wchar_t *money, wchar_t *prog
         }
     }
     if ((prefs.flags & PREF_PROGRESS) && telemetry_number(feed->progress, 100.0, &n))
-        swprintf_s(progress, 32, L"📊%.1f%%", n);
+        swprintf_s(progress, 32, L"📊%.2f%%", n);
     if ((prefs.flags & PREF_SPEED) && vehicle_type_label(feed->activity) && telemetry_number(feed->speed, 1080.0, &n))
         swprintf_s(speed, 32, L"%.0f km/h", n);
 }

@@ -8,6 +8,8 @@
 #include <cstdarg>
 #include <cstddef>
 #include <string>
+#include <atomic>
+#include <new>
 #include "../src/game_language.h"
 #include "../src/vehicle_classes.h"
 #include "vehicle_identities.h"

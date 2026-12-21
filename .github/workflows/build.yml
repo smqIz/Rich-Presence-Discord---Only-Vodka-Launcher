@@ -51,7 +51,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $portable = '.build/wine-package'
           New-Item -ItemType Directory -Force $portable | Out-Null
-          Copy-Item .build/DiscordPresence.exe, .build/DiscordPresenceData.asi, docs/LINUX.md, docs/VI-PRESENCE-LICENSE.txt, docs/VISE-LICENSE.txt, docs/GTA6MASTER-LICENSE.txt, LICENSE-desktop.txt -Destination $portable
+          Copy-Item .build/DiscordPresence.exe, .build/DiscordPresenceData.asi, scripts/launch-linux.py, docs/LINUX.md, docs/VI-PRESENCE-LICENSE.txt, docs/VISE-LICENSE.txt, docs/GTA6MASTER-LICENSE.txt, LICENSE-desktop.txt -Destination $portable
           Compress-Archive -Path "$portable/*" -DestinationPath .build/DiscordPresence-Linux-Wine.zip -Force
           (Get-FileHash .build/DiscordPresence-Linux-Wine.zip -Algorithm SHA256).Hash | Set-Content .build/DiscordPresence-Linux-Wine.zip.sha256 -Encoding ascii
       - uses: actions/upload-artifact@v4
@@ -87,8 +87,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth
           unzip -q package/DiscordPresence-Linux-Wine.zip -d package/portable
           export WINEPREFIX="$RUNNER_TEMP/presence-wine-prefix" WINEARCH=win64 WINEDEBUG=-all
-          xvfb-run -a wineboot --init
-          xvfb-run -a python3 scripts/test-wine-rpc.py package/portable/DiscordPresence.exe
+          xvfb-run -a bash -c 'wineboot --init && python3 scripts/test-wine-rpc.py package/portable/DiscordPresence.exe'
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.0.0'
     needs: windows
