@@ -1,0 +1,36 @@
+name: Archive previous Windows releases
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  archive:
+    if: github.event.head_commit.message == 'Archive previous Windows releases'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Validate latest release and archive backed-up predecessors
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $latest = gh api "repos/$env:GH_REPO/releases/latest" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $latest.id -ne 491850727 -or $latest.tag_name -ne 'v3.1.0' -or $latest.draft -or $latest.prerelease) { throw 'New release missing' }
+          if (($latest.assets | Where-Object name -eq 'DiscordPresence-Setup.msi').digest -ne 'sha256:4ca9beabcdfddc550ed5adc3611180c73cb333cb4ba32591a1da0d83016a4207') { throw 'New artifact mismatch' }
+          $backups = @{
+            'v3.0.0' = @{ id=490195892; hashes=@('sha256:352c6e1d20268d37de3700d4879713bc6b0bac1dfc612fd95a47d477bf3dafb1','sha256:8d6b524ca3fe31746a471489ac8aaf9e056a5441eb716f1295346f09d8d3f43b') }
+            'v3.0.1' = @{ id=491025154; hashes=@('sha256:6c9f46807c11478165a8653adf806dc2abf4cb4324641bea56ab1ee6e6a5b343','sha256:cb6e581a63a02e21c196afd119ecd9eccca3b17a1613fca6ad6d8e4d4ac3446e') }
+            'v3.0.2' = @{ id=491037466; hashes=@('sha256:64fa725435b73af50a8c8bc8f0f454c8040ce2344c0a0090b95339aae2bd30ff','sha256:5156f289134b09a4557bb9776de81854f65b7260b0b6212fda6539319cc017fd') }
+          }
+          foreach ($tag in $backups.Keys) {
+            $r = gh api "repos/$env:GH_REPO/releases/tags/$tag" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $r.id -ne $backups[$tag].id -or $r.assets.Count -ne 2 -or (Compare-Object @($r.assets.digest | Sort-Object) @($backups[$tag].hashes | Sort-Object))) { throw "Backup mismatch $tag" }
+          }
+          foreach ($tag in $backups.Keys) {
+            gh release delete $tag --yes
+            if ($LASTEXITCODE -ne 0) { throw "Release deletion failed: $tag" }
+          }
+          $all = @(gh api "repos/$env:GH_REPO/releases" | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0 -or $all.Count -ne 1 -or $all[0].tag_name -ne 'v3.1.0') { throw 'Unexpected release list' }
