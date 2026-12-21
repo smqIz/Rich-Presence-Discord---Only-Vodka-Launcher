@@ -1,8 +1,6 @@
 /* Standalone Windows Discord presence. No game code is loaded. */
 #define UNICODE
 #define _UNICODE
-#include <winsock2.h>
-#include <afunix.h>
 #include <windows.h>
 #include <tlhelp32.h>
 
@@ -12,7 +10,6 @@
 #include <string.h>
 #include <time.h>
 #include <stdlib.h>
-#pragma comment(lib, "Ws2_32.lib")
 
 static HWND app, id_box, title_box, location_box, status;
 static wchar_t config[MAX_PATH];
@@ -20,9 +17,6 @@ static wchar_t selected_language[32] = L"auto";
 static const wchar_t *language_source = L"windows";
 static wchar_t data_file[MAX_PATH];
 static HANDLE pipe = INVALID_HANDLE_VALUE;
-static SOCKET unix_socket = INVALID_SOCKET;
-static int transport_connected(void) { return pipe != INVALID_HANDLE_VALUE || unix_socket != INVALID_SOCKET; }
-static int running_on_wine(void) { return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != NULL; }
 static int discord_error;
 static int optional_assets_rejected;
 static ULONGLONG started, sent;
@@ -298,12 +292,6 @@ static int game_running_cached(void) {
 }
 
 static int pipe_io(void *buffer, DWORD size, DWORD *done, int writing) {
-    if (unix_socket != INVALID_SOCKET) {
-        int n = writing ? send(unix_socket, (const char *)buffer, (int)size, 0) :
-            recv(unix_socket, (char *)buffer, (int)size, 0);
-        if (n <= 0) return 0;
-        *done = (DWORD)n; return 1;
-    }
     OVERLAPPED operation = {0};
     operation.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!operation.hEvent) return 0;
@@ -407,8 +395,6 @@ static ULONGLONG rpc_retry_delay(const char *reply, unsigned failures) {
 
 static void disconnect(void) {
     if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
-    if (unix_socket != INVALID_SOCKET) closesocket(unix_socket);
-    unix_socket = INVALID_SOCKET;
     pipe = INVALID_HANDLE_VALUE; connected_id[0] = 0; sent = 0;
     last_details[0] = 0; last_state[0] = 0; last_clock[0] = 0;
     last_core_details[0] = last_core_state[0] = 0;
@@ -437,61 +423,6 @@ static void record_activity_attempt(ULONGLONG now) {
     activity_attempts[next_activity_attempt] = now ? now : 1;
     next_activity_attempt = (next_activity_attempt + 1) % 5;
 }
-static int initialize_winsock(void) {
-    static int initialized;
-    if (!initialized) { WSADATA data; if (WSAStartup(MAKEWORD(2, 2), &data)) return 0; initialized = 1; }
-    return 1;
-}
-/* The portable Linux launcher supplies a private, authenticated loopback relay
-   for Wine versions whose AF_UNIX implementation cannot reach native sockets. */
-static int connect_wine_bridge(void) {
-    char port_text[16] = {0}, token[66] = {0};
-    DWORD port_length = GetEnvironmentVariableA("DISCORD_PRESENCE_BRIDGE_PORT", port_text, sizeof port_text);
-    if (!running_on_wine() || !port_length || port_length >= sizeof port_text ||
-        GetEnvironmentVariableA("DISCORD_PRESENCE_BRIDGE_TOKEN", token, sizeof token) != 64 || !initialize_winsock()) return 0;
-    char *end = NULL; unsigned long port = strtoul(port_text, &end, 10);
-    if (*end || !port || port > 65535) return 0;
-    for (int i = 0; i < 64; ++i) if (!((token[i] >= '0' && token[i] <= '9') || (token[i] >= 'a' && token[i] <= 'f'))) return 0;
-    SOCKET candidate = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (candidate == INVALID_SOCKET) return 0;
-    DWORD timeout = 2000;
-    setsockopt(candidate, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
-    setsockopt(candidate, SOL_SOCKET, SO_SNDTIMEO, (const char *)&timeout, sizeof timeout);
-    struct sockaddr_in address = {0}; address.sin_family = AF_INET;
-    address.sin_port = htons((u_short)port); address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (connect(candidate, (const struct sockaddr *)&address, sizeof address) != 0) { closesocket(candidate); return 0; }
-    unix_socket = candidate; token[64] = '\n';
-    if (!write_all(token, 65)) { closesocket(candidate); unix_socket = INVALID_SOCKET; return 0; }
-    return 1;
-}
-/* Linux Discord and arRPC expose AF_UNIX sockets. Wine maps the host's runtime
-   directory through Z:. Keep the regular Windows named-pipe transport first. */
-static int connect_wine_socket(void) {
-    if (!running_on_wine() || !initialize_winsock()) return 0;
-    const char *variables[] = {"XDG_RUNTIME_DIR", "TMPDIR", NULL};
-    const char *subdirs[] = {"", "\\app\\com.discordapp.Discord", "\\app\\dev.vencord.Vesktop", "\\.flatpak\\dev.vencord.Vesktop\\xdg-run", "\\snap.discord"};
-    for (int root = 0; root < 3; ++root) {
-        char path[MAX_PATH] = "/tmp";
-        if (variables[root]) {
-            DWORD length = GetEnvironmentVariableA(variables[root], path, MAX_PATH);
-            if (!length || length >= MAX_PATH || path[0] != '/') continue;
-        }
-        for (char *p = path; *p; ++p) if (*p == '/') *p = '\\';
-        for (size_t sub = 0; sub < sizeof subdirs / sizeof subdirs[0]; ++sub) for (int i = 0; i < 10; ++i) {
-            SOCKADDR_UN address = {0}; address.sun_family = AF_UNIX;
-            int n = snprintf(address.sun_path, sizeof address.sun_path, "Z:%s%s\\discord-ipc-%d", path, subdirs[sub], i);
-            if (n <= 0 || n >= (int)sizeof address.sun_path) continue;
-            SOCKET candidate = socket(AF_UNIX, SOCK_STREAM, 0);
-            if (candidate == INVALID_SOCKET) return 0;
-            DWORD timeout = 2000;
-            setsockopt(candidate, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
-            setsockopt(candidate, SOL_SOCKET, SO_SNDTIMEO, (const char *)&timeout, sizeof timeout);
-            if (connect(candidate, (const struct sockaddr *)&address, sizeof address) == 0) { unix_socket = candidate; return 1; }
-            closesocket(candidate);
-        }
-    }
-    return 0;
-}
 static int connect_discord(const wchar_t *id) {
     wchar_t name[80];
     char json[128], reply[8192];
@@ -500,7 +431,7 @@ static int connect_discord(const wchar_t *id) {
         pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
         if (pipe != INVALID_HANDLE_VALUE) break;
     }
-    if (!transport_connected() && !connect_wine_bridge() && !connect_wine_socket()) { discord_error = 1; return 0; }
+    if (pipe == INVALID_HANDLE_VALUE) { discord_error = 1; return 0; }
     char id8[64];
     WideCharToMultiByte(CP_UTF8, 0, id, -1, id8, sizeof id8, NULL, NULL);
     snprintf(json, sizeof json, "{\"v\":1,\"client_id\":\"%s\"}", id8);
@@ -1074,7 +1005,7 @@ static void compose_display(const wchar_t *manual, wchar_t *details, size_t dc, 
 }
 static void clear_presence(void) {
     char reply[8192], json[180];
-    if (transport_connected()) {
+    if (pipe != INVALID_HANDLE_VALUE) {
         snprintf(json, sizeof json, "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%lu,\"activity\":null},\"nonce\":\"clear\"}", GetCurrentProcessId());
         frame(1, json, reply, sizeof reply);
     }
@@ -1155,10 +1086,10 @@ static void tick(void) {
     if (!game_found) {
         clear_presence(); SetWindowTextW(status, L"En attente de la fenêtre du jeu."); return;
     }
-    if (transport_connected() && wcscmp(id, connected_id)) clear_presence();
+    if (pipe != INVALID_HANDLE_VALUE && wcscmp(id, connected_id)) clear_presence();
     if (!started) started = (ULONGLONG)time(NULL);
     if (GetTickCount64() < discord_retry_at) return;
-    if (!transport_connected() && !connect_discord(id)) {
+    if (pipe == INVALID_HANDLE_VALUE && !connect_discord(id)) {
         discord_retry_at = GetTickCount64() + 1000;
         SetWindowTextW(status, L"Discord indisponible ou Application ID refusé."); return;
     }
@@ -1242,7 +1173,7 @@ static void tick(void) {
         record_activity_attempt(now);
         int accepted = frame(1, json, reply, sizeof reply) && !strstr(reply, "\"ERROR\"");
         int limited = rpc_rate_limited(reply);
-        if (!accepted && !limited && transport_connected() && strstr(reply, "\"ERROR\"") && !optional_assets_rejected &&
+        if (!accepted && !limited && pipe != INVALID_HANDLE_VALUE && strstr(reply, "\"ERROR\"") && !optional_assets_rejected &&
             activity_budget_available(GetTickCount64(), 1)) {
             /* Keep the activity usable if Discord rejects optional assets or buttons. */
             optional_assets_rejected = 1;

@@ -54,6 +54,6 @@ The bundled module targets build 1.0.2.1 with a compatible ViceHook loader. Dete
 
 Unofficial community project, independent of Rockstar Games and Discord.
 
-## Additional preferences and Linux support
+## Additional preferences
 
-Money, saved completion and speed are opt-in. Choose them individually in the preferences; automatic presets leave them off for new users. The weather icon retains the existing compact layout. [Data sources and limitations](docs/OPTIONAL-DATA.md) · [Wine / Proton setup and validation](docs/LINUX.md).
+Money, saved completion and speed are opt-in. Choose them individually in the preferences; all three are off by default. Checkboxes save automatically, and the original settings are preserved. The weather icon retains the existing compact layout. [Data sources and limitations](docs/OPTIONAL-DATA.md).

@@ -45,22 +45,6 @@ jobs:
       - name: Test fresh MSI installation and cleanup
         shell: pwsh
         run: .\scripts\test-msi.ps1 -Msi .build/DiscordPresence-Setup.msi
-      - name: Package portable Wine edition
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $portable = '.build/wine-package'
-          New-Item -ItemType Directory -Force $portable | Out-Null
-          Copy-Item .build/DiscordPresence.exe, .build/DiscordPresenceData.asi, scripts/launch-linux.py, docs/LINUX.md, docs/VI-PRESENCE-LICENSE.txt, docs/VISE-LICENSE.txt, docs/GTA6MASTER-LICENSE.txt, LICENSE-desktop.txt -Destination $portable
-          Compress-Archive -Path "$portable/*" -DestinationPath .build/DiscordPresence-Linux-Wine.zip -Force
-          (Get-FileHash .build/DiscordPresence-Linux-Wine.zip -Algorithm SHA256).Hash | Set-Content .build/DiscordPresence-Linux-Wine.zip.sha256 -Encoding ascii
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wine-portable
-          include-hidden-files: true
-          path: |
-            .build/DiscordPresence-Linux-Wine.zip
-            .build/DiscordPresence-Linux-Wine.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: windows-msi
@@ -70,24 +54,6 @@ jobs:
             .build/DiscordPresence-Setup.msi.sha256
             .build/DiscordPresence-Uninstall.exe
             .build/DiscordPresence-Uninstall.exe.sha256
-  wine:
-    runs-on: ubuntu-latest
-    needs: windows
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: wine-portable
-          path: package
-      - name: Install Wine and test local Discord IPC
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends wine wine64 xvfb xauth
-          unzip -q package/DiscordPresence-Linux-Wine.zip -d package/portable
-          export WINEPREFIX="$RUNNER_TEMP/presence-wine-prefix" WINEARCH=win64 WINEDEBUG=-all
-          xvfb-run -a bash -c 'wineboot --init && python3 scripts/test-wine-rpc.py package/portable/DiscordPresence.exe'
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/gta-vi-presence-2.3' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.0.0'
     needs: windows

@@ -54,6 +54,6 @@ Le module fourni cible le build 1.0.2.1 avec un chargeur ViceHook compatible. La
 
 Projet communautaire indépendant de Rockstar Games et Discord.
 
-## Préférences supplémentaires et Linux
+## Préférences supplémentaires
 
-L’argent, la progression sauvegardée et la vitesse sont facultatifs, décochés par défaut. L’emoji météo reste compact. [Sources des données et limites](docs/OPTIONAL-DATA.md) · [Installation et validation Wine / Proton](docs/LINUX.md).
+L’argent, la progression sauvegardée et la vitesse sont facultatifs, décochés par défaut. Les choix sont automatiquement enregistrés. L’emoji météo reste compact. [Sources des données et limites](docs/OPTIONAL-DATA.md).

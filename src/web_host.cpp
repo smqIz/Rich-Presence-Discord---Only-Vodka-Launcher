@@ -36,57 +36,6 @@ void bridge_extras(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_shutdown(void);
 }
 static HWND host;
-static HWND wine_preview;
-static const wchar_t *wine_option_en[] = {L"Location",L"Activity and menus",L"Character",L"Wanted stars",L"Vehicle",L"Mission",L"Game time",L"Weather",L"Session",L"Images",L"Timer",L"Project button",L"Money",L"Story progress",L"Vehicle speed"};
-static const wchar_t *wine_option_fr[] = {L"Localisation",L"Activités et menus",L"Personnage",L"Étoiles",L"Véhicule",L"Mission",L"Heure du jeu",L"Météo",L"Session",L"Images",L"Chronomètre",L"Bouton du projet",L"Argent",L"Progression de l’histoire",L"Vitesse du véhicule"};
-static HWND wine_controls[15];
-static HWND wine_label(HWND w, const wchar_t *type, const wchar_t *label, DWORD style, int x, int y, int width, int height, int id) {
-    HWND child = CreateWindowW(type,label,WS_CHILD|WS_VISIBLE|style,x,y,width,height,w,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
-    if (child) SendMessageW(child,WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),TRUE);
-    return child;
-}
-static LRESULT CALLBACK wine_host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_CREATE) {
-        const bool french = !_wcsicmp(bridge_effective_language(), L"fr");
-        unsigned flags; int compact; wchar_t prefix[49], line2[121], line3[121];
-        bridge_preferences(&flags,&compact,prefix,line2,line3);
-        wine_label(w,L"STATIC",french?L"Préférences Discord":L"Discord preferences",0,20,14,400,24,0);
-        for (int i=0;i<15;++i) {
-            int row=i/2, column=i%2;
-            wine_controls[i]=wine_label(w,L"BUTTON",french?wine_option_fr[i]:wine_option_en[i],BS_AUTOCHECKBOX,20+column*230,46+row*27,224,25,100+i);
-            SendMessageW(wine_controls[i],BM_SETCHECK,(flags&(1u<<i))?BST_CHECKED:BST_UNCHECKED,0);
-        }
-        wine_label(w,L"BUTTON",french?L"Paramètres d’origine":L"Restore defaults",BS_PUSHBUTTON,20,270,180,28,150);
-        wine_preview=wine_label(w,L"STATIC",L"",0,20,311,462,94,0);
-        SetTimer(w,1,250,NULL);
-        return 0;
-    }
-    if (msg == WM_COMMAND) {
-        unsigned id=LOWORD(wp);
-        if ((id>=100&&id<115)||id==150) {
-            unsigned flags=0; int compact; wchar_t prefix[49],line2[121],line3[121];
-            bridge_preferences(&flags,&compact,prefix,line2,line3);
-            if (id==150) {
-                flags=4095; compact=0; prefix[0]=line2[0]=line3[0]=0;
-                for(int i=0;i<15;++i)SendMessageW(wine_controls[i],BM_SETCHECK,(flags&(1u<<i))?BST_CHECKED:BST_UNCHECKED,0);
-            } else {
-                const unsigned bit=1u<<(id-100);
-                if(SendMessageW(wine_controls[id-100],BM_GETCHECK,0,0)==BST_CHECKED)flags|=bit;else flags&=~bit;
-            }
-            if(!bridge_update_preferences(flags,compact,prefix,line2,line3))MessageBeep(MB_ICONWARNING);
-            return 0;
-        }
-    }
-    if(msg==WM_TIMER&&wp==1){
-        bridge_tick();
-        wchar_t id[64],status[256],details[256],state[256],preview[850];
-        bridge_snapshot(id,status,details,state);
-        swprintf_s(preview,L"%ls\r\n%ls\r\n%ls",status,details,state);
-        SetWindowTextW(wine_preview,preview);return 0;
-    }
-    if(msg==WM_DESTROY){KillTimer(w,1);bridge_shutdown();PostQuitMessage(0);return 0;}
-    return DefWindowProcW(w,msg,wp,lp);
-}
 static bool launch_setup(const wchar_t *arguments, int show) {
     wchar_t base[MAX_PATH] = {}, path[MAX_PATH] = {};
     if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, base))) return false;
@@ -503,7 +452,6 @@ static LRESULT CALLBACK host_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     if (wcsstr(args, L"--self-test")) return resource_html().empty() || !FindResourceW(NULL, MAKEINTRESOURCEW(105), RT_RCDATA) || !bridge_self_test() ? 1 : 0;
     if (wcsstr(args, L"--check-discord")) return bridge_check_discord();
-    const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
 
     // The replacement waits for the old instance to release its resources.
     const wchar_t *restart = wcsstr(args, L"--restart-wait ");
@@ -523,7 +471,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
         HWND existing = NULL;
         for (int i = 0; i < 20 && !existing; ++i) {
             existing = FindWindowW(L"DiscordPresenceWebHost", NULL);
-            if (!existing) existing = FindWindowW(L"DiscordPresenceWineHost", NULL);
             if (!existing) Sleep(100);
         }
         if (existing) { ShowWindow(existing, SW_RESTORE); SetForegroundWindow(existing); }
@@ -531,16 +478,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     }
     if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) { CloseHandle(instance_lock); return 1; }
     if (!bridge_initialize()) { MessageBoxW(NULL, L"Impossible de démarrer le moteur de présence.", L"Discord Presence", MB_OK | MB_ICONERROR); CoUninitialize(); CloseHandle(instance_lock); return 1; }
-    if (wine) {
-        WNDCLASSW cls={}; cls.lpfnWndProc=wine_host_proc; cls.hInstance=instance; cls.lpszClassName=L"DiscordPresenceWineHost";
-        cls.hCursor=LoadCursorW(NULL,IDC_ARROW);cls.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
-        RegisterClassW(&cls);
-        host=CreateWindowW(cls.lpszClassName,L"Discord Presence",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,520,465,NULL,NULL,instance,NULL);
-        if(!host){bridge_shutdown();CoUninitialize();CloseHandle(instance_lock);return 1;}
-        ShowWindow(host,show);MSG message;
-        while(GetMessageW(&message,NULL,0,0)>0){TranslateMessage(&message);DispatchMessageW(&message);}
-        CoUninitialize();CloseHandle(instance_lock);return (int)message.wParam;
-    }
     WNDCLASSW cls = {};
     taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     cls.lpfnWndProc = host_proc; cls.hInstance = instance;
