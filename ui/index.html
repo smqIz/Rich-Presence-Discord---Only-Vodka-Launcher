@@ -18,7 +18,7 @@ header,.section-head{justify-content:space-between}header{margin-bottom:24px}.br
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.chip{padding:5px 10px;border:1px solid #44445e;border-radius:20px;background:#26283d;font-size:12px;color:#ddd9ff}.stars{color:#ffd27c;letter-spacing:.12em}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:15px}.panel{padding:17px 19px;border-radius:16px}.section-head{margin-bottom:8px}.icon{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#36304d;color:var(--violet)}.icon svg{width:18px;height:18px}.panel p{margin-top:4px;overflow-wrap:anywhere}
 .actions{margin-top:16px;flex-wrap:wrap}.actions button,.scene{border:1px solid var(--line);background:#26283a;color:var(--text);font:600 14px "Segoe UI",system-ui,sans-serif;padding:10px 15px;border-radius:11px;cursor:pointer}.actions .primary{background:linear-gradient(110deg,var(--violet),#d09af4);border:0;color:#18142a}.actions button:hover,.scene:hover{filter:brightness(1.13)}button:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
-.gallery{margin-top:17px}.scene-list{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.scene{font-size:12px;padding:7px 11px}.scene[aria-pressed=true]{background:#423b68;border-color:var(--violet);color:#e6e1ff}.example{border-left:3px solid var(--violet);background:#232238;padding:11px 14px;border-radius:0 10px 10px 0}.example strong{display:block}.example p{color:var(--muted);font-size:13px}
+.scene{font-size:12px;padding:7px 11px}
 footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--mint);font-size:13px;min-height:0;margin-top:6px}
 @media(max-width:620px){main{padding:20px 15px}.grid{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}.cover{height:90px}}
 @media(prefers-reduced-motion:no-preference){button{transition:filter .15s,background .15s}}
@@ -108,21 +108,6 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 </details>
 <div class="pref-actions"><button class="scene" id="savePrefs">Enregistrer les préférences</button><button class="scene" id="resetPrefs">Rétablir les paramètres d’origine</button></div>
 </section>
-<section class="panel gallery">
-<div class="eyebrow">Guide visuel</div><h2>Scénarios d’affichage</h2>
-<p class="muted">Exemples illustratifs. Les données réelles dépendent du jeu et de sa source compatible.</p>
-<div class="scene-list" id="scenes">
-<button class="scene" data-scene="walk" aria-pressed="true">À pied</button>
-<button class="scene" data-scene="car" aria-pressed="false">Conduite</button>
-<button class="scene" data-scene="air" aria-pressed="false">Vol</button>
-<button class="scene" data-scene="boat" aria-pressed="false">Navigation</button>
-<button class="scene" data-scene="mission" aria-pressed="false">Mission</button>
-<button class="scene" data-scene="menu" aria-pressed="false">Menu</button>
-<button class="scene" data-scene="map" aria-pressed="false">Carte</button>
-<button class="scene" data-scene="loading" aria-pressed="false">Chargement</button>
-</div>
-<div class="example"><strong id="exampleDetails">Riverbank</strong><p id="exampleState">Vice City · À pied · ★★★ · 12:12</p></div>
-</section>
 <footer>Identifiant intégré · Discord de bureau et partage d’activité requis · Projet communautaire non officiel · <button id="mapCredit">© OpenGTAMap contributors</button></footer>
 </main>
 <script>
@@ -210,21 +195,6 @@ el('refresh').onclick=()=>send('refresh');
 el('launchers').onclick=()=>send('configure-launchers');
 el('support').onclick=()=>send('support');
 el('mapCredit').onclick=()=>send('mapCredit');
-const examples={
-loading:['Chargement du jeu','Grand Theft Auto VI'],
-walk:['Riverbank','Vice City · À pied · ★★★ · 12:12'],
-car:['NW 4th Ave','Vice City · En voiture · ★★★'],
-air:['Leonida','En vol · Hélicoptère'],
-boat:['Leonida','Navigation · Bateau'],
-mission:['Mission · Exemple','Vice City · ★★'],
-menu:['Dans le menu principal','Menu principal'],
-map:['Dans les menus','Navigation sur la carte']
-};
-el('scenes').onclick=e=>{
- const b=e.target.closest('button[data-scene]');if(!b)return;
- for(const x of el('scenes').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));
- const v=examples[b.dataset.scene];el('exampleDetails').textContent=tr(v[0]);el('exampleState').textContent=tr(v[1]);
-};
 window.chrome?.webview?.addEventListener('message',e=>{
  const d=e.data;if(!d||typeof d!=='object')return;
  if(pendingLanguage!==null && d.language===pendingLanguage)pendingLanguage=null;

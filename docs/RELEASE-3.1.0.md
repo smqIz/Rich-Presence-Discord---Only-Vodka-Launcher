@@ -7,6 +7,7 @@
 - Keep the character portrait and vehicle type in the normal compact layout. Choose extra details only when you want them.
 - Distinguish trucks, buses, kick scooters, motor scooters, jet skis and other recognized special vehicles using their exact model keys.
 - Existing preferences migrate automatically. Default layout, mission names, wanted levels, menu detection, the game clock and the session timer continue to use the established presence logic.
+- The unused demonstration gallery has been removed. The live preview and customization controls are still available.
 - Weather recognizes 168 identifiers and uses compact emojis. Swimming now includes 🏊.
 
 ## Installation and trust
