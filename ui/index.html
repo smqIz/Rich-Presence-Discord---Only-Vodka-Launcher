@@ -81,7 +81,7 @@ footer{color:var(--muted);font-size:12px;margin-top:16px}.feedback{color:var(--m
 <div class="pref-actions"><button class="scene" id="full">Automatique complet</button><button class="scene" id="essential">Essentiel</button></div>
 <p class="muted">Informations principales</p>
 <div class="options" id="options">
-<label><input type="checkbox" data-flag="1"> Quartier</label><label><input type="checkbox" data-flag="32768"> Ville</label><label><input type="checkbox" data-flag="262144"> Endroit</label><label><input type="checkbox" data-flag="2"> Activité et menus</label><label><input type="checkbox" data-flag="524288"> À pied</label>
+<label><input type="checkbox" data-flag="1"> Quartier</label><label><input type="checkbox" data-flag="32768"> Ville</label><label><input type="checkbox" data-flag="262144"> Endroit</label><label><input type="checkbox" data-flag="2"> Activité et menus</label><label><input type="checkbox" data-flag="524288"> Marche</label><label><input type="checkbox" data-flag="1048576"> Nage</label>
 <label><input type="checkbox" data-flag="4"> Portrait du personnage</label><label><input type="checkbox" data-flag="65536"> Nom du personnage</label><label><input type="checkbox" data-flag="8"> Étoiles</label>
 <label><input type="checkbox" data-flag="16"> Type de véhicule</label><label><input type="checkbox" data-flag="131072"> Modèle du véhicule</label><label><input type="checkbox" data-flag="32"> Mission</label>
 <label><input type="checkbox" data-flag="64"> Heure du jeu</label><label><input type="checkbox" data-flag="128"> Météo</label>
@@ -172,9 +172,9 @@ function savePrefs(){
  const flags=options.reduce((n,x)=>n+(x.checked?Number(x.dataset.flag):0),0);
  send('prefs:'+flags+':'+Number(el('compact').checked)+':'+[el('prefix').value,el('line2').value,el('line3').value].join('\x1f'));
 }
-el('full').onclick=()=>{showPrefs(561151|optionalFlags(),0,'');savePrefs();};
-el('essential').onclick=()=>{showPrefs(525870|optionalFlags(),1,'');savePrefs();};
-el('resetPrefs').onclick=()=>{showPrefs(561151,0,'');savePrefs();};
+el('full').onclick=()=>{showPrefs(1609727|optionalFlags(),0,'');savePrefs();};
+el('essential').onclick=()=>{showPrefs(1574446|optionalFlags(),1,'');savePrefs();};
+el('resetPrefs').onclick=()=>{showPrefs(1609727,0,'');savePrefs();};
 el('savePrefs').onclick=savePrefs;
 for(const checkbox of [...options,el('compact')])checkbox.onchange=savePrefs;
 for(const field of [el('prefix'),el('line2'),el('line3')]){
@@ -225,6 +225,7 @@ window.chrome?.webview?.addEventListener('message',e=>{
  for(const [label,value] of [['Activité',d.activity],['Personnage',d.character],['Véhicule',d.vehicle],['Mission',d.mission],['Recherche',d.wanted]]){
   if(!value || (label==='Recherche' && value==='0'))continue;
   if(label==='Activité'&&['foot','on_foot','walking','free_roam','exploring on foot','exploration à pied','à pied','on foot'].includes(value.toLowerCase())&&!(d.flags&524288))continue;
+  if(label==='Activité'&&['swimming','underwater'].includes(value.toLowerCase())&&!(d.flags&1048576))continue;
   const c=document.createElement('span');c.className='chip';
   if(label==='Recherche'&&/^[1-6]$/.test(value)){c.classList.add('stars');c.textContent='★'.repeat(Number(value));c.setAttribute('aria-label','Niveau de recherche : '+value);}
   else {const modes={on_foot:'À pied',driving:'Conduite',vehicle:'À bord d’un véhicule',boat:'Navigation',flying:'Vol',helicopter:'Hélicoptère',swimming:'Natation',pause_menu:'Menu pause',main_menu:'Menu principal',loading:'Chargement'};c.textContent=tr(label)+' · '+(label==='Activité'?tr(modes[value]||value):value);}

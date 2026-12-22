@@ -30,6 +30,7 @@ void bridge_snapshot(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_visuals(wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *, wchar_t *);
 void bridge_coordinates(wchar_t *);
 void bridge_preferences(unsigned *, int *, wchar_t *, wchar_t *, wchar_t *);
+int bridge_valid_preference_flags(unsigned long);
 int bridge_update_preferences(unsigned, int, const wchar_t *, const wchar_t *, const wchar_t *);
 const wchar_t *bridge_feed_status(void);
 void bridge_extras(wchar_t *, wchar_t *, wchar_t *, wchar_t *);
@@ -328,7 +329,7 @@ static void start_web() {
                     else if (msg.rfind(L"prefs:", 0) == 0) {
                         const wchar_t *p = msg.c_str() + 6; wchar_t *end = nullptr;
                         unsigned long flags = wcstoul(p, &end, 10);
-                        if (end != p && *end == L':' && flags <= 524287) {
+                        if (end != p && *end == L':' && bridge_valid_preference_flags(flags)) {
                             p = end + 1; unsigned long compact = wcstoul(p, &end, 10);
                             if (end != p && *end == L':' && compact <= 1) {
                                 std::wstring values = end + 1;
@@ -493,4 +494,3 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     CoUninitialize(); CloseHandle(instance_lock);
     return (int)msg.wParam;
 }
-

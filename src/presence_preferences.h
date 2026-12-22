@@ -4,9 +4,9 @@ enum {
     PREF_VEHICLE = 16, PREF_MISSION = 32, PREF_TIME = 64, PREF_WEATHER = 128,
     PREF_SESSION = 256, PREF_IMAGE = 512, PREF_TIMER = 1024, PREF_BUTTON = 2048,
     PREF_MONEY = 4096, PREF_PROGRESS = 8192, PREF_SPEED = 16384,
-    PREF_CITY = 32768, PREF_CHARACTER_NAME = 65536, PREF_VEHICLE_MODEL = 131072, PREF_PLACE = 262144, PREF_FOOT = 524288,
+    PREF_CITY = 32768, PREF_CHARACTER_NAME = 65536, PREF_VEHICLE_MODEL = 131072, PREF_PLACE = 262144, PREF_FOOT = 524288, PREF_SWIMMING = 1048576,
     PREF_LOCATION = PREF_DISTRICT | PREF_CITY,
-    PREF_ALL = 4095 | PREF_CITY | PREF_FOOT,
+    PREF_ALL = 4095 | PREF_CITY | PREF_FOOT | PREF_SWIMMING,
     PREF_SUPPORTED = PREF_ALL | PREF_MONEY | PREF_PROGRESS | PREF_SPEED | PREF_CHARACTER_NAME | PREF_VEHICLE_MODEL | PREF_PLACE
 };
 typedef struct {
@@ -32,6 +32,7 @@ static void clean_text(const wchar_t *input, wchar_t *out, size_t limit) {
     while (n && out[n - 1] == L' ') --n;
     out[n] = 0;
 }
+static int valid_preference_flags(unsigned long flags) { return (flags & ~((unsigned long)PREF_SUPPORTED)) == 0; }
 static int set_preferences(unsigned flags, int compact, const wchar_t *prefix) {
     prefs.flags = flags & PREF_SUPPORTED; prefs.compact = compact != 0;
     clean_text(prefix, prefs.prefix, 48);
@@ -48,7 +49,7 @@ static int save_preferences(const wchar_t *path) {
         WritePrivateProfileStringW(L"presence", L"prefix", prefs.prefix, path) &&
         WritePrivateProfileStringW(L"presence", L"line2", prefs.line2, path) &&
         WritePrivateProfileStringW(L"presence", L"line3", prefs.line3, path) &&
-        WritePrivateProfileStringW(L"presence", L"schema", L"3", path);
+        WritePrivateProfileStringW(L"presence", L"schema", L"4", path);
 }
 static void load_preferences(const wchar_t *path) {
     reset_preferences();
@@ -57,6 +58,7 @@ static void load_preferences(const wchar_t *path) {
     const unsigned schema = GetPrivateProfileIntW(L"presence", L"schema", 0, path);
     if (schema < 2 && (flags & PREF_DISTRICT)) flags |= PREF_CITY;
     if (schema < 3 && (flags & PREF_ACTIVITY)) flags |= PREF_FOOT;
+    if (schema < 4 && (flags & PREF_ACTIVITY)) flags |= PREF_SWIMMING;
     int compact = GetPrivateProfileIntW(L"presence", L"compact", 0, path);
     GetPrivateProfileStringW(L"presence", L"prefix", L"", prefix, 49, path);
     set_preferences(flags, compact, prefix);

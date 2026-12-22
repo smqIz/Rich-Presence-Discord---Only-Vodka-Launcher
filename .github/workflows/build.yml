@@ -66,7 +66,7 @@ jobs:
             .build/DiscordPresence-Uninstall.exe
             .build/DiscordPresence-Uninstall.exe.sha256
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish GTA VI Discord Rich Presence 3.1.1'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Rebuild GTA VI Discord Rich Presence 3.1.1'
     needs: windows
     runs-on: windows-latest
     permissions:
@@ -93,16 +93,26 @@ jobs:
           $notes = @'
           ## GTA VI Discord Rich Presence 3.1.1
 
-          - New independent On foot checkbox, enabled by default.
-          - 20 customizable display preferences, automatically saved.
-          - The checkbox also controls custom Discord lines. Existing settings, vehicle types, missions, menu transitions, locations and weather remain available.
-          - Available in all 25 languages.
+          - Independent **Walking** and **Swimming** options, enabled by default.
+          - Fixed preference validation and re-enabling either option.
+          - Independent game clock and weather controls.
+          - 21 customizable preferences, automatic saving, and support for 25 languages.
+          - Existing Discord layout, vehicle types, images, missions, locations and other preferences are preserved.
 
-          Close GTA VI before installing the MSI. The published package passed the Windows build, preference and installation tests. SHA-256 files and build attestations accompany the downloads.
+          Windows build, preference, installer and uninstall tests passed before publication. Download the MSI and close the game before updating. Same-version upgrades are supported. GitHub build attestations and SHA-256 files are provided.
 
           ## Français
 
-          La case À pied est désormais indépendante et cochée par défaut. Les utilisateurs peuvent la décocher à tout moment. Les autres préférences sont conservées et les choix sont sauvegardés automatiquement.
+          Les cases **Marche** et **Nage** sont désormais indépendantes et cochées par défaut. L’heure et la météo sont également indépendantes. Les préférences sont enregistrées automatiquement. Le problème de préférences invalides est corrigé.
+
           '@
-          gh release create v3.1.1 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 package/DiscordPresence-Uninstall.exe package/DiscordPresence-Uninstall.exe.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 3.1.1 — Independent walking preference' --notes "$notes"
+          $current = gh api "repos/$env:GH_REPO/git/ref/tags/v3.1.1" | ConvertFrom-Json
+          if ($LASTEXITCODE -eq 0) {
+            if ($current.object.sha -ne 'e534d53f4dbfed6edb049570cc7251d9980ceb24') { throw 'Unexpected previous 3.1.1 tag' }
+            $existing = gh release view v3.1.1 --json tagName 2>$null
+            if ($LASTEXITCODE -eq 0) { throw 'A public 3.1.1 already exists' }
+            gh api --method PATCH "repos/$env:GH_REPO/git/refs/tags/v3.1.1" -f sha="$env:GITHUB_SHA" -F force=true
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot replace obsolete 3.1.1 tag' }
+          }
+          gh release create v3.1.1 package/DiscordPresence-Setup.msi package/DiscordPresence-Setup.msi.sha256 package/DiscordPresence-Uninstall.exe package/DiscordPresence-Uninstall.exe.sha256 --target "$env:GITHUB_SHA" --latest --title 'GTA VI Discord Rich Presence 3.1.1 — Walking, swimming and weather controls' --notes "$notes"
           if ($LASTEXITCODE -ne 0) { throw 'Release failed' }

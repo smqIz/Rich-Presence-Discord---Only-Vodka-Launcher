@@ -474,7 +474,7 @@ int main(void) {
     assert(WritePrivateProfileStringW(L"presence", L"schema", L"2", preference_path));
     assert(WritePrivateProfileStringW(L"presence", L"flags", L"2", preference_path));
     load_preferences(preference_path);
-    assert(prefs.flags == (PREF_ACTIVITY | PREF_FOOT));
+    assert(prefs.flags == (PREF_ACTIVITY | PREF_FOOT | PREF_SWIMMING));
     assert(WritePrivateProfileStringW(L"presence", L"flags", L"0", preference_path));
     load_preferences(preference_path);
     assert(prefs.flags == 0);
@@ -506,9 +506,30 @@ int main(void) {
     assert(wcsstr(state,L"À pied"));
     set_templates(L"",L"");
     wcscpy_s(place_feed.activity,100,L"swimming");
-    prefs.flags = PREF_LOCATION | PREF_ACTIVITY;
+    prefs.flags = PREF_LOCATION | PREF_SWIMMING;
     compose_snapshot(&place_feed,L"",details,256,state,256);
     assert(wcsstr(state,L"🏊"));
+    const unsigned independent[] = {PREF_ACTIVITY, PREF_FOOT, PREF_SWIMMING};
+    for (unsigned combination = 0; combination < 8; ++combination) {
+        unsigned flags = PREF_LOCATION;
+        for (unsigned bit = 0; bit < 3; ++bit) if (combination & (1u << bit)) flags |= independent[bit];
+        assert(valid_preference_flags(flags));
+        set_preferences(flags, 0, L"");
+        assert(save_preferences(preference_path)); reset_preferences(); load_preferences(preference_path);
+        assert(prefs.flags == flags);
+        wcscpy_s(place_feed.activity,100,L"on_foot");
+        compose_snapshot(&place_feed,L"",details,256,state,256);
+        assert(!!wcsstr(state,L"À pied") == !!(flags & PREF_FOOT));
+        wcscpy_s(place_feed.activity,100,L"swimming");
+        compose_snapshot(&place_feed,L"",details,256,state,256);
+        assert(!!wcsstr(state,L"🏊") == !!(flags & PREF_SWIMMING));
+        wcscpy_s(place_feed.activity,100,L"pause_menu");
+        compose_snapshot(&place_feed,L"",details,256,state,256);
+        assert(!!wcsstr(details,L"Chargement ou menu principal") == !!(flags & PREF_ACTIVITY));
+    }
+    assert(valid_preference_flags(PREF_SUPPORTED));
+    assert(!valid_preference_flags(2097152));
+    reset_preferences(); assert((prefs.flags & (PREF_FOOT | PREF_SWIMMING)) == (PREF_FOOT | PREF_SWIMMING));
     wcscpy_s(place_feed.activity,100,L"car"); wcscpy_s(place_feed.character,100,L"Jason"); wcscpy_s(place_feed.vehicle_model,100,L"Bravado Bison");
     prefs.flags = PREF_ACTIVITY | PREF_VEHICLE;
     compose_snapshot(&place_feed,L"",details,256,state,256);
@@ -557,7 +578,18 @@ int main(void) {
     assert(wcsstr(weather_label, L"🌥️"));
     prefs.flags &= ~PREF_WEATHER;
     display_weather_clock(&supplemental, supplemental.clock, weather_label, 120);
-    assert(wcsstr(weather_label, L"☀️") && !wcsstr(weather_label, L"🌀"));
+    assert(!wcscmp(weather_label, L"10:56"));
+    for (unsigned combination=0; combination<4; ++combination) {
+        prefs.flags = PREF_LOCATION | ((combination & 1) ? PREF_TIME : 0) | ((combination & 2) ? PREF_WEATHER : 0);
+        display_weather_clock(&supplemental, supplemental.clock, weather_label, 120);
+        assert(!!wcsstr(weather_label,L"10:56") == !!(combination & 1));
+        assert(!!wcsstr(weather_label,L"🌥️") == !!(combination & 2));
+        set_templates(L"{location}",L"{time} {weather}");
+        compose_snapshot(&supplemental,L"",details,256,state,256);
+        assert(!!wcsstr(state,L"10:56") == !!(combination & 1));
+        assert(!!wcsstr(state,L"🌥️") == !!(combination & 2));
+        set_templates(L"",L"");
+    }
     DeleteFileW(preference_path); reset_preferences();
     assert(!_wfopen_s(&f, path, L"wb") && f);
     const char *position = "{\"position\":{\"x\":12000.24,\"y\":12000.5,\"z\":42.76}}";

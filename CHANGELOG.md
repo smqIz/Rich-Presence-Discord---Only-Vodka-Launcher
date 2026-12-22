@@ -1,8 +1,11 @@
 # Changelog
 
-## 3.1.1 · Independent walking preference
+## 3.1.1 · Independent activity and weather preferences
 
-- Add an independent, enabled-by-default on-foot visibility checkbox. Retain the previous visibility choice when migrating existing preferences. The setting controls both automatic and custom Discord lines and preserves vehicle, menu and other display settings.
+- Add default-on, independent Walking and Swimming controls. Existing activity visibility is migrated; the original Discord labels and icons are retained.
+- Fix native WebView preference validation to accept the shared supported bitmask, including both new controls.
+- Separate the clock and weather preferences in the automatic card and custom lines. The default combined emoji and clock presentation is retained.
+- Test all eight activity preference combinations, all four time/weather combinations, repeated persistence, and invalid flags.
 
 ## 3.1.0 · Fully customizable presence
 

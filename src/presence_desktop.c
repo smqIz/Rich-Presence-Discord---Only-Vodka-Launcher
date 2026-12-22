@@ -533,13 +533,14 @@ static int is_foot_activity(const wchar_t *value) {
         !_wcsicmp(value, L"Exploring on foot") || !_wcsicmp(value, L"Exploration à pied") ||
         !_wcsicmp(value, L"À pied") || !_wcsicmp(value, L"On foot");
 }
+static int is_swimming_activity(const wchar_t *value) { return !_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater"); }
 static const wchar_t *activity_label(const wchar_t *value) {
     const wchar_t *type = vehicle_type_label(value);
     if (type) return type;
     if (!_wcsicmp(value, L"menu") || !_wcsicmp(value, L"main_menu")) return translate(L"Dans le menu principal");
     if (!_wcsicmp(value, L"loading")) return translate(L"Chargement");
     if (is_foot_activity(value)) return translate(L"🚶 Exploration à pied");
-    if (!_wcsicmp(value, L"swimming") || !_wcsicmp(value, L"underwater")) {
+    if (is_swimming_activity(value)) {
         static wchar_t swimming[100];
         swprintf_s(swimming, 100, L"🏊 %ls", translate(L"Natation"));
         return swimming;
@@ -567,6 +568,7 @@ static const wchar_t *preferred_activity_label(const wchar_t *mode) {
     const wchar_t *vehicle = vehicle_type_label(mode);
     if (vehicle) return (prefs.flags & PREF_VEHICLE) ? vehicle : L"";
     if (is_foot_activity(mode)) return (prefs.flags & PREF_FOOT) ? short_foot_label() : L"";
+    if (is_swimming_activity(mode)) return (prefs.flags & PREF_SWIMMING) ? activity_label(mode) : L"";
     return (prefs.flags & PREF_ACTIVITY) ? activity_label(mode) : L"";
 }
 static const wchar_t *localized_short_label(const wchar_t *const labels[25]) {
@@ -665,9 +667,13 @@ static void display_clock(const wchar_t *clock, wchar_t *out, size_t cap) {
         swprintf_s(out, cap, L"%ls %ls", icon, clock);
     } else wcsncpy_s(out, cap, clock, _TRUNCATE);
 }
-static void display_weather_clock(const GameFeed *feed, const wchar_t *clock, wchar_t *out, size_t cap) {
-    display_clock(clock, out, cap);
-    if (!(prefs.flags & PREF_WEATHER) || !out[0] || feed->health != FEED_READY || !clock[0]) return;
+static void display_weather_clock_flags(const GameFeed *feed, const wchar_t *clock, wchar_t *out, size_t cap, unsigned flags) {
+    out[0] = 0;
+    int show_time = (flags & PREF_TIME) && clock[0];
+    if (show_time) wcsncpy_s(out, cap, clock, _TRUNCATE);
+    if (!(flags & PREF_WEATHER)) return;
+    if (show_time) display_clock(clock, out, cap);
+    if (feed->health != FEED_READY) return;
     const wchar_t *type = feed->weather_type;
     const wchar_t *icon = NULL;
     if (!_wcsicmp(type, L"Hurricane") || !_wcsicmp(type, L"Tropical storm")) icon = L"🌀";
@@ -677,7 +683,21 @@ static void display_weather_clock(const GameFeed *feed, const wchar_t *clock, wc
     else if (!_wcsicmp(type, L"Overcast") || !_wcsicmp(type, L"Cloudy") || !_wcsicmp(type, L"Hazy")) icon = L"🌥️";
     else if (!_wcsicmp(type, L"Partly cloudy")) icon = L"⛅";
     else if (!_wcsicmp(type, L"Hail")) icon = L"🌨️";
-    if (icon) swprintf_s(out, cap, L"%ls %ls", icon, clock);
+    if (!icon && (!_wcsicmp(type, L"Sunny") || !_wcsicmp(type, L"Clear skies"))) {
+        if (show_time) return;
+        wchar_t clock_label[120]; display_clock(clock, clock_label, 120);
+        wchar_t *space = wcschr(clock_label, L' ');
+        if (space) { *space = 0; wcsncpy_s(out, cap, clock_label, _TRUNCATE); }
+        else wcsncpy_s(out, cap, L"☀️", _TRUNCATE);
+        return;
+    }
+    if (icon) {
+        if (show_time) swprintf_s(out, cap, L"%ls %ls", icon, clock);
+        else wcsncpy_s(out, cap, icon, _TRUNCATE);
+    }
+}
+static void display_weather_clock(const GameFeed *feed, const wchar_t *clock, wchar_t *out, size_t cap) {
+    display_weather_clock_flags(feed, clock, out, cap, prefs.flags);
 }
 static int telemetry_number(const wchar_t *value, double max, double *out) {
     if (!value[0] || (value[0] < L'0' || value[0] > L'9')) return 0;
@@ -786,6 +806,9 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     const wchar_t *open_page = active_menu_page(&feed);
     if (open_page) {
         place_out[0] = 0;
+        if (!(prefs.flags & PREF_ACTIVITY)) {
+            details[0] = 0; wcscpy_s(state, sc, translate(L"En jeu")); return;
+        }
         /* A generic pause/menu signal does not identify a specific page.
            Keep the original combined loading/main-menu wording. */
         if (!_wcsicmp(open_page, L"main_menu") || !_wcsicmp(open_page, L"loading") || !_wcsicmp(open_page, L"menu") || !_wcsicmp(open_page, L"pause_menu")) {
@@ -908,7 +931,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
     if (!_wcsicmp(a, translate(L"🚶 Exploration à pied"))) a = short_foot_label();
     else if (!_wcsicmp(a, translate(L"🚗 Conduite"))) a = car_short_label();
     else if (!_wcsicmp(a, translate(L"À bord d’un véhicule"))) a = vehicle_short_label();
-    const wchar_t *cl = (prefs.flags & PREF_TIME) ? (feed.clock[0] ? feed.clock : clock) : L"";
+    const wchar_t *cl = feed.clock[0] ? feed.clock : clock;
     const wchar_t *w = (prefs.flags & PREF_STARS) ? (feed.wanted[0] ? feed.wanted : wanted) : L"";
     wchar_t stars[7] = L"";
     if (w[0] >= L'1' && w[0] <= L'6' && !w[1]) {
@@ -960,7 +983,7 @@ static void compose_automatic(const GameFeed *snapshot, const wchar_t *manual, w
         else if (wcslen(details) + 3 + wcslen(optional[i]) <= 55 && !m[0] && !special[0]) append_part(details, dc, optional[i], L" · ");
         else if (!(prefs.flags & PREF_IMAGE) && wcslen(state) + 3 + wcslen(optional[i]) <= 120) append_part(state, sc, optional[i], L" · ");
     }
-    if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion && !is_foot_activity(raw_activity)) {
+    if ((prefs.flags & PREF_ACTIVITY) && !state[0] && !a[0] && motion && !is_foot_activity(raw_activity) && !is_swimming_activity(raw_activity)) {
         wcscpy_s(state, sc, motion > 0 ? translate(L"En déplacement") : translate(L"Position stable"));
     }
     if (!state[0]) wcscpy_s(state, sc, translate(L"En jeu"));
@@ -1014,7 +1037,13 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
         if (wanted[0] >= L'1' && wanted[0] <= L'6' && !wanted[1]) {
             for (int i = 0; i < wanted[0] - L'0'; ++i) stars[i] = L'★';
         } else if (wcscmp(wanted, L"0")) wcsncpy_s(stars, 7, wanted, _TRUNCATE);
-        display_weather_clock(&feed, feed.clock[0] ? feed.clock : clock, time_text, 120);
+        const wchar_t *raw_clock = feed.clock[0] ? feed.clock : clock;
+        wchar_t weather_text[120];
+        display_weather_clock_flags(&feed, raw_clock, weather_text, 120, prefs.flags & ~PREF_TIME);
+        if (!weather_text[0] && (prefs.flags & PREF_WEATHER)) wcsncpy_s(weather_text, 120, feed.weather, _TRUNCATE);
+        if (wcsstr(prefs.line2, L"{weather}") || wcsstr(prefs.line3, L"{weather}"))
+            wcsncpy_s(time_text, 120, raw_clock, _TRUNCATE);
+        else display_weather_clock(&feed, raw_clock, time_text, 120);
         wchar_t money[100], progress[32], speed[32];
         telemetry_labels(&feed, money, progress, speed);
         display_coordinates(&feed, coordinates, 100);
@@ -1031,7 +1060,7 @@ static void compose_snapshot(const GameFeed *snapshot, const wchar_t *manual, wc
             {L"model", (prefs.flags & PREF_VEHICLE_MODEL) && vehicle_type && feed.vehicle_model[0] && !generic_vehicle_name(feed.vehicle_model) && !vehicle_type_label(feed.vehicle_model) ? feed.vehicle_model : L""},
             {L"mission", prefs.flags & PREF_MISSION ? (feed.mission[0] ? feed.mission : mission) : L""},
             {L"stars", prefs.flags & PREF_STARS ? stars : L""}, {L"time", prefs.flags & PREF_TIME ? time_text : L""},
-            {L"weather", prefs.flags & PREF_WEATHER ? feed.weather : L""},
+            {L"weather", weather_text},
             {L"session", prefs.flags & PREF_SESSION ? feed.session : L""},
             {L"money", money}, {L"progress", progress}, {L"speed", speed}
         };

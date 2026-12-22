@@ -42,7 +42,9 @@ void bridge_preferences(unsigned *flags, int *compact, wchar_t *prefix, wchar_t 
     *flags = prefs.flags; *compact = prefs.compact; wcscpy_s(prefix, 49, prefs.prefix);
     wcscpy_s(line2, 121, prefs.line2); wcscpy_s(line3, 121, prefs.line3);
 }
+int bridge_valid_preference_flags(unsigned long flags) { return valid_preference_flags(flags); }
 int bridge_update_preferences(unsigned flags, int compact, const wchar_t *prefix, const wchar_t *line2, const wchar_t *line3) {
+    if (!bridge_valid_preference_flags(flags)) return 0;
     PresencePreferences previous = prefs;
     set_preferences(flags, compact, prefix);
     set_templates(line2, line3);
@@ -191,4 +193,3 @@ void bridge_shutdown(void) {
     clear_presence();
     if (engine) { DestroyWindow(engine); engine = NULL; }
 }
-
